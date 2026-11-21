@@ -1,0 +1,196 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إدارة المباريات | FootLive</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            background: #101827;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: auto;
+        }
+
+        .top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+        }
+
+        a, button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 7px;
+            text-decoration: none;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .add { background: #16a34a; color: white; }
+        .edit { background: #2563eb; color: white; }
+        .delete { background: #dc2626; color: white; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #1e293b;
+        }
+
+        th, td {
+            padding: 15px;
+            text-align: right;
+            border-bottom: 1px solid #334155;
+        }
+
+        th { background: #263449; }
+
+        .success, .error {
+            padding: 12px;
+            border-radius: 7px;
+            margin-bottom: 15px;
+        }
+
+        .success { background: #14532d; }
+        .error { background: #7f1d1d; }
+
+        .empty {
+            text-align: center;
+            padding: 25px;
+            color: #cbd5e1;
+        }
+
+        .status {
+            padding: 5px 9px;
+            border-radius: 5px;
+            font-size: 12px;
+        }
+
+        .scheduled { background: #854d0e; }
+        .live { background: #991b1b; }
+        .finished { background: #475569; }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="top">
+        <h1>إدارة المباريات</h1>
+
+        <a href="{{ route('admin.matches.create') }}" class="add">
+            + إضافة مباراة
+        </a>
+    </div>
+
+    @if(session('success'))
+        <div class="success">{{ session('success') }}</div>
+    @endif
+
+    @if(session('error'))
+        <div class="error">{{ session('error') }}</div>
+    @endif
+
+    <table>
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>البطولة</th>
+                <th>المباراة</th>
+                <th>التاريخ والوقت</th>
+                <th>الحالة</th>
+                <th>النتيجة</th>
+                <th>الإجراءات</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @forelse($matches as $match)
+                <tr>
+                    <td>{{ $match->id }}</td>
+
+                    <td>
+                        {{ $match->competition?->name ?? 'بدون بطولة' }}
+                    </td>
+
+                    <td>
+                        {{ $match->homeTeam->name }}
+                        VS
+                        {{ $match->awayTeam->name }}
+                    </td>
+
+                    <td>
+                        {{ $match->starts_at->format('Y-m-d H:i') }}
+                    </td>
+
+                    <td>
+                        <span class="status {{ $match->status }}">
+                            @switch($match->status)
+                                @case('scheduled')
+                                    لم تبدأ
+                                    @break
+                                @case('live')
+                                    مباشرة
+                                    @break
+                                @case('finished')
+                                    انتهت
+                                    @break
+                            @endswitch
+                        </span>
+                    </td>
+
+                    <td>
+                        {{ $match->home_score ?? '-' }}
+                        :
+                        {{ $match->away_score ?? '-' }}
+                    </td>
+
+                    <td>
+                        <a href="{{ route('admin.matches.edit', $match) }}"
+                           class="edit">
+                            تعديل
+                        </a>
+
+                        <form action="{{ route('admin.matches.destroy', $match) }}"
+                              method="POST"
+                              style="display:inline;"
+                              onsubmit="return confirm('هل أنت متأكد من حذف المباراة؟')">
+                            @csrf
+                            @method('DELETE')
+
+                            <button type="submit" class="delete">
+                                حذف
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            @empty
+                <tr>
+                    <td colspan="7" class="empty">
+                        لا توجد مباريات حالياً
+                    </td>
+                </tr>
+            @endforelse
+        </tbody>
+    </table>
+
+    <div style="margin-top:20px;">
+        {{ $matches->links() }}
+    </div>
+
+</div>
+
+</body>
+</html>
