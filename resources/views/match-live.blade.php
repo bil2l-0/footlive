@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>{{ $match->homeTeam->name }} ضد {{ $match->awayTeam->name }} | FootLive</title>
 
     <style>
@@ -71,6 +72,7 @@
             margin-top: 8px;
         }
 
+        /* مشغل الكمبيوتر - نفس الحجم السابق */
         .player {
             background: #080d18;
             width: 100%;
@@ -89,6 +91,8 @@
             width: 100%;
             height: 100%;
             object-fit: contain;
+            display: block;
+            background: black;
         }
 
         .empty-state {
@@ -138,7 +142,27 @@
             text-decoration: none;
         }
 
-        @media(max-width: 600px) {
+        /* الهاتف فقط */
+        @media (max-width: 600px) {
+
+            header {
+                padding: 18px 15px;
+            }
+
+            .container {
+                padding: 0 8px;
+                margin: 25px auto;
+            }
+
+            .competition {
+                font-size: 17px;
+            }
+
+            .scoreboard {
+                padding: 20px 8px;
+                border-radius: 12px;
+            }
+
             .team h3 {
                 font-size: 15px;
             }
@@ -147,8 +171,40 @@
                 font-size: 24px;
             }
 
+            /* تكبير المشغل في الهاتف فقط */
+            .player {
+                width: 100%;
+                aspect-ratio: 4 / 3;
+                border-radius: 10px;
+            }
+
+            .empty-state {
+                width: 100%;
+                padding: 12px 8px;
+            }
+
+            .play-icon {
+                width: 55px;
+                height: 55px;
+                font-size: 24px;
+                margin-bottom: 10px;
+            }
+
             .empty-state h2 {
-                font-size: 19px;
+                font-size: 17px;
+                margin-bottom: 8px;
+            }
+
+            .empty-state p {
+                font-size: 12px;
+                line-height: 1.5;
+                margin: 5px 0;
+            }
+
+            .waiting {
+                margin-top: 5px;
+                padding: 6px 12px;
+                font-size: 11px;
             }
         }
     </style>
