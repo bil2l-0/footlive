@@ -7,8 +7,6 @@ use App\Models\Competition;
 use App\Http\Controllers\CompetitionPageController;
 use App\Http\Controllers\MatchPageController;
 use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\Admin\CompetitionController;
-use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\Admin\MatchGameController;
 
 // الصفحة الرئيسية للزوار
@@ -28,7 +26,6 @@ Route::get('/', function () {
         ->get();
 
     return view('home', compact('competitions'));
-
 });
 
 // صفحة البطولة
@@ -39,19 +36,14 @@ Route::get('/competition/{competition}', [CompetitionPageController::class, 'sho
 Route::get('/match/{match}', [MatchPageController::class, 'show'])
     ->name('match.show');
 
-// صفحات الإدارة المحمية
+// إدارة المباريات فقط
 Route::prefix('admin')
     ->name('admin.')
     ->middleware('admin')
     ->group(function () {
-
-        Route::resource('competitions', CompetitionController::class);
-
-        Route::resource('teams', TeamController::class);
-
         Route::resource('matches', MatchGameController::class);
-
     });
+
 // تسجيل الدخول
 Route::get('/login', [LoginController::class, 'showLogin'])
     ->name('login');
