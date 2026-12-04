@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
-
 use App\Http\Controllers\Controller;
 use App\Models\MatchGame;
 use App\Models\Competition;
 use App\Models\Team;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class MatchGameController extends Controller
 {
@@ -24,29 +25,77 @@ class MatchGameController extends Controller
 
     public function create()
     {
-        $competitions = Competition::where('is_active', true)->get();
+        $competitions = Competition::where('is_active', true)->orderBy('name')->get();
         $teams = Team::orderBy('name')->get();
 
-        return view('admin.matches.create', compact(
-            'competitions',
-            'teams'
-        ));
+        return view('admin.matches.create', compact('competitions', 'teams'));
     }
 
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'competition_id' => 'nullable|exists:competitions,id',
-            'home_team_id' => 'required|exists:teams,id|different:away_team_id',
-            'away_team_id' => 'required|exists:teams,id',
+            'competition_name' => 'nullable|string|max:255',
+            'competition_logo' => 'nullable|url|max:2048',
+
+            'home_team_name' => 'required|string|max:255',
+            'home_team_logo' => 'nullable|url|max:2048',
+
+            'away_team_name' => 'required|string|max:255|different:home_team_name',
+            'away_team_logo' => 'nullable|url|max:2048',
+
             'starts_at' => 'required|date',
-            'status' => 'required|in:scheduled,live,finished',
-            'home_score' => 'nullable|integer|min:0',
-            'away_score' => 'nullable|integer|min:0',
+            'status' => ['required', Rule::in(['scheduled', 'live', 'finished'])],
+            'home_score' => 'nullable|integer|min:0|max:65535',
+            'away_score' => 'nullable|integer|min:0|max:65535',
             'stream_url' => 'nullable|url|max:2048',
         ]);
 
-        MatchGame::create($validated);
+        DB::transaction(function () use ($validated) {
+            $competition = null;
+
+            if (!empty($validated['competition_name'])) {
+                $competition = Competition::firstOrCreate(
+                    ['name' => trim($validated['competition_name'])],
+                    [
+                        'logo' => $validated['competition_logo'] ?? null,
+                        'is_active' => true,
+                    ]
+                );
+
+                if (!empty($validated['competition_logo'])) {
+                    $competition->update(['logo' => $validated['competition_logo']]);
+                }
+            }
+
+            $homeTeam = Team::firstOrCreate(
+                ['name' => trim($validated['home_team_name'])],
+                ['logo' => $validated['home_team_logo'] ?? null]
+            );
+
+            if (!empty($validated['home_team_logo'])) {
+                $homeTeam->update(['logo' => $validated['home_team_logo']]);
+            }
+
+            $awayTeam = Team::firstOrCreate(
+                ['name' => trim($validated['away_team_name'])],
+                ['logo' => $validated['away_team_logo'] ?? null]
+            );
+
+            if (!empty($validated['away_team_logo'])) {
+                $awayTeam->update(['logo' => $validated['away_team_logo']]);
+            }
+
+            MatchGame::create([
+                'competition_id' => $competition?->id,
+                'home_team_id' => $homeTeam->id,
+                'away_team_id' => $awayTeam->id,
+                'starts_at' => $validated['starts_at'],
+                'status' => $validated['status'],
+                'home_score' => $validated['home_score'] ?? null,
+                'away_score' => $validated['away_score'] ?? null,
+                'stream_url' => $validated['stream_url'] ?? null,
+            ]);
+        });
 
         return redirect()->route('admin.matches.index')
             ->with('success', 'تمت إضافة المباراة بنجاح');
@@ -59,7 +108,7 @@ class MatchGameController extends Controller
 
     public function edit(MatchGame $match)
     {
-        $competitions = Competition::all();
+        $competitions = Competition::orderBy('name')->get();
         $teams = Team::orderBy('name')->get();
 
         return view('admin.matches.edit', compact(
@@ -72,17 +121,68 @@ class MatchGameController extends Controller
     public function update(Request $request, MatchGame $match)
     {
         $validated = $request->validate([
-            'competition_id' => 'nullable|exists:competitions,id',
-            'home_team_id' => 'required|exists:teams,id|different:away_team_id',
-            'away_team_id' => 'required|exists:teams,id',
+            'competition_name' => 'nullable|string|max:255',
+            'competition_logo' => 'nullable|url|max:2048',
+
+            'home_team_name' => 'required|string|max:255',
+            'home_team_logo' => 'nullable|url|max:2048',
+
+            'away_team_name' => 'required|string|max:255|different:home_team_name',
+            'away_team_logo' => 'nullable|url|max:2048',
+
             'starts_at' => 'required|date',
-            'status' => 'required|in:scheduled,live,finished',
-            'home_score' => 'nullable|integer|min:0',
-            'away_score' => 'nullable|integer|min:0',
+            'status' => ['required', Rule::in(['scheduled', 'live', 'finished'])],
+            'home_score' => 'nullable|integer|min:0|max:65535',
+            'away_score' => 'nullable|integer|min:0|max:65535',
             'stream_url' => 'nullable|url|max:2048',
         ]);
 
-        $match->update($validated);
+        DB::transaction(function () use ($validated, $match) {
+            $competition = null;
+
+            if (!empty($validated['competition_name'])) {
+                $competition = Competition::firstOrCreate(
+                    ['name' => trim($validated['competition_name'])],
+                    [
+                        'logo' => $validated['competition_logo'] ?? null,
+                        'is_active' => true,
+                    ]
+                );
+
+                if (!empty($validated['competition_logo'])) {
+                    $competition->update(['logo' => $validated['competition_logo']]);
+                }
+            }
+
+            $homeTeam = Team::firstOrCreate(
+                ['name' => trim($validated['home_team_name'])],
+                ['logo' => $validated['home_team_logo'] ?? null]
+            );
+
+            if (!empty($validated['home_team_logo'])) {
+                $homeTeam->update(['logo' => $validated['home_team_logo']]);
+            }
+
+            $awayTeam = Team::firstOrCreate(
+                ['name' => trim($validated['away_team_name'])],
+                ['logo' => $validated['away_team_logo'] ?? null]
+            );
+
+            if (!empty($validated['away_team_logo'])) {
+                $awayTeam->update(['logo' => $validated['away_team_logo']]);
+            }
+
+            $match->update([
+                'competition_id' => $competition?->id,
+                'home_team_id' => $homeTeam->id,
+                'away_team_id' => $awayTeam->id,
+                'starts_at' => $validated['starts_at'],
+                'status' => $validated['status'],
+                'home_score' => $validated['home_score'] ?? null,
+                'away_score' => $validated['away_score'] ?? null,
+                'stream_url' => $validated['stream_url'] ?? null,
+            ]);
+        });
 
         return redirect()->route('admin.matches.index')
             ->with('success', 'تم تحديث المباراة بنجاح');

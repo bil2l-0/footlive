@@ -1,10 +1,11 @@
 
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>تعديل المباراة - FootLive</title>
+    <title>تعديل المباراة | FootLive</title>
 
     <style>
         * {
@@ -12,59 +13,102 @@
         }
 
         body {
-            background: #0f172a;
+            margin: 0;
+            padding: 20px;
+            background: #101827;
             color: white;
-            font-family: Arial;
-            padding: 30px;
+            font-family: Arial, sans-serif;
         }
 
         .container {
-            max-width: 800px;
-            margin: 30px auto;
+            max-width: 700px;
+            margin: 25px auto;
             background: #1e293b;
-            padding: 25px;
+            padding: 28px;
             border-radius: 12px;
+        }
+
+        h1 {
+            font-size: 25px;
+            margin-bottom: 25px;
+        }
+
+        .section {
+            margin-top: 25px;
+            padding: 18px;
+            background: #172337;
+            border-radius: 9px;
+        }
+
+        .section h3 {
+            margin-top: 0;
+            color: #22c55e;
         }
 
         label {
             display: block;
-            margin-top: 18px;
+            margin: 17px 0 8px;
         }
 
         input, select {
             width: 100%;
             padding: 12px;
-            margin: 10px 0;
+            border: 1px solid #475569;
+            border-radius: 7px;
             background: #0f172a;
             color: white;
-            border: 1px solid #475569;
-            border-radius: 6px;
+            font-size: 15px;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: #22c55e;
+        }
+
+        button, .back {
+            display: inline-block;
+            padding: 13px 20px;
+            border: none;
+            border-radius: 7px;
+            text-decoration: none;
+            cursor: pointer;
+            margin-top: 22px;
+            font-size: 15px;
         }
 
         button {
             background: #16a34a;
             color: white;
-            padding: 12px 25px;
-            border: 0;
-            border-radius: 6px;
-            cursor: pointer;
-            margin-top: 20px;
+            width: 100%;
+            font-weight: bold;
         }
 
-        a {
+        .back {
+            background: #475569;
             color: white;
-            margin-right: 15px;
         }
 
         .hint {
             color: #94a3b8;
             font-size: 12px;
+            margin-top: 6px;
         }
 
         .error {
             background: #7f1d1d;
             padding: 12px;
             border-radius: 7px;
+        }
+
+        .preview {
+            display: none;
+            width: 65px;
+            height: 65px;
+            object-fit: contain;
+            margin-top: 10px;
+            background: white;
+            border-radius: 8px;
+            padding: 5px;
         }
     </style>
 </head>
@@ -73,13 +117,16 @@
 
 <div class="container">
 
-    <h2>تعديل المباراة</h2>
+    <h1>تعديل المباراة</h1>
 
     @if($errors->any())
         <div class="error">
-            @foreach($errors->all() as $error)
-                <p>{{ $error }}</p>
-            @endforeach
+            <strong>تأكد من المعلومات التالية:</strong>
+            <ul>
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
         </div>
     @endif
 
@@ -87,75 +134,182 @@
         @csrf
         @method('PUT')
 
-        <label>البطولة</label>
-        <select name="competition_id">
-            <option value="">بدون بطولة</option>
-            @foreach($competitions as $competition)
-                <option value="{{ $competition->id }}"
-                    @selected(old('competition_id', $match->competition_id) == $competition->id)>
-                    {{ $competition->name }}
-                </option>
-            @endforeach
-        </select>
+        <div class="section">
+            <h3>🏆 معلومات البطولة</h3>
 
-        <label>الفريق الأول</label>
-        <select name="home_team_id" required>
+            <label>اسم البطولة</label>
+            <input
+                type="text"
+                name="competition_name"
+                list="competitions-list"
+                placeholder="اكتب اسم البطولة أو اختر بطولة قديمة"
+                value="{{ old('competition_name', $match->competition?->name) }}"
+                autocomplete="off">
+
+            <datalist id="competitions-list">
+                @foreach($competitions as $competition)
+                    <option value="{{ $competition->name }}">
+                @endforeach
+            </datalist>
+
+            <label>رابط لوغو البطولة</label>
+            <input
+                type="url"
+                name="competition_logo"
+                class="logo-input"
+                placeholder="https://example.com/logo.png"
+                value="{{ old('competition_logo', $match->competition?->logo) }}">
+
+            <img class="preview" alt="لوغو البطولة">
+        </div>
+
+        <div class="section">
+            <h3>🏠 الفريق المستضيف</h3>
+
+            <label>اسم الفريق *</label>
+            <input
+                type="text"
+                name="home_team_name"
+                list="teams-list"
+                placeholder="اكتب اسم الفريق أو اختر فريقاً قديماً"
+                value="{{ old('home_team_name', $match->homeTeam->name) }}"
+                autocomplete="off"
+                required>
+
+            <label>رابط لوغو الفريق</label>
+            <input
+                type="url"
+                name="home_team_logo"
+                class="logo-input"
+                placeholder="https://example.com/logo.png"
+                value="{{ old('home_team_logo', $match->homeTeam->logo) }}">
+
+            <img class="preview" alt="لوغو الفريق المستضيف">
+        </div>
+
+        <div class="section">
+            <h3>✈️ الفريق الضيف</h3>
+
+            <label>اسم الفريق *</label>
+            <input
+                type="text"
+                name="away_team_name"
+                list="teams-list"
+                placeholder="اكتب اسم الفريق أو اختر فريقاً قديماً"
+                value="{{ old('away_team_name', $match->awayTeam->name) }}"
+                autocomplete="off"
+                required>
+
+            <label>رابط لوغو الفريق</label>
+            <input
+                type="url"
+                name="away_team_logo"
+                class="logo-input"
+                placeholder="https://example.com/logo.png"
+                value="{{ old('away_team_logo', $match->awayTeam->logo) }}">
+
+            <img class="preview" alt="لوغو الفريق الضيف">
+        </div>
+
+        <datalist id="teams-list">
             @foreach($teams as $team)
-                <option value="{{ $team->id }}"
-                    @selected(old('home_team_id', $match->home_team_id) == $team->id)>
-                    {{ $team->name }}
-                </option>
+                <option value="{{ $team->name }}">
             @endforeach
-        </select>
+        </datalist>
 
-        <label>الفريق الثاني</label>
-        <select name="away_team_id" required>
-            @foreach($teams as $team)
-                <option value="{{ $team->id }}"
-                    @selected(old('away_team_id', $match->away_team_id) == $team->id)>
-                    {{ $team->name }}
+        <div class="section">
+            <h3>⚽ معلومات المباراة</h3>
+
+            <label>تاريخ ووقت المباراة *</label>
+            <input
+                type="datetime-local"
+                name="starts_at"
+                value="{{ old('starts_at', $match->starts_at->format('Y-m-d\TH:i')) }}"
+                required>
+
+            <label>حالة المباراة</label>
+            <select name="status" required>
+                <option value="scheduled" @selected(old('status', $match->status) == 'scheduled')>
+                    لم تبدأ
                 </option>
-            @endforeach
-        </select>
 
-        <label>تاريخ ووقت المباراة</label>
-        <input type="datetime-local" name="starts_at"
-            value="{{ old('starts_at', $match->starts_at->format('Y-m-d\TH:i')) }}"
-            required>
+                <option value="live" @selected(old('status', $match->status) == 'live')>
+                    مباشرة
+                </option>
 
-        <label>حالة المباراة</label>
-        <select name="status" required>
-            <option value="scheduled" @selected(old('status', $match->status) == 'scheduled')>لم تبدأ</option>
-            <option value="live" @selected(old('status', $match->status) == 'live')>مباشرة</option>
-            <option value="finished" @selected(old('status', $match->status) == 'finished')>انتهت</option>
-        </select>
+                <option value="finished" @selected(old('status', $match->status) == 'finished')>
+                    انتهت
+                </option>
+            </select>
 
-        <label>نتيجة الفريق الأول</label>
-        <input type="number" name="home_score" min="0"
-            value="{{ old('home_score', $match->home_score) }}">
+            <label>نتيجة الفريق المستضيف</label>
+            <input
+                type="number"
+                name="home_score"
+                min="0"
+                value="{{ old('home_score', $match->home_score) }}">
 
-        <label>نتيجة الفريق الثاني</label>
-        <input type="number" name="away_score" min="0"
-            value="{{ old('away_score', $match->away_score) }}">
+            <label>نتيجة الفريق الضيف</label>
+            <input
+                type="number"
+                name="away_score"
+                min="0"
+                value="{{ old('away_score', $match->away_score) }}">
+        </div>
 
-        <!-- رابط البث -->
-        <label>رابط البث المباشر (Stream URL)</label>
-        <input type="url"
-            name="stream_url"
-            value="{{ old('stream_url', $match->stream_url) }}"
-            placeholder="https://example.com/video.mp4">
+        <div class="section">
+            <h3>📺 رابط البث</h3>
 
-        <p class="hint">
-            يمكنك تغيير رابط البث أو ترك الخانة فارغة لإزالته.
-        </p>
+            <label>رابط البث المباشر</label>
+            <input
+                type="url"
+                name="stream_url"
+                placeholder="https://example.com/video.mp4"
+                value="{{ old('stream_url', $match->stream_url) }}">
+
+            <p class="hint">
+                يمكنك تغيير الرابط أو ترك الخانة فارغة لإزالته.
+            </p>
+        </div>
 
         <button type="submit">حفظ التعديلات</button>
 
-        <a href="{{ route('admin.matches.index') }}">إلغاء</a>
+        <a class="back" href="{{ route('admin.matches.index') }}">
+            إلغاء
+        </a>
 
     </form>
 
 </div>
+
+<script>
+    document.querySelectorAll('.logo-input').forEach(input => {
+        const preview = input.nextElementSibling;
+
+        function updatePreview() {
+            const url = input.value.trim();
+
+            if (!url) {
+                preview.style.display = 'none';
+                preview.removeAttribute('src');
+                return;
+            }
+
+            preview.style.display = 'block';
+            preview.src = url;
+
+            preview.onerror = () => {
+                preview.style.display = 'none';
+            };
+        }
+
+        input.addEventListener('input', updatePreview);
+
+        if (input.value.trim()) {
+            updatePreview();
+        }
+    });
+</script>
 
 </body>
 </html>

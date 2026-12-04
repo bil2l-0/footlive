@@ -1,19 +1,19 @@
 <?php
 
 namespace App\Http\Controllers\Auth;
+
+
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class LoginController extends Controller
 {
-    // عرض صفحة تسجيل الدخول
     public function showLogin()
     {
         return view('auth.login');
     }
 
-    // التحقق من معلومات الدخول
     public function login(Request $request)
     {
         $credentials = $request->validate([
@@ -21,27 +21,28 @@ class LoginController extends Controller
             'password' => 'required',
         ]);
 
-        if (Auth::attempt($credentials, $request->boolean('remember'))) {
-
-            $request->session()->regenerate();
-
-            if (Auth::user()->isAdmin()) {
-                return redirect()->intended('/admin/matches');
-            }
-
-            Auth::logout();
-
+        if (!Auth::attempt($credentials, $request->boolean('remember'))) {
             return back()->withErrors([
-                'email' => 'ليس لديك صلاحية الدخول إلى لوحة الإدارة.',
+                'email' => 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
             ])->onlyInput('email');
         }
 
-        return back()->withErrors([
-            'email' => 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
-        ])->onlyInput('email');
+        $request->session()->regenerate();
+
+        if (!Auth::user()->isAdmin()) {
+            Auth::logout();
+
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')->withErrors([
+                'email' => 'ليس لديك صلاحية الدخول إلى لوحة الإدارة.',
+            ]);
+        }
+
+        return redirect()->intended('/admin/matches/create');
     }
 
-    // تسجيل الخروج
     public function logout(Request $request)
     {
         Auth::logout();
