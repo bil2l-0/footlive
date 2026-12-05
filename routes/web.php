@@ -1,32 +1,41 @@
-
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Models\Competition;
+use Illuminate\Http\Request;
+use App\Models\MatchGame;
 
 use App\Http\Controllers\CompetitionPageController;
 use App\Http\Controllers\MatchPageController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Admin\MatchGameController;
+use App\Http\Controllers\CompetitionListController;
 
 // الصفحة الرئيسية للزوار
-Route::get('/', function () {
+Route::get('/', function (Request $request) {
 
-    $today = now()->toDateString();
+    $day = in_array($request->query('day'), ['yesterday', 'tomorrow'])
+        ? $request->query('day')
+        : 'today';
 
-    $competitions = Competition::where('is_active', true)
-        ->whereHas('matches', function ($query) use ($today) {
-            $query->whereDate('starts_at', $today);
-        })
-        ->withCount([
-            'matches' => function ($query) use ($today) {
-                $query->whereDate('starts_at', $today);
-            }
-        ])
+    $date = match ($day) {
+        'yesterday' => now()->subDay(),
+        'tomorrow'  => now()->addDay(),
+        default     => now(),
+    };
+
+    $matches = MatchGame::with(['competition', 'homeTeam', 'awayTeam'])
+        ->whereHas('competition', fn ($q) => $q->where('is_active', true))
+        ->whereDate('starts_at', $date)
+        ->orderByRaw("status = 'live' DESC")
+        ->orderBy('starts_at')
         ->get();
 
-    return view('home', compact('competitions'));
-});
+    return view('home', compact('matches', 'day'));
+})->name('home');
+
+// صفحة البطولات
+Route::get('/competitions', [CompetitionListController::class, 'index'])
+    ->name('competitions.index');
 
 // صفحة البطولة
 Route::get('/competition/{competition}', [CompetitionPageController::class, 'show'])

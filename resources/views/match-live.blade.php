@@ -1,343 +1,126 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+@extends('layouts.app')
+@section('title', $match->homeTeam->name . ' ضد ' . $match->awayTeam->name . ' | FootLive')
 
-    <title>{{ $match->homeTeam->name }} ضد {{ $match->awayTeam->name }} | FootLive</title>
+@php
+    $h = $match->homeTeam; $a = $match->awayTeam; $c = $match->competition;
+    $others = \App\Models\MatchGame::with(['homeTeam', 'awayTeam', 'competition'])
+        ->where('competition_id', $match->competition_id)
+        ->where('id', '!=', $match->id)
+        ->whereDate('starts_at', $match->starts_at)
+        ->orderBy('starts_at')->get();
+@endphp
 
-    <style>
-        * {
-            box-sizing: border-box;
-        }
+@push('head')
+<style>
+.crumb{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:15px;margin-bottom:16px}.crumb a:hover{color:var(--green)}
+.banner{text-align:center;padding:22px 16px;border:1px solid var(--border);border-radius:20px;background:radial-gradient(circle at 50% 0,rgba(0,230,118,.12),transparent 60%),var(--card);margin-bottom:22px}
+.banner .cn{font-weight:700;font-size:18px}.banner .cn small{display:block;color:var(--muted);font-weight:500}
+.bt{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:18px 0}
+.bt .tm{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:clamp(17px,3vw,24px);font-weight:900}
+.bt .tm img,.bt .tm .ph{width:clamp(70px,14vw,120px);height:clamp(70px,14vw,120px);font-size:40px}
+.vs{font-size:clamp(34px,7vw,56px);font-weight:900;font-style:italic;color:var(--green);text-shadow:0 0 22px rgba(0,230,118,.6)}
+.vs small{display:block;font-size:14px;font-style:normal;text-shadow:none}
+.meta{display:inline-flex;gap:16px;flex-wrap:wrap;justify-content:center;padding:8px 22px;border:1px solid var(--border);border-radius:30px;color:var(--muted)}
+.player{aspect-ratio:16/9;display:grid;place-items:center;text-align:center;border:1px solid var(--green);border-radius:20px;overflow:hidden;background:radial-gradient(circle at 50% 0,rgba(0,230,118,.14),transparent 60%),#050c18;color:#fff;margin-bottom:24px}
+.player video{width:100%;height:100%;object-fit:contain;background:#000}
+.play-ic{width:84px;height:84px;margin:0 auto 18px;display:grid;place-items:center;border:3px solid var(--green);border-radius:50%;color:var(--green);font-size:34px}
+.player h2{font-size:clamp(18px,3vw,28px);margin-bottom:6px}.player p{color:#94a3b8}
+.note{color:var(--muted);font-size:13px;margin:-14px 0 20px}
+.oth{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:12px 18px;margin-bottom:10px;border:1px solid var(--border);border-radius:14px;background:var(--card)}
+.oth:hover{border-color:var(--green)}.oth .t{font-size:17px}.oth .t img{width:40px;height:40px}
+.oth .mid{font-size:18px;padding:4px 14px;min-width:90px}.oth .mid small{display:block;font-size:12px;color:var(--muted);font-weight:500}
+@media(max-width:650px){.player{aspect-ratio:4/3}.oth .t{font-size:13px}}
+</style>
+@endpush
 
-        body {
-            margin: 0;
-            background: #0b1120;
-            color: white;
-            font-family: Arial, sans-serif;
-        }
+@section('content')
+    <nav class="crumb">
+        <a href="{{ url('/') }}">🏠</a> ›
+        <a href="{{ route('competition.show', $match->competition_id) }}">{{ $c->name ?? 'البطولة' }}</a> ›
+        <span>{{ $h->name }} ضد {{ $a->name }}</span>
+    </nav>
 
-        header {
-            background: #111b2e;
-            padding: 20px 7%;
-            border-bottom: 1px solid #26344d;
-        }
-
-        header h2 {
-            margin: 0;
-            color: #22c55e;
-        }
-
-        .container {
-            max-width: 1100px;
-            margin: 35px auto;
-            padding: 0 20px;
-        }
-
-        .competition {
-            text-align: center;
-            color: #aab7cc;
-            margin-bottom: 20px;
-        }
-
-        .scoreboard {
-            background: #172238;
-            padding: 25px;
-            border-radius: 15px;
-            display: flex;
-            justify-content: space-around;
-            align-items: center;
-            text-align: center;
-            margin-bottom: 25px;
-        }
-
-        .team {
-            flex: 1;
-        }
-
-        .team h3 {
-            font-size: 20px;
-        }
-
-        .score {
-            font-size: 30px;
-            font-weight: bold;
-        }
-
-        .status {
-            color: #22c55e;
-            font-weight: bold;
-            margin-top: 8px;
-        }
-
-        /* مشغل الكمبيوتر - نفس الحجم السابق */
-        .player {
-            background: #080d18;
-            width: 100%;
-            aspect-ratio: 16 / 9;
-            border: 1px solid #26344d;
-            border-radius: 15px;
-            overflow: hidden;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            text-align: center;
-            box-shadow: 0 10px 35px rgba(0,0,0,0.3);
-        }
-
-        .player video {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-            display: block;
-            background: black;
-        }
-
-        .empty-state {
-            padding: 25px;
-            max-width: 500px;
-        }
-
-        .play-icon {
-            width: 85px;
-            height: 85px;
-            border-radius: 50%;
-            background: #172b25;
-            border: 2px solid #22c55e;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0 auto 22px;
-            font-size: 35px;
-            color: #22c55e;
-        }
-
-        .empty-state h2 {
-            font-size: 24px;
-            margin-bottom: 12px;
-        }
-
-        .empty-state p {
-            color: #94a3b8;
-            line-height: 1.8;
-            font-size: 15px;
-        }
-
-        .waiting {
-            display: inline-block;
-            margin-top: 12px;
-            padding: 9px 18px;
-            background: #172b25;
-            color: #4ade80;
-            border-radius: 20px;
-            font-size: 13px;
-        }
-
-        .stream-note {
-            color: #94a3b8;
-            font-size: 13px;
-            margin-top: 10px;
-        }
-
-        .back {
-            display: inline-block;
-            margin-top: 25px;
-            color: #22c55e;
-            text-decoration: none;
-        }
-
-        /* الهاتف فقط */
-        @media (max-width: 600px) {
-
-            header {
-                padding: 18px 15px;
-            }
-
-            .container {
-                padding: 0 8px;
-                margin: 25px auto;
-            }
-
-            .competition {
-                font-size: 17px;
-            }
-
-            .scoreboard {
-                padding: 20px 8px;
-                border-radius: 12px;
-            }
-
-            .team h3 {
-                font-size: 15px;
-            }
-
-            .score {
-                font-size: 24px;
-            }
-
-            /* تكبير المشغل في الهاتف فقط */
-            .player {
-                width: 100%;
-                aspect-ratio: 4 / 3;
-                border-radius: 10px;
-            }
-
-            .empty-state {
-                width: 100%;
-                padding: 12px 8px;
-            }
-
-            .play-icon {
-                width: 55px;
-                height: 55px;
-                font-size: 24px;
-                margin-bottom: 10px;
-            }
-
-            .empty-state h2 {
-                font-size: 17px;
-                margin-bottom: 8px;
-            }
-
-            .empty-state p {
-                font-size: 12px;
-                line-height: 1.5;
-                margin: 5px 0;
-            }
-
-            .waiting {
-                margin-top: 5px;
-                padding: 6px 12px;
-                font-size: 11px;
-            }
-        }
-    </style>
-</head>
-
-<body>
-
-<header>
-    <h2>FootLive ⚽</h2>
-</header>
-
-<div class="container">
-
-    <div class="competition">
-        {{ $match->competition->name ?? 'مباراة كرة القدم' }}
-    </div>
-
-    <div class="scoreboard">
-
-        <div class="team">
-            <h3>{{ $match->homeTeam->name }}</h3>
-        </div>
-
-        <div>
-            <div class="score">
-                {{ $match->home_score ?? 0 }}
-                -
-                {{ $match->away_score ?? 0 }}
+    <section class="banner">
+        <div class="cn">{{ $c->name ?? 'مباراة كرة القدم' }}</div>
+        <div class="bt">
+            <div class="tm">
+                @if($h->logo)<img src="{{ $h->logo }}" alt="{{ $h->name }}">@else<span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>@endif
+                <span>{{ $h->name }}</span>
             </div>
-
-            <div class="status">
-                @if($match->status === 'live')
-                    ● مباشر الآن
-                @elseif($match->status === 'finished')
-                    انتهت المباراة
+            <div class="vs">
+                @if($match->home_score !== null && $match->away_score !== null && $match->status !== 'scheduled')
+                    {{ $match->home_score }} - {{ $match->away_score }}
+                    <small>{{ $match->status === 'live' ? '● مباشر الآن' : 'انتهت المباراة' }}</small>
                 @else
-                    لم تبدأ المباراة بعد
+                    VS
                 @endif
             </div>
+            <div class="tm">
+                @if($a->logo)<img src="{{ $a->logo }}" alt="{{ $a->name }}">@else<span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>@endif
+                <span>{{ $a->name }}</span>
+            </div>
         </div>
-
-        <div class="team">
-            <h3>{{ $match->awayTeam->name }}</h3>
+        <div class="meta">
+            <span>📅 {{ $match->starts_at->locale('ar')->translatedFormat('l، j F Y') }}</span>
+            <span>🕘 {{ $match->starts_at->format('H:i') }} توقيت المغرب</span>
         </div>
-
-    </div>
-
-    <h3>البث المباشر 📺</h3>
+    </section>
 
     <div class="player">
-
         @if($match->stream_url)
-
             <video id="match-video" controls playsinline preload="metadata"></video>
-
         @else
-
-            <div class="empty-state">
-
-                <div class="play-icon">▶</div>
-
+            <div>
+                <div class="play-ic">▶</div>
                 <h2>البث غير متوفر حالياً</h2>
-
-                <p>
-                    نعتذر منك! لم يتم إضافة رابط البث المباشر
-                    لهذه المباراة بعد.
-                    يرجى العودة لاحقاً لمشاهدة المباراة.
-                </p>
-
-                <span class="waiting">
-                    ⏳ في انتظار توفير البث
-                </span>
-
+                <p>سيتم توفير رابط البث عند توفره</p>
             </div>
-
         @endif
-
     </div>
+    @if($match->stream_url)<p id="stream-status" class="note"></p>@endif
 
-    @if($match->stream_url)
-        <p id="stream-status" class="stream-note"></p>
+    @if($others->count())
+        <h2 class="sec-title">مباريات أخرى في نفس البطولة</h2>
+        @foreach($others as $o)
+            <a href="{{ route('match.show', $o->id) }}" class="oth">
+                <div class="t">
+                    <span>{{ $o->homeTeam->name }}</span>
+                    @if($o->homeTeam->logo)<img src="{{ $o->homeTeam->logo }}" alt="">@endif
+                </div>
+                <div class="mid">{{ $o->starts_at->format('H:i') }}<small>{{ $o->starts_at->isToday() ? 'اليوم' : $o->starts_at->format('m/d') }}</small></div>
+                <div class="t" style="justify-content:flex-start">
+                    @if($o->awayTeam->logo)<img src="{{ $o->awayTeam->logo }}" alt="">@endif
+                    <span>{{ $o->awayTeam->name }}</span>
+                </div>
+            </a>
+        @endforeach
     @endif
-
-    <a href="{{ route('competition.show', $match->competition_id) }}" class="back">
-        ← العودة إلى مباريات الدوري
-    </a>
-
-</div>
+@endsection
 
 @if($match->stream_url)
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
-    <script>
-        (function () {
-            const video = document.getElementById('match-video');
-            const statusText = document.getElementById('stream-status');
-            const streamUrl = @json(trim($match->stream_url));
-
-            if (!video || !streamUrl) return;
-
-            const isHls = /\.m3u8($|\?)/i.test(streamUrl);
-
-            if (isHls && window.Hls && window.Hls.isSupported()) {
-                const hls = new window.Hls({
-                    enableWorker: true,
-                    lowLatencyMode: true
-                });
-
-                hls.loadSource(streamUrl);
-                hls.attachMedia(video);
-
-                hls.on(window.Hls.Events.ERROR, function (event, data) {
-                    if (data.fatal && statusText) {
-                        statusText.textContent = 'تعذر تشغيل بث HLS من هذا الرابط.';
-                    }
-                });
-            } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
-                video.src = streamUrl;
-            } else {
-                video.src = streamUrl;
-                video.addEventListener('error', function () {
-                    if (statusText) {
-                        statusText.textContent = 'تعذر تشغيل الفيديو، تأكد من أن الرابط مباشر ويدعمه المتصفح.';
-                    }
-                });
-            }
-        })();
-    </script>
+@push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script>
+(function () {
+    const video = document.getElementById('match-video');
+    const statusText = document.getElementById('stream-status');
+    const streamUrl = @json(trim($match->stream_url));
+    if (!video || !streamUrl) return;
+    const isHls = /\.m3u8($|\?)/i.test(streamUrl);
+    if (isHls && window.Hls && window.Hls.isSupported()) {
+        const hls = new window.Hls({ enableWorker: true, lowLatencyMode: true });
+        hls.loadSource(streamUrl);
+        hls.attachMedia(video);
+        hls.on(window.Hls.Events.ERROR, function (e, data) {
+            if (data.fatal && statusText) statusText.textContent = 'تعذر تشغيل بث HLS من هذا الرابط.';
+        });
+    } else {
+        video.src = streamUrl;
+        video.addEventListener('error', function () {
+            if (statusText) statusText.textContent = 'تعذر تشغيل الفيديو، تأكد من أن الرابط مباشر ويدعمه المتصفح.';
+        });
+    }
+})();
+</script>
+@endpush
 @endif
-
-</body>
-</html>
