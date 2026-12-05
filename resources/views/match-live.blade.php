@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -135,6 +134,12 @@
             font-size: 13px;
         }
 
+        .stream-note {
+            color: #94a3b8;
+            font-size: 13px;
+            margin-top: 10px;
+        }
+
         .back {
             display: inline-block;
             margin-top: 25px;
@@ -258,10 +263,7 @@
 
         @if($match->stream_url)
 
-            <video controls playsinline>
-                <source src="{{ $match->stream_url }}" type="video/mp4">
-                المتصفح ديالك لا يدعم تشغيل الفيديو.
-            </video>
+            <video id="match-video" controls playsinline preload="metadata"></video>
 
         @else
 
@@ -287,11 +289,55 @@
 
     </div>
 
+    @if($match->stream_url)
+        <p id="stream-status" class="stream-note"></p>
+    @endif
+
     <a href="{{ route('competition.show', $match->competition_id) }}" class="back">
         ← العودة إلى مباريات الدوري
     </a>
 
 </div>
+
+@if($match->stream_url)
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <script>
+        (function () {
+            const video = document.getElementById('match-video');
+            const statusText = document.getElementById('stream-status');
+            const streamUrl = @json(trim($match->stream_url));
+
+            if (!video || !streamUrl) return;
+
+            const isHls = /\.m3u8($|\?)/i.test(streamUrl);
+
+            if (isHls && window.Hls && window.Hls.isSupported()) {
+                const hls = new window.Hls({
+                    enableWorker: true,
+                    lowLatencyMode: true
+                });
+
+                hls.loadSource(streamUrl);
+                hls.attachMedia(video);
+
+                hls.on(window.Hls.Events.ERROR, function (event, data) {
+                    if (data.fatal && statusText) {
+                        statusText.textContent = 'تعذر تشغيل بث HLS من هذا الرابط.';
+                    }
+                });
+            } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
+                video.src = streamUrl;
+            } else {
+                video.src = streamUrl;
+                video.addEventListener('error', function () {
+                    if (statusText) {
+                        statusText.textContent = 'تعذر تشغيل الفيديو، تأكد من أن الرابط مباشر ويدعمه المتصفح.';
+                    }
+                });
+            }
+        })();
+    </script>
+@endif
 
 </body>
 </html>
