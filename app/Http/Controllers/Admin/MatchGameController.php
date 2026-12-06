@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+
 use App\Models\MatchGame;
 use App\Models\Competition;
 use App\Models\Team;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class MatchGameController extends Controller
@@ -36,21 +38,26 @@ class MatchGameController extends Controller
         $validated = $request->validate([
             'competition_name' => 'nullable|string|max:255',
             'competition_logo' => 'nullable|url|max:2048',
-
             'home_team_name' => 'required|string|max:255',
             'home_team_logo' => 'nullable|url|max:2048',
-
             'away_team_name' => 'required|string|max:255|different:home_team_name',
             'away_team_logo' => 'nullable|url|max:2048',
-
             'starts_at' => 'required|date',
             'status' => ['required', Rule::in(['scheduled', 'live', 'finished'])],
             'home_score' => 'nullable|integer|min:0|max:65535',
             'away_score' => 'nullable|integer|min:0|max:65535',
             'stream_url' => 'nullable|url|max:2048',
+            'stream_file' => 'nullable|file|mimes:mp4,webm,mov|max:204800',
         ]);
 
-        DB::transaction(function () use ($validated) {
+        $streamUrl = $validated['stream_url'] ?? null;
+
+        if ($request->hasFile('stream_file')) {
+            $path = $request->file('stream_file')->store('matches', 'public');
+            $streamUrl = Storage::disk('public')->url($path);
+        }
+
+        DB::transaction(function () use ($validated, $streamUrl) {
             $competition = null;
 
             if (!empty($validated['competition_name'])) {
@@ -93,7 +100,7 @@ class MatchGameController extends Controller
                 'status' => $validated['status'],
                 'home_score' => $validated['home_score'] ?? null,
                 'away_score' => $validated['away_score'] ?? null,
-                'stream_url' => $validated['stream_url'] ?? null,
+                'stream_url' => $streamUrl,
             ]);
         });
 
@@ -123,21 +130,26 @@ class MatchGameController extends Controller
         $validated = $request->validate([
             'competition_name' => 'nullable|string|max:255',
             'competition_logo' => 'nullable|url|max:2048',
-
             'home_team_name' => 'required|string|max:255',
             'home_team_logo' => 'nullable|url|max:2048',
-
             'away_team_name' => 'required|string|max:255|different:home_team_name',
             'away_team_logo' => 'nullable|url|max:2048',
-
             'starts_at' => 'required|date',
             'status' => ['required', Rule::in(['scheduled', 'live', 'finished'])],
             'home_score' => 'nullable|integer|min:0|max:65535',
             'away_score' => 'nullable|integer|min:0|max:65535',
             'stream_url' => 'nullable|url|max:2048',
+            'stream_file' => 'nullable|file|mimes:mp4,webm,mov|max:204800',
         ]);
 
-        DB::transaction(function () use ($validated, $match) {
+        $streamUrl = $validated['stream_url'] ?? null;
+
+        if ($request->hasFile('stream_file')) {
+            $path = $request->file('stream_file')->store('matches', 'public');
+            $streamUrl = Storage::disk('public')->url($path);
+        }
+
+        DB::transaction(function () use ($validated, $match, $streamUrl) {
             $competition = null;
 
             if (!empty($validated['competition_name'])) {
@@ -180,7 +192,7 @@ class MatchGameController extends Controller
                 'status' => $validated['status'],
                 'home_score' => $validated['home_score'] ?? null,
                 'away_score' => $validated['away_score'] ?? null,
-                'stream_url' => $validated['stream_url'] ?? null,
+                'stream_url' => $streamUrl,
             ]);
         });
 

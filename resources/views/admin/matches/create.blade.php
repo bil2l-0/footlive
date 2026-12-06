@@ -8,9 +8,7 @@
     <title>إضافة مباراة | FootLive</title>
 
     <style>
-        * {
-            box-sizing: border-box;
-        }
+        * { box-sizing: border-box; }
 
         body {
             margin: 0;
@@ -65,6 +63,10 @@
             border-color: #22c55e;
         }
 
+        input[type="file"] {
+            padding: 10px;
+        }
+
         button, .back {
             display: inline-block;
             padding: 13px 20px;
@@ -98,6 +100,7 @@
             color: #94a3b8;
             font-size: 12px;
             margin-top: 6px;
+            line-height: 1.7;
         }
 
         .preview {
@@ -109,6 +112,12 @@
             background: white;
             border-radius: 8px;
             padding: 5px;
+        }
+
+        .or {
+            text-align: center;
+            color: #94a3b8;
+            margin: 18px 0;
         }
     </style>
 </head>
@@ -130,7 +139,7 @@
         </div>
     @endif
 
-    <form action="{{ route('admin.matches.store') }}" method="POST">
+    <form action="{{ route('admin.matches.store') }}" method="POST" enctype="multipart/form-data">
         @csrf
 
         <div class="section">
@@ -261,7 +270,20 @@
         </div>
 
         <div class="section">
-            <h3>📺 رابط البث</h3>
+            <h3>📺 البث المباشر</h3>
+
+            <label>رفع فيديو من الحاسوب</label>
+            <input
+                type="file"
+                name="stream_file"
+                accept="video/mp4,video/webm,video/quicktime">
+
+            <p class="hint">
+                الصيغ المقبولة: MP4 وWEBM وMOV.
+                الحد الأقصى في Laravel هو 200MB، وقد تفرض الاستضافة حداً أقل.
+            </p>
+
+            <div class="or">أو</div>
 
             <label>رابط البث المباشر</label>
             <input
@@ -271,7 +293,7 @@
                 value="{{ old('stream_url') }}">
 
             <p class="hint">
-                أدخل رابط بث تملك حق استعماله. يمكن ترك الخانة فارغة.
+                يمكنك رفع فيديو أو إدخال رابط مباشر. إذا اخترت فيديو، سيُستعمل بدل الرابط.
             </p>
         </div>
 

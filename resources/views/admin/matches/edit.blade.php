@@ -8,9 +8,7 @@
     <title>تعديل المباراة | FootLive</title>
 
     <style>
-        * {
-            box-sizing: border-box;
-        }
+        * { box-sizing: border-box; }
 
         body {
             margin: 0;
@@ -65,6 +63,10 @@
             border-color: #22c55e;
         }
 
+        input[type="file"] {
+            padding: 10px;
+        }
+
         button, .back {
             display: inline-block;
             padding: 13px 20px;
@@ -92,6 +94,7 @@
             color: #94a3b8;
             font-size: 12px;
             margin-top: 6px;
+            line-height: 1.7;
         }
 
         .error {
@@ -109,6 +112,19 @@
             background: white;
             border-radius: 8px;
             padding: 5px;
+        }
+
+        .or {
+            text-align: center;
+            color: #94a3b8;
+            margin: 18px 0;
+        }
+
+        .current-video {
+            color: #22c55e;
+            font-size: 13px;
+            margin-top: 10px;
+            word-break: break-all;
         }
     </style>
 </head>
@@ -130,7 +146,7 @@
         </div>
     @endif
 
-    <form action="{{ route('admin.matches.update', $match) }}" method="POST">
+    <form action="{{ route('admin.matches.update', $match) }}" method="POST" enctype="multipart/form-data">
         @csrf
         @method('PUT')
 
@@ -258,7 +274,27 @@
         </div>
 
         <div class="section">
-            <h3>📺 رابط البث</h3>
+            <h3>📺 البث المباشر</h3>
+
+            @if($match->stream_url)
+                <p class="current-video">
+                    يوجد رابط بث محفوظ حالياً.
+                </p>
+            @endif
+
+            <label>رفع فيديو جديد من الحاسوب</label>
+            <input
+                type="file"
+                name="stream_file"
+                accept="video/mp4,video/webm,video/quicktime">
+
+            <p class="hint">
+                الصيغ المقبولة: MP4 وWEBM وMOV.
+                الحد الأقصى في Laravel هو 200MB، وقد تفرض الاستضافة حداً أقل.
+                إذا اخترت فيديو جديداً، سيحل محل رابط البث الحالي.
+            </p>
+
+            <div class="or">أو</div>
 
             <label>رابط البث المباشر</label>
             <input
@@ -268,7 +304,8 @@
                 value="{{ old('stream_url', $match->stream_url) }}">
 
             <p class="hint">
-                يمكنك تغيير الرابط أو ترك الخانة فارغة لإزالته.
+                اترك الرابط كما هو إذا لم ترغب في تغييره.
+                امسحه إذا أردت إزالة رابط البث، أو ارفع فيديو جديداً.
             </p>
         </div>
 
