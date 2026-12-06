@@ -1,11 +1,13 @@
 @php
     $h = $match->homeTeam; $a = $match->awayTeam; $c = $match->competition;
+    $cLocal = $c ? 'images/competitions/' . \Illuminate\Support\Str::slug($c->name) . '.png' : null;
+    $cLogo = $c ? ($c->logo ?: (file_exists(public_path($cLocal)) ? asset($cLocal) : null)) : null;
     $hasScore = $match->home_score !== null && $match->away_score !== null;
 @endphp
 <a href="{{ route('match.show', $match->id) }}" class="mc">
     <div class="mc-head">
         <div class="mc-comp">
-            @if($c && $c->logo)<img src="{{ $c->logo }}" alt="{{ $c->name }}">@endif
+            @if($cLogo)<img src="{{ $cLogo }}" alt="{{ $c->name }}">@endif
             <span>{{ $c->name ?? '' }}</span>
         </div>
         @if($match->status === 'live')

@@ -1,6 +1,8 @@
 @extends('layouts.app')
 @section('title', $competition->name . ' - FootLive')
 
+@section('hero_img', 'hero-competitions.jpg')
+
 @section('hero')
     <h1 class="g">{{ $competition->name }}</h1>
     <p>مباريات اليوم في هذه البطولة</p>

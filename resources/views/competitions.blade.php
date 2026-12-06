@@ -1,15 +1,16 @@
 @extends('layouts.app')
 @section('title', 'FootLive | البطولات')
+@section('hero_img', 'hero-competitions.jpg')
 
 @push('head')
 <style>
-.cl{display:grid;grid-template-columns:150px 1fr 50px;direction:ltr;align-items:center;min-height:120px;margin-bottom:14px;padding:12px 22px;background:linear-gradient(110deg,transparent 60%,rgba(0,230,118,.07)),var(--card);border:1px solid var(--border);border-radius:18px;transition:.2s}
+.cl{display:grid;grid-template-columns:110px 1fr 36px;direction:ltr;align-items:center;min-height:92px;margin-bottom:12px;padding:10px 20px;background:linear-gradient(110deg,transparent 60%,rgba(0,230,118,.07)),var(--card);border:1px solid var(--border);border-radius:16px;transition:.2s}
 .cl:hover{border-color:var(--green);box-shadow:0 0 22px rgba(0,230,118,.15)}
-.cl-logo{display:grid;place-items:center;height:90px}.cl-logo img{max-width:120px;max-height:85px;object-fit:contain}
-.cl-info{direction:rtl;text-align:center}.cl-info h2{font-size:clamp(20px,3vw,30px);font-weight:900;margin-bottom:8px}
-.cl-count{display:inline-block;padding:3px 18px;border:1px solid var(--green);border-radius:20px;background:rgba(0,230,118,.1);color:var(--green);font-weight:700}
-.cl-arrow{font-size:40px;text-align:center}
-@media(max-width:650px){.cl{grid-template-columns:80px 1fr 24px;padding:10px;min-height:100px}.cl-logo img{max-width:70px}.cl-arrow{font-size:28px}}
+.cl-logo{display:grid;place-items:center;height:68px}.cl-logo img{max-width:88px;max-height:64px;object-fit:contain}
+.cl-info{direction:rtl;text-align:center}.cl-info h2{font-size:clamp(17px,2.4vw,22px);font-weight:900;margin-bottom:6px}
+.cl-count{display:inline-block;padding:2px 14px;border:1px solid var(--green);border-radius:20px;background:rgba(0,230,118,.1);color:var(--green);font-weight:700;font-size:14px}
+.cl-arrow{font-size:30px;text-align:center}
+@media(max-width:650px){.cl{grid-template-columns:70px 1fr 20px;padding:8px 10px;min-height:84px}.cl-logo img{max-width:60px}.cl-arrow{font-size:24px}}
 </style>
 @endpush
 
@@ -20,14 +21,18 @@
 
 @section('content')
     @forelse($competitions as $competition)
+        @php
+            $local = 'images/competitions/' . \Illuminate\Support\Str::slug($competition->name) . '.png';
+            $logo = $competition->logo ?: (file_exists(public_path($local)) ? asset($local) : null);
+        @endphp
         <a href="{{ route('competition.show', $competition->id) }}" class="cl">
             <div class="cl-logo">
-                @if($competition->logo)
-                    <img src="{{ $competition->logo }}" alt="{{ $competition->name }}"
+                @if($logo)
+                    <img src="{{ $logo }}" alt="{{ $competition->name }}"
                          onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
-                    <span style="display:none;font-size:50px">🏆</span>
+                    <span style="display:none;font-size:36px">🏆</span>
                 @else
-                    <span style="font-size:50px">🏆</span>
+                    <span style="font-size:36px">🏆</span>
                 @endif
             </div>
             <div class="cl-info">
