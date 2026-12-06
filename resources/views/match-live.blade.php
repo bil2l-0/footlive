@@ -83,12 +83,12 @@
         <h2 class="sec-title">مباريات أخرى في نفس البطولة</h2>
         @foreach($others as $o)
             <a href="{{ route('match.show', $o->id) }}" class="oth">
-                <div class="t" style="justify-content:flex-end">
+                <div class="t h">
                     <span>{{ $o->homeTeam->name }}</span>
                     @if($o->homeTeam->logo)<img src="{{ $o->homeTeam->logo }}" alt="">@endif
                 </div>
                 <div class="mid">{{ $o->starts_at->format('H:i') }}<small>{{ $o->starts_at->isToday() ? 'اليوم' : $o->starts_at->format('m/d') }}</small></div>
-                <div class="t" style="justify-content:flex-start">
+                <div class="t a">
                     @if($o->awayTeam->logo)<img src="{{ $o->awayTeam->logo }}" alt="">@endif
                     <span>{{ $o->awayTeam->name }}</span>
                 </div>

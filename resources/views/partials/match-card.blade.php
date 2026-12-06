@@ -19,7 +19,7 @@
         @endif
     </div>
     <div class="mc-body">
-        <div class="t" style="justify-content:flex-end">
+        <div class="t h">
             <span>{{ $h->name }}</span>
             @if($h->logo)<img src="{{ $h->logo }}" alt="{{ $h->name }}">@else<span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>@endif
         </div>
@@ -32,7 +32,7 @@
                 <b>VS</b>
             @endif
         </div>
-        <div class="t" style="justify-content:flex-start">
+        <div class="t a">
             @if($a->logo)<img src="{{ $a->logo }}" alt="{{ $a->name }}">@else<span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>@endif
             <span>{{ $a->name }}</span>
         </div>

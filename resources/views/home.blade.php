@@ -11,7 +11,7 @@
     <p>تابع كل مباريات كرة القدم مباشرة</p>
     <nav class="tabs">
         @foreach($titles as $key => $label)
-            <a href="{{ url('/') }}?day={{ $key }}" class="{{ $day === $key ? 'on' : '' }}">📅 {{ $label }}</a>
+            <a href="{{ url('/') }}?day={{ $key }}" class="{{ $day === $key ? 'on' : '' }}"><span class="ic">📅</span> {{ $label }}</a>
         @endforeach
     </nav>
 @endsection
