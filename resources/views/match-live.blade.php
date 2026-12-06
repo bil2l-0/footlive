@@ -83,7 +83,7 @@
         <h2 class="sec-title">مباريات أخرى في نفس البطولة</h2>
         @foreach($others as $o)
             <a href="{{ route('match.show', $o->id) }}" class="oth">
-                <div class="t">
+                <div class="t" style="justify-content:flex-end">
                     <span>{{ $o->homeTeam->name }}</span>
                     @if($o->homeTeam->logo)<img src="{{ $o->homeTeam->logo }}" alt="">@endif
                 </div>
