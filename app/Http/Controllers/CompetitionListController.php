@@ -1,13 +1,18 @@
 <?php
 
 namespace App\Http\Controllers;
+
 use App\Models\Competition;
+
 class CompetitionListController extends Controller
 {
     public function index()
     {
+        $today = now()->toDateString();
+
         $competitions = Competition::where('is_active', true)
-            ->withCount('matches')
+            ->whereHas('matches', fn ($q) => $q->whereDate('starts_at', $today))
+            ->withCount(['matches' => fn ($q) => $q->whereDate('starts_at', $today)])
             ->get()
             ->sortBy(function ($competition) {
                 $name = mb_strtolower($competition->name);
