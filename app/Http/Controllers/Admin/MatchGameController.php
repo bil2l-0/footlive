@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-
 use App\Models\MatchGame;
 use App\Models\Competition;
 use App\Models\Team;
@@ -27,7 +26,10 @@ class MatchGameController extends Controller
 
     public function create()
     {
-        $competitions = Competition::where('is_active', true)->orderBy('name')->get();
+        $competitions = Competition::where('is_active', true)
+            ->orderBy('name')
+            ->get();
+
         $teams = Team::orderBy('name')->get();
 
         return view('admin.matches.create', compact('competitions', 'teams'));
@@ -35,6 +37,10 @@ class MatchGameController extends Controller
 
     public function store(Request $request)
     {
+        $request->merge([
+            'stream_url' => trim((string) $request->input('stream_url')) ?: null,
+        ]);
+
         $validated = $request->validate([
             'competition_name' => 'nullable|string|max:255',
             'competition_logo' => 'nullable|url|max:2048',
@@ -70,7 +76,9 @@ class MatchGameController extends Controller
                 );
 
                 if (!empty($validated['competition_logo'])) {
-                    $competition->update(['logo' => $validated['competition_logo']]);
+                    $competition->update([
+                        'logo' => $validated['competition_logo']
+                    ]);
                 }
             }
 
@@ -80,7 +88,9 @@ class MatchGameController extends Controller
             );
 
             if (!empty($validated['home_team_logo'])) {
-                $homeTeam->update(['logo' => $validated['home_team_logo']]);
+                $homeTeam->update([
+                    'logo' => $validated['home_team_logo']
+                ]);
             }
 
             $awayTeam = Team::firstOrCreate(
@@ -89,7 +99,9 @@ class MatchGameController extends Controller
             );
 
             if (!empty($validated['away_team_logo'])) {
-                $awayTeam->update(['logo' => $validated['away_team_logo']]);
+                $awayTeam->update([
+                    'logo' => $validated['away_team_logo']
+                ]);
             }
 
             MatchGame::create([
@@ -127,6 +139,10 @@ class MatchGameController extends Controller
 
     public function update(Request $request, MatchGame $match)
     {
+        $request->merge([
+            'stream_url' => trim((string) $request->input('stream_url')) ?: null,
+        ]);
+
         $validated = $request->validate([
             'competition_name' => 'nullable|string|max:255',
             'competition_logo' => 'nullable|url|max:2048',
@@ -162,7 +178,9 @@ class MatchGameController extends Controller
                 );
 
                 if (!empty($validated['competition_logo'])) {
-                    $competition->update(['logo' => $validated['competition_logo']]);
+                    $competition->update([
+                        'logo' => $validated['competition_logo']
+                    ]);
                 }
             }
 
@@ -172,7 +190,9 @@ class MatchGameController extends Controller
             );
 
             if (!empty($validated['home_team_logo'])) {
-                $homeTeam->update(['logo' => $validated['home_team_logo']]);
+                $homeTeam->update([
+                    'logo' => $validated['home_team_logo']
+                ]);
             }
 
             $awayTeam = Team::firstOrCreate(
@@ -181,7 +201,9 @@ class MatchGameController extends Controller
             );
 
             if (!empty($validated['away_team_logo'])) {
-                $awayTeam->update(['logo' => $validated['away_team_logo']]);
+                $awayTeam->update([
+                    'logo' => $validated['away_team_logo']
+                ]);
             }
 
             $match->update([
