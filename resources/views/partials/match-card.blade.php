@@ -4,7 +4,7 @@
     $cLogo = $c ? ($c->logo ?: (file_exists(public_path($cLocal)) ? asset($cLocal) : null)) : null;
     $hasScore = $match->home_score !== null && $match->away_score !== null;
 @endphp
-<a href="{{ route('match.show', $match->id) }}" class="mc">
+<a href="{{ route('match.watch', $match->id) }}" class="mc">
     <div class="mc-head">
         <div class="mc-comp">
             @if($cLogo)<img src="{{ $cLogo }}" alt="{{ $c->name }}">@endif

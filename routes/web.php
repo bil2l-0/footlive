@@ -1,3 +1,4 @@
+
 <?php
 
 use Illuminate\Support\Facades\Route;
@@ -41,9 +42,13 @@ Route::get('/competitions', [CompetitionListController::class, 'index'])
 Route::get('/competition/{competition}', [CompetitionPageController::class, 'show'])
     ->name('competition.show');
 
-// صفحة المباراة والبث
+// صفحة المباراة والبث (الرابط القديم)
 Route::get('/match/{match}', [MatchPageController::class, 'show'])
     ->name('match.show');
+
+// رابط المشاهدة الخاص بـ FootLive
+Route::get('/watch/{match}', [MatchPageController::class, 'show'])
+    ->name('match.watch');
 
 // إدارة المباريات فقط
 Route::prefix('admin')
