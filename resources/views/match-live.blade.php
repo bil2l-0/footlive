@@ -94,3 +94,79 @@
                 </div>
                 <div class="mid">{{ $o->starts_at->format('H:i') }}<small>{{ $o->starts_at->isToday() ? 'اليوم' : $o->starts_at->format('m/d') }}</small></div>
                 <div class="t a">
+                      @if($o->awayTeam->logo)<img src="{{ $o->awayTeam->logo }}" alt="">@endif
+                    <span>{{ $o->awayTeam->name }}</span>
+                </div>
+            </a>
+        @endforeach
+    @endif
+@endsection
+
+@if($match->stream_url)
+    @push('scripts')
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const player = document.getElementById('match-player');
+        const status = document.getElementById('stream-status');
+        const streamUrl = @json($match->stream_url);
+
+        if (!player || !streamUrl) return;
+
+        const url = String(streamUrl).trim();
+        const isHls = /\.m3u8(?:$|[?#])/i.test(url);
+        const isMp4 = /\.(mp4|webm|ogg)(?:$|[?#])/i.test(url);
+
+        function showError(message) {
+            if (status) status.textContent = message;
+        }
+
+        if (isHls || isMp4) {
+            const video = document.createElement('video');
+            video.controls = true;
+            video.autoplay = false;
+            video.playsInline = true;
+            video.preload = 'metadata';
+            video.setAttribute('controlsList', 'nodownload');
+            player.replaceChildren(video);
+
+            if (isMp4) {
+                video.src = url;
+                video.addEventListener('error', function () {
+                    showError('تعذر تشغيل الفيديو. تأكد من صحة الرابط وأنه متاح للمشاهدة.');
+                });
+                return;
+            }
+
+            if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                video.src = url;
+                video.addEventListener('error', function () {
+                    showError('تعذر تشغيل البث. قد يكون الرابط غير متاح أو يتطلب صلاحية.');
+                });
+            } else if (window.Hls && Hls.isSupported()) {
+                const hls = new Hls();
+                hls.loadSource(url);
+                hls.attachMedia(video);
+                hls.on(Hls.Events.ERROR, function (event, data) {
+                    if (data && data.fatal) {
+                        showError('تعذر تشغيل البث. تحقق من الرابط أو من صلاحية الوصول إليه.');
+                        hls.destroy();
+                    }
+                });
+            } else {
+                showError('المتصفح لا يدعم تشغيل صيغة HLS.');
+            }
+            return;
+        }
+
+        const frame = document.createElement('iframe');
+        frame.src = url;
+        frame.title = 'مشغل المباراة';
+        frame.allow = 'autoplay; fullscreen; picture-in-picture';
+        frame.allowFullscreen = true;
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        player.replaceChildren(frame);
+    });
+    </script>
+    @endpush
+@endif
