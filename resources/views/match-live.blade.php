@@ -22,7 +22,9 @@
 .vs small{display:block;font-size:14px;font-style:normal;text-shadow:none}
 .meta{display:inline-flex;gap:16px;flex-wrap:wrap;justify-content:center;padding:8px 22px;border:1px solid var(--border);border-radius:30px;color:var(--muted)}
 .player{aspect-ratio:16/9;display:grid;place-items:center;text-align:center;border:1px solid var(--green);border-radius:20px;overflow:hidden;background:radial-gradient(circle at 50% 0,rgba(0,230,118,.14),transparent 60%),#050c18;color:#fff;margin-bottom:24px}
-.player video{width:100%;height:100%;object-fit:contain;background:#000}
+.player video,.player iframe{display:block;width:100%;height:100%;border:0;background:#000}
+.player video{object-fit:contain}
+.player iframe{object-fit:initial}
 .play-ic{width:84px;height:84px;margin:0 auto 18px;display:grid;place-items:center;border:3px solid var(--green);border-radius:50%;color:var(--green);font-size:34px}
 .player h2{font-size:clamp(18px,3vw,28px);margin-bottom:6px}.player p{color:#94a3b8}
 .note{color:var(--muted);font-size:13px;margin:-14px 0 20px}
@@ -66,9 +68,12 @@
         </div>
     </section>
 
-    <div class="player">
+    <div class="player" id="match-player">
         @if($match->stream_url)
-            <video id="match-video" controls playsinline preload="metadata"></video>
+            <div id="player-loading">
+                <div class="play-ic">▶</div>
+                <h2>جاري تحميل المشغّل...</h2>
+            </div>
         @else
             <div>
                 <div class="play-ic">▶</div>
@@ -77,7 +82,7 @@
             </div>
         @endif
     </div>
-    @if($match->stream_url)<p id="stream-status" class="note"></p>@endif
+    @if($match->stream_url)<p id="stream-status" class="note" role="status"></p>@endif
 
     @if($others->count())
         <h2 class="sec-title">مباريات أخرى في نفس البطولة</h2>
@@ -89,38 +94,3 @@
                 </div>
                 <div class="mid">{{ $o->starts_at->format('H:i') }}<small>{{ $o->starts_at->isToday() ? 'اليوم' : $o->starts_at->format('m/d') }}</small></div>
                 <div class="t a">
-                    @if($o->awayTeam->logo)<img src="{{ $o->awayTeam->logo }}" alt="">@endif
-                    <span>{{ $o->awayTeam->name }}</span>
-                </div>
-            </a>
-        @endforeach
-    @endif
-@endsection
-
-@if($match->stream_url)
-@push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
-<script>
-(function () {
-    const video = document.getElementById('match-video');
-    const statusText = document.getElementById('stream-status');
-    const streamUrl = @json(trim($match->stream_url));
-    if (!video || !streamUrl) return;
-    const isHls = /\.m3u8($|\?)/i.test(streamUrl);
-    if (isHls && window.Hls && window.Hls.isSupported()) {
-        const hls = new window.Hls({ enableWorker: true, lowLatencyMode: true });
-        hls.loadSource(streamUrl);
-        hls.attachMedia(video);
-        hls.on(window.Hls.Events.ERROR, function (e, data) {
-            if (data.fatal && statusText) statusText.textContent = 'تعذر تشغيل بث HLS من هذا الرابط.';
-        });
-    } else {
-        video.src = streamUrl;
-        video.addEventListener('error', function () {
-            if (statusText) statusText.textContent = 'تعذر تشغيل الفيديو، تأكد من أن الرابط مباشر ويدعمه المتصفح.';
-        });
-    }
-})();
-</script>
-@endpush
-@endif
