@@ -73,7 +73,7 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
 <footer class="foot">
   <span>© 2026 FootLive - جميع الحقوق محفوظة</span>
   <span>تواصل معنا</span>
-  <a href="mailto:bilalselmani483@gmail.com">bilalselmani483@gmail.com</a>
+<a href="mailto:support.footlive@gmail.com">support.footlive@gmail.com</a>
   <span class="logo">Foot<span>Live</span> ⚽</span>
 </footer>
 
