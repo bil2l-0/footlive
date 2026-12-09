@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 @section('title', $match->homeTeam->name . ' ضد ' . $match->awayTeam->name . ' | FootLive')
 
@@ -125,7 +124,7 @@
     object-fit: initial;
 }
 
-/* شعار FootLive */
+/* شعار FootLive (PNG شفاف بدون خلفية) */
 .player-brand {
     position: absolute;
     top: 100px;
@@ -134,6 +133,7 @@
     height: auto;
     max-height: 60px;
     object-fit: contain;
+    background: none;
     z-index: 20;
     pointer-events: none;
 }
@@ -334,6 +334,19 @@
             }
         }
 
+        // شعار FootLive: PNG شفاف. غيّر ?v= عند كل تحديث للشعار لتفادي الكاش
+        function addBrand() {
+            if (player.querySelector('.player-brand')) return;
+
+            const brand = document.createElement('img');
+
+            brand.src = '/images/footlive-logo-transparent.png?v=2';
+            brand.alt = 'FootLive';
+            brand.className = 'player-brand';
+
+            player.appendChild(brand);
+        }
+
         if (isHls || isMp4) {
             const video = document.createElement('video');
 
@@ -344,6 +357,7 @@
             video.setAttribute('controlsList', 'nodownload');
 
             player.replaceChildren(video);
+            addBrand();
 
             if (isMp4) {
                 video.src = url;
@@ -392,14 +406,7 @@
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
 
         player.replaceChildren(frame);
-
-        const brand = document.createElement('img');
-
-        brand.src = '/images/footlive-logo.png';
-        brand.alt = 'FootLive';
-        brand.className = 'player-brand';
-
-        player.appendChild(brand);
+        addBrand();
     });
     </script>
     @endpush
