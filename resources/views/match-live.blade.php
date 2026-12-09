@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 @section('title', $match->homeTeam->name . ' ضد ' . $match->awayTeam->name . ' | FootLive')
 
@@ -290,9 +289,45 @@
 }
 
 @media(max-width:650px) {
+    /* فيديو عادي (mp4 / m3u8): 16:9 بلا فراغات سوداء */
     .player {
-        aspect-ratio: 16 / 10;
+        aspect-ratio: 16 / 9;
         border-radius: 14px;
+    }
+
+    /* iframe (فيه السيرفرات + الفيديو): خاصو طول أكثر باش الفيديو يبان كبير */
+    .player.is-embed {
+        aspect-ratio: auto;
+        height: min(78vw, 70vh);
+        min-height: 300px;
+    }
+
+    .player.is-embed .player-stage {
+        aspect-ratio: auto;
+        width: 100%;
+        height: 100%;
+    }
+
+    /* ملء الشاشة: نرجعو القيم العادية */
+    .player.is-embed:fullscreen {
+        height: 100%;
+        min-height: 0;
+    }
+    .player.is-embed:fullscreen .player-stage {
+        width: min(100vw, 177.7778vh);
+        height: min(100vh, 56.25vw);
+        aspect-ratio: 16 / 9;
+    }
+}
+@media(max-width:650px) {
+    .player.is-embed:-webkit-full-screen {
+        height: 100%;
+        min-height: 0;
+    }
+    .player.is-embed:-webkit-full-screen .player-stage {
+        width: min(100vw, 177.7778vh);
+        height: min(100vh, 56.25vw);
+        aspect-ratio: 16 / 9;
     }
 }
 
@@ -573,7 +608,8 @@
       frame.setAttribute('allowfullscreen', '');
       frame.referrerPolicy = 'strict-origin-when-cross-origin';
 
-         mountPlayer(frame);
+        player.classList.add('is-embed');
+        mountPlayer(frame);
     });
     </script>
     @endpush
