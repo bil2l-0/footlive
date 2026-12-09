@@ -217,7 +217,7 @@
     position: absolute !important;
     top: 12.5% !important;
     right: 7% !important;
-    width: 30% !important; 
+    width: 30% !important;
     max-width: 230px !important;
     max-height: 70px !important;
     z-index: 999999 !important;
@@ -290,33 +290,32 @@
 }
 
 @media(max-width:650px) {
-    .player-brand {
-    display: none !important;
-}
     .player {
         aspect-ratio: 4 / 3;
         border-radius: 14px;
     }
-    .player-fs-overlay {
-    position: absolute;
-    left: 86.5%;
-    top: 78.2%;
-    width: 2.1%;
-    height: 3.5%;
-    z-index: 999999;
-    opacity: 0;
-    cursor: pointer;
-    border: 0;
-    padding: 0;
-    background: transparent;
-}
 
     .player-brand {
-        top: 14.3%;
-        right: 6%;
-        width: 22%;
-        max-width: 140px;
-        max-height: 45px;
+        display: none !important;
+    }
+
+    .player:fullscreen .player-brand,
+    .player:-webkit-full-screen .player-brand {
+        display: none !important;
+    }
+
+    .player-fs-overlay {
+        position: absolute;
+        left: 86.5%;
+        top: 78.2%;
+        width: 2.1%;
+        height: 3.5%;
+        z-index: 999999;
+        opacity: 0;
+        cursor: pointer;
+        border: 0;
+        padding: 0;
+        background: transparent;
     }
 
     .oth .t {
@@ -523,7 +522,7 @@
             video.autoplay = false;
             video.playsInline = true;
             video.preload = 'metadata';
-            video.setAttribute('controlsList', 'nodownload nofullscreen');
+            video.setAttribute('controlsList', 'nodownload');
 
             mountPlayer(video);
 
@@ -569,8 +568,8 @@
         frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
         frame.src = url;
         frame.title = 'مشغل المباراة';
-        frame.allow = 'autoplay; picture-in-picture';
-        frame.removeAttribute('allowfullscreen');
+        frame.allow = 'autoplay; picture-in-picture; fullscreen';
+        frame.setAttribute('allowfullscreen', '');
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
 
         mountPlayer(frame);
