@@ -291,9 +291,10 @@
 
 @media(max-width:650px) {
     .player {
-        aspect-ratio: 4 / 3;
+        aspect-ratio: 16 / 9;
         border-radius: 14px;
     }
+}
 
     .player-brand {
         display: none !important;
@@ -565,14 +566,14 @@
 
         const frame = document.createElement('iframe');
 
-        frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
-        frame.src = url;
-        frame.title = 'مشغل المباراة';
-        frame.allow = 'autoplay; picture-in-picture; fullscreen';
-        frame.setAttribute('allowfullscreen', '');
-        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+      frame.src = url;
+      frame.title = 'مشغل المباراة';
+      frame.allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture';
+      frame.setAttribute('allowfullscreen', '');
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
 
-        mountPlayer(frame);
+         mountPlayer(frame);
     });
     </script>
     @endpush
