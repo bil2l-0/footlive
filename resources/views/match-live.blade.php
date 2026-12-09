@@ -291,7 +291,7 @@
 
 @media(max-width:650px) {
     .player {
-        aspect-ratio: 16 / 9;
+        aspect-ratio: 16 / 10;
         border-radius: 14px;
     }
 }
