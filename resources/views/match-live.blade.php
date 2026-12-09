@@ -290,6 +290,9 @@
 }
 
 @media(max-width:650px) {
+    .player-brand {
+    display: none !important;
+}
     .player {
         aspect-ratio: 4 / 3;
         border-radius: 14px;
