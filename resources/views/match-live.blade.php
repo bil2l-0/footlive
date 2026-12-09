@@ -340,7 +340,7 @@
 
             const brand = document.createElement('img');
 
-            brand.src = '/images/footlive-logo-transparent.png?v=2';
+            brand.src = '/images/footlive-logo.png?v=2';
             brand.alt = 'FootLive';
             brand.className = 'player-brand';
 
