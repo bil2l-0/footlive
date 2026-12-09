@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>@yield('title', 'FootLive')</title>
+<link rel="icon" type="image/svg+xml" href="{{ asset('images/footlive-icon.svg') }}">
+<link rel="apple-touch-icon" href="{{ asset('images/footlive-icon.svg') }}">
 <script>try{if(localStorage.getItem('footlive-theme')==='light')document.documentElement.classList.add('light')}catch(e){}</script>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -14,7 +16,8 @@ body{background:var(--bg);color:var(--text);font-family:'Cairo',Arial,sans-serif
 a{text-decoration:none;color:inherit}
 main{flex:1;width:100%;max-width:1100px;margin:0 auto;padding:26px 18px 50px}
 .nav{position:relative;padding:14px 3% 0;background:var(--panel);border-bottom:2px solid var(--green);text-align:center}
-.logo{display:inline-block;font-size:26px;font-weight:900;direction:ltr;white-space:nowrap}.logo span{color:var(--green)}
+.logo{display:inline-flex;align-items:center;gap:8px;font-size:26px;font-weight:900;direction:ltr;white-space:nowrap}.logo span{color:var(--green)}
+.logo img{height:40px;width:auto;display:block}
 .links{display:flex;justify-content:center;gap:34px;padding-top:6px}
 .links a{padding:6px 2px 10px;font-weight:700;font-size:16px;color:var(--muted);border-bottom:3px solid transparent}
 .links a.on{color:var(--green);border-bottom-color:var(--green)}
@@ -47,7 +50,7 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
 .empty{padding:50px 20px;text-align:center;background:var(--card);border:1px solid var(--border);border-radius:16px;color:var(--muted)}
 .foot{display:flex;align-items:center;justify-content:space-around;flex-wrap:wrap;gap:16px;padding:24px 20px;background:var(--panel);border-top:1px solid var(--border);color:var(--muted);font-size:14px}
 .foot a{color:var(--green);font-weight:700;direction:ltr}
-@media(max-width:650px){.logo{font-size:22px}.links{gap:22px}.links a{font-size:14px}.hero{width:calc(100% - 20px);margin-top:10px;border-radius:14px;min-height:160px}
+@media(max-width:650px){.logo{font-size:22px}.logo img{height:32px}.links{gap:22px}.links a{font-size:14px}.hero{width:calc(100% - 20px);margin-top:10px;border-radius:14px;min-height:160px}
 .tabs{display:flex;width:100%;max-width:400px}.tabs a{flex:1;text-align:center;padding:9px 4px;font-size:12px}.tabs .ic{display:none}
 .mc-body{grid-template-columns:1fr auto 1fr;padding:14px 10px;gap:8px}.chev{display:none}.mc-comp{font-size:15px}.mc-comp img{width:28px;height:28px}
 .t,.t.h,.t.a{flex-direction:column;justify-content:center;gap:8px;font-size:14px;text-align:center}.t.h{flex-direction:column-reverse}.t img,.ph{width:42px;height:42px}.mid{min-width:80px;padding:5px 10px;font-size:18px}.mid b{font-size:18px}.foot{flex-direction:column;text-align:center}}
@@ -56,7 +59,7 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
 </head>
 <body>
 <header class="nav">
-  <a href="{{ url('/') }}" class="logo">Foot<span>Live</span> ⚽</a>
+  <a href="{{ url('/') }}" class="logo"><img src="{{ asset('images/footlive-icon.svg') }}" alt="FootLive">Foot<span>Live</span></a>
   <button class="sw" onclick="toggleTheme()" aria-label="تبديل المظهر"><span>☀️</span><i></i><span>🌙</span></button>
   <nav class="links">
     <a href="{{ url('/') }}" class="{{ request()->is('/') ? 'on' : '' }}">جميع المباريات</a>
