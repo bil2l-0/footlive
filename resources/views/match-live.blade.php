@@ -1,3 +1,4 @@
+
 @extends('layouts.app')
 @section('title', $match->homeTeam->name . ' ضد ' . $match->awayTeam->name . ' | FootLive')
 
@@ -24,6 +25,7 @@
     font-size: 15px;
     margin-bottom: 16px;
 }
+
 .crumb a:hover {
     color: var(--green);
 }
@@ -36,10 +38,12 @@
     background: radial-gradient(circle at 50% 0, rgba(0,230,118,.12), transparent 60%), var(--card);
     margin-bottom: 22px;
 }
+
 .banner .cn {
     font-weight: 700;
     font-size: 18px;
 }
+
 .banner .cn small {
     display: block;
     color: var(--muted);
@@ -53,6 +57,7 @@
     gap: 10px;
     margin: 18px 0;
 }
+
 .bt .tm {
     display: flex;
     flex-direction: column;
@@ -61,6 +66,7 @@
     font-size: clamp(17px, 3vw, 24px);
     font-weight: 900;
 }
+
 .bt .tm img,
 .bt .tm .ph {
     width: clamp(70px, 14vw, 120px);
@@ -75,6 +81,7 @@
     color: var(--green);
     text-shadow: 0 0 22px rgba(0,230,118,.6);
 }
+
 .vs small {
     display: block;
     font-size: 14px;
@@ -93,22 +100,39 @@
     color: var(--muted);
 }
 
+/* PLAYER */
 .player {
     position: relative;
-    aspect-ratio: 16/9;
+    aspect-ratio: 16 / 9;
     display: grid;
     place-items: center;
     text-align: center;
     border: 1px solid var(--green);
     border-radius: 20px;
     overflow: hidden;
-    background: radial-gradient(circle at 50% 0, rgba(0,230,118,.14), transparent 60%), #050c18;
+    background: #050c18;
     color: #fff;
     margin-bottom: 24px;
 }
 
-.player video,
-.player iframe {
+.player-fit {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: #000;
+}
+
+.player-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000;
+    overflow: hidden;
+}
+
+.player-stage iframe,
+.player-stage video {
     display: block;
     width: 100%;
     height: 100%;
@@ -116,26 +140,88 @@
     background: #000;
 }
 
-.player video {
+.player-stage video {
     object-fit: contain;
 }
 
-.player iframe {
-    object-fit: initial;
-}
-
-/* شعار FootLive (PNG شفاف بدون خلفية) */
+/* FOOTLIVE LOGO */
 .player-brand {
     position: absolute;
-    top: 100px;
-    right: 18px;
-    width: 190px;
-    height: auto;
+    top: 14.3%;
+    right: 6%;
+    width: 22%;
+    max-width: 190px;
     max-height: 60px;
+    height: auto;
     object-fit: contain;
-    background: none;
     z-index: 20;
     pointer-events: none;
+    display: block;
+}
+
+/* FULLSCREEN BUTTON */
+.player-fs {
+    position: absolute;
+    bottom: 10px;
+    right: 34px;
+    left: auto;
+    z-index: 999999;
+    width: 42px;
+    height: 42px;
+    opacity: 0;
+    border: 1px solid var(--green);
+    border-radius: 10px;
+    background: rgba(5, 12, 24, .85);
+    color: #fff;
+    font-size: 22px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+}
+
+.player-fs:hover {
+    background: var(--green);
+    color: #050c18;
+}
+
+/* FULLSCREEN MODE */
+.player:fullscreen,
+.player:-webkit-full-screen {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+    background: #000;
+}
+
+.player:fullscreen .player-fit,
+.player:-webkit-full-screen .player-fit {
+    width: 100%;
+    height: 100%;
+}
+
+.player:fullscreen .player-stage,
+.player:-webkit-full-screen .player-stage {
+    width: min(100vw, 177.7778vh);
+    height: min(100vh, 56.25vw);
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: 16 / 9;
+}
+
+.player:fullscreen .player-brand,
+.player:-webkit-full-screen .player-brand {
+    display: block !important;
+    position: absolute !important;
+    top: 12.5% !important;
+    right: 7% !important;
+    width: 30% !important; 
+    max-width: 230px !important;
+    max-height: 70px !important;
+    z-index: 999999 !important;
+    pointer-events: none !important;
 }
 
 .play-ic {
@@ -154,6 +240,7 @@
     font-size: clamp(18px, 3vw, 28px);
     margin-bottom: 6px;
 }
+
 .player p {
     color: #94a3b8;
 }
@@ -175,21 +262,26 @@
     border-radius: 14px;
     background: var(--card);
 }
+
 .oth:hover {
     border-color: var(--green);
 }
+
 .oth .t {
     font-size: 17px;
 }
+
 .oth .t img {
     width: 40px;
     height: 40px;
 }
+
 .oth .mid {
     font-size: 18px;
     padding: 4px 14px;
     min-width: 90px;
 }
+
 .oth .mid small {
     display: block;
     font-size: 12px;
@@ -199,16 +291,33 @@
 
 @media(max-width:650px) {
     .player {
-        aspect-ratio: 4/3;
+        aspect-ratio: 4 / 3;
+        border-radius: 14px;
     }
+    .player-fs-overlay {
+    position: absolute;
+    left: 86.5%;
+    top: 78.2%;
+    width: 2.1%;
+    height: 3.5%;
+    z-index: 999999;
+    opacity: 0;
+    cursor: pointer;
+    border: 0;
+    padding: 0;
+    background: transparent;
+}
+
+    .player-brand {
+        top: 14.3%;
+        right: 6%;
+        width: 22%;
+        max-width: 140px;
+        max-height: 45px;
+    }
+
     .oth .t {
         font-size: 13px;
-    }
-    .player-brand {
-        width: 140px;
-        max-height: 45px;
-        top: 85px;
-        right: 10px;
     }
 }
 </style>
@@ -334,17 +443,74 @@
             }
         }
 
-        // شعار FootLive: PNG شفاف. غيّر ?v= عند كل تحديث للشعار لتفادي الكاش
-        function addBrand() {
-            if (player.querySelector('.player-brand')) return;
+        function mountPlayer(media) {
+            const fit = document.createElement('div');
+            fit.className = 'player-fit';
+
+            const stage = document.createElement('div');
+            stage.className = 'player-stage';
+
+            stage.appendChild(media);
 
             const brand = document.createElement('img');
-
-            brand.src = '/images/footlive-logo.png?v=2';
+            brand.src = '/images/footlive-logo.png?v=3';
             brand.alt = 'FootLive';
             brand.className = 'player-brand';
 
-            player.appendChild(brand);
+            brand.onerror = function () {
+                showError('تعذر تحميل شعار FootLive. تأكد من وجود الملف public/images/footlive-logo.png');
+            };
+
+            stage.appendChild(brand);
+            fit.appendChild(stage);
+
+            const fs = document.createElement('button');
+            fs.type = 'button';
+            fs.className = 'player-fs';
+            fs.setAttribute('aria-label', 'ملء الشاشة');
+            fs.title = 'ملء الشاشة';
+            fs.textContent = '⛶';
+
+            fs.addEventListener('click', function () {
+                if (document.fullscreenElement || document.webkitFullscreenElement) {
+                    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+
+                    if (exit) {
+                        const result = exit.call(document);
+
+                        if (result && result.catch) {
+                            result.catch(function (error) {
+                                console.error('Fullscreen exit error:', error);
+                            });
+                        }
+                    }
+
+                    return;
+                }
+
+                const request = player.requestFullscreen || player.webkitRequestFullscreen;
+
+                if (!request) {
+                    showError('المتصفح لا يدعم ملء الشاشة.');
+                    return;
+                }
+
+                try {
+                    const result = request.call(player);
+
+                    if (result && result.catch) {
+                        result.catch(function (error) {
+                            showError('تعذر تشغيل ملء الشاشة: ' + error.message);
+                            console.error('Fullscreen error:', error);
+                        });
+                    }
+                } catch (error) {
+                    showError('تعذر تشغيل ملء الشاشة: ' + error.message);
+                    console.error('Fullscreen error:', error);
+                }
+            });
+
+            player.replaceChildren(fit, fs);
         }
 
         if (isHls || isMp4) {
@@ -354,10 +520,9 @@
             video.autoplay = false;
             video.playsInline = true;
             video.preload = 'metadata';
-            video.setAttribute('controlsList', 'nodownload');
+            video.setAttribute('controlsList', 'nodownload nofullscreen');
 
-            player.replaceChildren(video);
-            addBrand();
+            mountPlayer(video);
 
             if (isMp4) {
                 video.src = url;
@@ -401,12 +566,11 @@
         frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
         frame.src = url;
         frame.title = 'مشغل المباراة';
-        frame.allow = 'autoplay; fullscreen; picture-in-picture';
-        frame.allowFullscreen = true;
+        frame.allow = 'autoplay; picture-in-picture';
+        frame.removeAttribute('allowfullscreen');
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
 
-        player.replaceChildren(frame);
-        addBrand();
+        mountPlayer(frame);
     });
     </script>
     @endpush
