@@ -47,6 +47,7 @@
         }
 
         .add { background: #16a34a; color: white; }
+        .pending { background: #d97706; color: white; }
         .edit { background: #2563eb; color: white; }
         .delete { background: #dc2626; color: white; }
 
@@ -60,6 +61,7 @@
         }
 
         .add:hover { background: #15803d; }
+        .pending:hover { background: #b45309; }
 
         table {
             width: 100%;
@@ -133,6 +135,10 @@
 
             <a href="{{ route('admin.matches.create') }}" class="add">
                 + إضافة مباراة
+            </a>
+
+            <a href="{{ route('admin.pending-matches.index') }}" class="pending">
+                Pending Matches
             </a>
 
             <form action="{{ route('logout') }}" method="POST"
