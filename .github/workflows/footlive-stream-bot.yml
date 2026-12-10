@@ -31,7 +31,6 @@ jobs:
       - name: Install Chrome
         run: npx puppeteer browsers install chrome
 
-      
       - name: Update match statuses
         if: always()
         env:
@@ -44,6 +43,7 @@ jobs:
             -H "Accept: application/json" \
             https://footlive.ethiodeploy.app/api/bot/update-match-statuses
 
+      - name: Find and save streams
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: node scripts/run-stream-bot.cjs
