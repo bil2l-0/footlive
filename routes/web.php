@@ -1,4 +1,3 @@
-
 <?php
 
 use Illuminate\Support\Facades\Route;
@@ -9,6 +8,7 @@ use App\Http\Controllers\CompetitionPageController;
 use App\Http\Controllers\MatchPageController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Admin\MatchGameController;
+use App\Http\Controllers\Admin\PendingMatchController;
 use App\Http\Controllers\CompetitionListController;
 
 // الصفحة الرئيسية للزوار
@@ -42,7 +42,7 @@ Route::get('/competitions', [CompetitionListController::class, 'index'])
 Route::get('/competition/{competition}', [CompetitionPageController::class, 'show'])
     ->name('competition.show');
 
-// صفحة المباراة والبث (الرابط القديم)
+// صفحة المباراة والبث
 Route::get('/match/{match}', [MatchPageController::class, 'show'])
     ->name('match.show');
 
@@ -50,12 +50,26 @@ Route::get('/match/{match}', [MatchPageController::class, 'show'])
 Route::get('/watch/{match}', [MatchPageController::class, 'show'])
     ->name('match.watch');
 
-// إدارة المباريات فقط
+// إدارة المباريات والمباريات المعلقة
 Route::prefix('admin')
     ->name('admin.')
     ->middleware('admin')
     ->group(function () {
+
+        // إدارة المباريات العادية
         Route::resource('matches', MatchGameController::class);
+
+        // عرض المباريات المعلقة
+        Route::get('/pending-matches', [PendingMatchController::class, 'index'])
+            ->name('pending-matches.index');
+
+        // الموافقة على المباراة
+        Route::post('/pending-matches/{pendingMatch}/approve', [PendingMatchController::class, 'approve'])
+            ->name('pending-matches.approve');
+
+        // رفض المباراة
+        Route::post('/pending-matches/{pendingMatch}/reject', [PendingMatchController::class, 'reject'])
+            ->name('pending-matches.reject');
     });
 
 // تسجيل الدخول

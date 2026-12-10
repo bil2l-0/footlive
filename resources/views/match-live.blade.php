@@ -1,3 +1,4 @@
+
 @extends('layouts.app')
 @section('title', $match->homeTeam->name . ' ضد ' . $match->awayTeam->name . ' | FootLive')
 
@@ -5,6 +6,26 @@
     $h = $match->homeTeam;
     $a = $match->awayTeam;
     $c = $match->competition;
+
+    $logoUrl = static function ($logo) {
+        if (!$logo) {
+            return null;
+        }
+
+        if (\Illuminate\Support\Str::startsWith($logo, [
+            'http://',
+            'https://',
+            '//',
+            'data:'
+        ])) {
+            return $logo;
+        }
+
+        return asset(ltrim($logo, '/'));
+    };
+
+    $homeLogo = $logoUrl($h->logo);
+    $awayLogo = $logoUrl($a->logo);
 
     $others = \App\Models\MatchGame::with(['homeTeam', 'awayTeam', 'competition'])
         ->where('competition_id', $match->competition_id)
@@ -71,6 +92,7 @@
     width: clamp(70px, 14vw, 120px);
     height: clamp(70px, 14vw, 120px);
     font-size: 40px;
+    object-fit: contain;
 }
 
 .vs {
@@ -273,6 +295,7 @@
 .oth .t img {
     width: 40px;
     height: 40px;
+    object-fit: contain;
 }
 
 .oth .mid {
@@ -289,13 +312,11 @@
 }
 
 @media(max-width:650px) {
-    /* فيديو عادي (mp4 / m3u8): 16:9 بلا فراغات سوداء */
     .player {
         aspect-ratio: 16 / 9;
         border-radius: 14px;
     }
 
-    /* iframe (فيه السيرفرات + الفيديو): خاصو طول أكثر باش الفيديو يبان كبير */
     .player.is-embed {
         aspect-ratio: auto;
         height: min(78vw, 70vh);
@@ -308,28 +329,27 @@
         height: 100%;
     }
 
-    /* ملء الشاشة: نرجعو القيم العادية */
     .player.is-embed:fullscreen {
         height: 100%;
         min-height: 0;
     }
+
     .player.is-embed:fullscreen .player-stage {
         width: min(100vw, 177.7778vh);
         height: min(100vh, 56.25vw);
         aspect-ratio: 16 / 9;
     }
-}
-@media(max-width:650px) {
+
     .player.is-embed:-webkit-full-screen {
         height: 100%;
         min-height: 0;
     }
+
     .player.is-embed:-webkit-full-screen .player-stage {
         width: min(100vw, 177.7778vh);
         height: min(100vh, 56.25vw);
         aspect-ratio: 16 / 9;
     }
-}
 
     .player-brand {
         display: none !important;
@@ -375,8 +395,8 @@
 
         <div class="bt">
             <div class="tm">
-                @if($h->logo)
-                    <img src="{{ $h->logo }}" alt="{{ $h->name }}">
+                @if($homeLogo)
+                    <img src="{{ $homeLogo }}" alt="{{ $h->name }}">
                 @else
                     <span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>
                 @endif
@@ -395,8 +415,8 @@
             </div>
 
             <div class="tm">
-                @if($a->logo)
-                    <img src="{{ $a->logo }}" alt="{{ $a->name }}">
+                @if($awayLogo)
+                    <img src="{{ $awayLogo }}" alt="{{ $a->name }}">
                 @else
                     <span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>
                 @endif
@@ -433,11 +453,16 @@
         <h2 class="sec-title">مباريات أخرى في نفس البطولة</h2>
 
         @foreach($others as $o)
+            @php
+                $otherHomeLogo = $logoUrl($o->homeTeam->logo);
+                $otherAwayLogo = $logoUrl($o->awayTeam->logo);
+            @endphp
+
             <a href="{{ route('match.show', $o->id) }}" class="oth">
                 <div class="t h">
                     <span>{{ $o->homeTeam->name }}</span>
-                    @if($o->homeTeam->logo)
-                        <img src="{{ $o->homeTeam->logo }}" alt="">
+                    @if($otherHomeLogo)
+                        <img src="{{ $otherHomeLogo }}" alt="{{ $o->homeTeam->name }}">
                     @endif
                 </div>
 
@@ -449,8 +474,8 @@
                 </div>
 
                 <div class="t a">
-                    @if($o->awayTeam->logo)
-                        <img src="{{ $o->awayTeam->logo }}" alt="">
+                    @if($otherAwayLogo)
+                        <img src="{{ $otherAwayLogo }}" alt="{{ $o->awayTeam->name }}">
                     @endif
                     <span>{{ $o->awayTeam->name }}</span>
                 </div>
@@ -601,12 +626,12 @@
 
         const frame = document.createElement('iframe');
 
-      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
-      frame.src = url;
-      frame.title = 'مشغل المباراة';
-      frame.allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture';
-      frame.setAttribute('allowfullscreen', '');
-      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+        frame.src = url;
+        frame.title = 'مشغل المباراة';
+        frame.allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture';
+        frame.setAttribute('allowfullscreen', '');
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
 
         player.classList.add('is-embed');
         mountPlayer(frame);
