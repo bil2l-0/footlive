@@ -165,3 +165,29 @@ Route::post('/bot/save-stream', function (
         'match_game_id' => $match->id,
     ]);
 });
+
+// Automatically change scheduled matches to live at kickoff
+Route::post('/bot/update-match-statuses', function (
+    Request $request
+) use ($authenticateBot) {
+
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $now = now();
+
+    $updated = MatchGame::query()
+        ->where('status', 'scheduled')
+        ->whereNotNull('starts_at')
+        ->where('starts_at', '<=', $now)
+        ->update([
+            'status' => 'live',
+        ]);
+
+    return response()->json([
+        'status' => 'success',
+        'updated' => $updated,
+        'checked_at' => $now->toIso8601String(),
+    ]);
+});
