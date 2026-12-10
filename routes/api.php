@@ -4,6 +4,8 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Services\TvsiirMatchImporter;
+use App\Models\PendingMatch;
+use App\Models\MatchGame;
 
 $authenticateBot = function (Request $request): bool {
     $token = config('services.footlive.bot_token');
@@ -12,9 +14,8 @@ $authenticateBot = function (Request $request): bool {
         && hash_equals($token, (string) $request->bearerToken());
 };
 
-// اختبار الاتصال
+// Test connection
 Route::post('/bot/heartbeat', function (Request $request) use ($authenticateBot) {
-
     if (!$authenticateBot($request)) {
         return response()->json(['message' => 'Unauthorized'], 401);
     }
@@ -26,7 +27,7 @@ Route::post('/bot/heartbeat', function (Request $request) use ($authenticateBot)
     ]);
 });
 
-// تشغيل استيراد المباريات
+// Import matches
 Route::post('/bot/import-matches', function (
     Request $request,
     TvsiirMatchImporter $importer
@@ -52,4 +53,115 @@ Route::post('/bot/import-matches', function (
             'message' => 'Import failed',
         ], 500);
     }
+});
+
+// Get approved matches that need stream checking
+Route::get('/bot/stream-candidates', function (
+    Request $request
+) use ($authenticateBot) {
+
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $matches = PendingMatch::query()
+        ->where('review_status', 'approved')
+        ->whereNotNull('match_game_id')
+        ->whereNotNull('source_url')
+        ->whereBetween('starts_at', [
+            now()->subMinutes(30),
+            now()->addMinutes(30),
+        ])
+        ->whereHas('matchGame', function ($query) {
+            $query->whereNull('stream_url');
+        })
+        ->orderBy('starts_at')
+        ->get([
+            'id',
+            'match_game_id',
+            'home_team_name',
+            'away_team_name',
+            'source_url',
+            'starts_at',
+        ]);
+
+    return response()->json([
+        'status' => 'success',
+        'count' => $matches->count(),
+        'matches' => $matches,
+    ]);
+});
+
+// Save discovered stream URL
+Route::post('/bot/save-stream', function (
+    Request $request
+) use ($authenticateBot) {
+
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $data = $request->validate([
+        'pending_match_id' => ['required', 'integer'],
+        'stream_url' => ['required', 'url', 'max:2000'],
+    ]);
+
+    $pending = PendingMatch::findOrFail($data['pending_match_id']);
+
+    if (
+        $pending->review_status !== 'approved' ||
+        !$pending->match_game_id
+    ) {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Match is not approved.',
+        ], 422);
+    }
+
+    $url = $data['stream_url'];
+    $parsed = parse_url($url);
+    $host = strtolower($parsed['host'] ?? '');
+    $path = $parsed['path'] ?? '';
+
+    if (
+        !preg_match('/(^|\.)sirtv\.info$/i', $host) ||
+        $path !== '/playerv5.php'
+    ) {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Stream URL is not from the approved provider.',
+        ], 422);
+    }
+
+    parse_str($parsed['query'] ?? '', $params);
+
+    if (empty($params['match']) || empty($params['key'])) {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Stream URL is incomplete.',
+        ], 422);
+    }
+
+    $match = MatchGame::findOrFail($pending->match_game_id);
+
+    if ($match->stream_url) {
+        return response()->json([
+            'status' => 'already_saved',
+            'message' => 'A stream URL already exists.',
+        ]);
+    }
+
+    $match->stream_url = $url;
+
+    if ($match->starts_at && $match->starts_at->lte(now())) {
+        $match->status = 'live';
+    }
+
+    $match->save();
+
+    return response()->json([
+        'status' => 'success',
+        'message' => 'Stream URL saved.',
+        'match_game_id' => $match->id,
+    ]);
 });
