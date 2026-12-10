@@ -180,6 +180,7 @@ Route::post('/bot/update-match-statuses', function (
     $updated = MatchGame::query()
         ->where('status', 'scheduled')
         ->whereNotNull('starts_at')
+        ->where('starts_at', '>=', $now->copy()->subHours(3))
         ->where('starts_at', '<=', $now)
         ->update([
             'status' => 'live',
