@@ -9,18 +9,21 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('match_games', function (Blueprint $table) {
-            $table->unsignedBigInteger('api_fixture_id')
-                ->nullable()
-                ->unique();
-        });
+        if (!Schema::hasColumn('match_games', 'api_fixture_id')) {
+            Schema::table('match_games', function (Blueprint $table) {
+                $table->unsignedBigInteger('api_fixture_id')
+                    ->nullable()
+                    ->unique();
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::table('match_games', function (Blueprint $table) {
-            $table->dropUnique(['api_fixture_id']);
-            $table->dropColumn('api_fixture_id');
-        });
+        if (Schema::hasColumn('match_games', 'api_fixture_id')) {
+            Schema::table('match_games', function (Blueprint $table) {
+                $table->dropColumn('api_fixture_id');
+            });
+        }
     }
 };
