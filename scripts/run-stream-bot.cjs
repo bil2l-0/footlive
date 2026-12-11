@@ -1,4 +1,4 @@
-
+﻿
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 
@@ -6,6 +6,8 @@ const run = promisify(execFile);
 
 const BASE_URL = 'https://footlive.ethiodeploy.app';
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
+
+const MAX_CONCURRENT_MATCHES = 3;
 
 async function api(path, options = {}) {
     const response = await fetch(`${BASE_URL}${path}`, {
@@ -18,13 +20,86 @@ async function api(path, options = {}) {
         },
     });
 
-    const data = await response.json();
+    const body = await response.text();
+
+    let data;
+
+    try {
+        data = JSON.parse(body);
+    } catch {
+        throw new Error(`Invalid API response (${response.status})`);
+    }
 
     if (!response.ok) {
-        throw new Error(`API error ${response.status}`);
+        throw new Error(
+            `API error ${response.status}: ${data.message || 'Unknown error'}`
+        );
     }
 
     return data;
+}
+
+async function checkMatch(match) {
+    const label = `${match.home_team_name} vs ${match.away_team_name}`;
+
+    try {
+        console.log(`Checking: ${label}`);
+
+        const { stdout } = await run(
+            process.execPath,
+            ['scripts/find-stream.cjs', match.source_url],
+            {
+                timeout: 120000,
+                maxBuffer: 1024 * 1024,
+            }
+        );
+
+        const result = JSON.parse(stdout.trim());
+
+        if (!result.stream_url) {
+            console.log(`Live/Player not ready: ${label}`);
+            return;
+        }
+
+        // إرسال رابط Player النهائي إلى FootLive
+        await api('/api/bot/save-stream', {
+            method: 'POST',
+            body: JSON.stringify({
+                pending_match_id: match.id,
+                stream_url: result.stream_url,
+            }),
+        });
+
+        console.log(`Player URL saved: ${label}`);
+
+    } catch (error) {
+        console.error(`Failed: ${label} - ${error.message}`);
+    }
+}
+
+async function runWorkers(matches) {
+    let nextIndex = 0;
+
+    async function worker() {
+        while (true) {
+            const index = nextIndex++;
+
+            if (index >= matches.length) {
+                return;
+            }
+
+            await checkMatch(matches[index]);
+        }
+    }
+
+    const workerCount = Math.min(
+        MAX_CONCURRENT_MATCHES,
+        matches.length
+    );
+
+    await Promise.all(
+        Array.from({ length: workerCount }, () => worker())
+    );
 }
 
 async function main() {
@@ -32,39 +107,22 @@ async function main() {
         throw new Error('Missing bot token');
     }
 
+    console.log('FootLive SirTV Bot started.');
+
     const result = await api('/api/bot/stream-candidates');
 
-    console.log(`Matches to check: ${result.count}`);
+    const matches = result.matches || [];
 
-    for (const match of result.matches) {
-        try {
-            const { stdout } = await run(
-                'node',
-                ['scripts/find-stream.cjs', match.source_url],
-                { timeout: 120000, maxBuffer: 1024 * 1024 }
-            );
+    console.log(`Eligible matches: ${matches.length}`);
 
-            const found = JSON.parse(stdout);
-
-            if (!found.stream_url) {
-                console.log(`No stream found for pending match ${match.id}`);
-                continue;
-            }
-
-            await api('/api/bot/save-stream', {
-                method: 'POST',
-                body: JSON.stringify({
-                    pending_match_id: match.id,
-                    stream_url: found.stream_url,
-                }),
-            });
-
-            console.log(`Stream saved for pending match ${match.id}`);
-
-        } catch (error) {
-            console.error(`Failed pending match ${match.id}: ${error.message}`);
-        }
+    if (matches.length === 0) {
+        console.log('No matches to check.');
+        return;
     }
+
+    await runWorkers(matches);
+
+    console.log('Bot cycle completed.');
 }
 
 main().catch(error => {

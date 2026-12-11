@@ -1,6 +1,8 @@
 ﻿
 const puppeteer = require('puppeteer');
 
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 function safeUrl(value) {
     try {
         const u = new URL(value);
@@ -10,127 +12,182 @@ function safeUrl(value) {
     }
 }
 
-(async () => {
-    const url = process.argv[2];
+function isLivePage(value) {
+    try {
+        const u = new URL(value);
+        return /^\/hard\/[^/]+\.html$/i.test(u.pathname);
+    } catch {
+        return false;
+    }
+}
 
-    if (!url) {
-        console.error('Missing match URL');
-        process.exit(1);
+function isPlayerUrl(value) {
+    try {
+        const u = new URL(value);
+        const host = u.hostname.toLowerCase();
+
+        const allowedHost =
+            host === 'sirtv.info' ||
+            host.endsWith('.sirtv.info') ||
+            host === 'siiir.online' ||
+            host.endsWith('.siiir.online');
+
+        return (
+            allowedHost &&
+            u.pathname === '/playerv5.php' &&
+            u.searchParams.has('match') &&
+            u.searchParams.has('key')
+        );
+    } catch {
+        return false;
+    }
+}
+
+(async () => {
+    const matchUrl = process.argv[2];
+
+    if (!matchUrl) {
+        console.log(JSON.stringify({ stream_url: null }));
+        process.exitCode = 1;
+        return;
     }
 
-    const browser = await puppeteer.launch({
-        headless: true,
-        args: [
-            '--no-sandbox',
-            '--disable-setuid-sandbox',
-            '--disable-dev-shm-usage'
-        ]
-    });
+    let browser;
 
     try {
+        browser = await puppeteer.launch({
+            headless: true,
+            args: [
+                '--no-sandbox',
+                '--disable-setuid-sandbox',
+                '--disable-dev-shm-usage'
+            ]
+        });
+
         const page = await browser.newPage();
 
         console.error('Opening match page...');
 
-        await page.goto(url, {
+        await page.goto(matchUrl, {
             waitUntil: 'domcontentloaded',
             timeout: 60000
         });
 
-        await new Promise(resolve => setTimeout(resolve, 12000));
+        await sleep(12000);
 
-        let hardUrl = page.frames()
+        // البحث عن Live page داخل Frames
+        let liveUrl = page.frames()
             .map(frame => frame.url())
-            .find(value => /^https?:\/\/[^/]+\/hard\//i.test(value));
+            .find(isLivePage);
 
-        if (!hardUrl) {
-            hardUrl = await page.evaluate(() => {
+        // البحث كذلك داخل iframe elements
+        if (!liveUrl) {
+            liveUrl = await page.evaluate(() => {
                 const frame = [...document.querySelectorAll('iframe')]
-                    .find(el => /\/hard\//i.test(el.src));
+                    .find(el => {
+                        try {
+                            return /^\/hard\/[^/]+\.html$/i.test(
+                                new URL(el.src).pathname
+                            );
+                        } catch {
+                            return false;
+                        }
+                    });
 
                 return frame ? frame.src : null;
             });
         }
 
-        if (!hardUrl) {
-            console.error('DEBUG: No /hard/ frame found.');
-
-            console.error(
-                'DEBUG: Frames:',
-                page.frames().map(frame => safeUrl(frame.url()))
-            );
-
-            console.error(
-                'DEBUG: Iframes:',
-                await page.evaluate(() =>
-                    [...document.querySelectorAll('iframe')]
-                        .map(frame => {
-                            try {
-                                const u = new URL(frame.src);
-                                return u.origin + u.pathname;
-                            } catch {
-                                return 'invalid-url';
-                            }
-                        })
-                )
-            );
-
+        if (!liveUrl || !isLivePage(liveUrl)) {
+            console.error('Live page not available yet.');
             console.log(JSON.stringify({ stream_url: null }));
             return;
         }
 
-        console.error('DEBUG: Hard frame found:', safeUrl(hardUrl));
+        console.error('Live page found:', safeUrl(liveUrl));
 
-        await page.goto(hardUrl, {
+        // فتح صفحة Live
+        await page.goto(liveUrl, {
             waitUntil: 'domcontentloaded',
             timeout: 60000
         });
 
-        await new Promise(resolve => setTimeout(resolve, 10000));
+        // إعادة البحث لمدة 15 ثانية
+        let playerUrl = null;
 
-        const iframeUrls = await page.evaluate(() =>
-            [...document.querySelectorAll('iframe')]
-                .map(frame => {
-                    try {
-                        const u = new URL(frame.src);
-                        return u.origin + u.pathname;
-                    } catch {
-                        return 'invalid-url';
-                    }
-                })
-        );
+        for (let attempt = 0; attempt < 15; attempt++) {
 
-        console.error('DEBUG: Hard page iframes:', iframeUrls);
+            // البحث داخل Frames المحمّلة
+            playerUrl = page.frames()
+                .map(frame => frame.url())
+                .find(isPlayerUrl);
 
-        const streamUrl = await page.evaluate(() => {
-            const frames = [...document.querySelectorAll('iframe')];
-
-            for (const frame of frames) {
-                try {
-                    const u = new URL(frame.src);
-
-                    if (
-                        u.pathname.includes('playerv5.php') &&
-                        u.searchParams.has('match') &&
-                        u.searchParams.has('key')
-                    ) {
-                        return u.href;
-                    }
-                } catch {}
+            if (playerUrl) {
+                break;
             }
 
-            return null;
-        });
+            // البحث داخل iframe elements
+            playerUrl = await page.evaluate(() => {
+                const frames = [...document.querySelectorAll('iframe')];
 
-        console.error(
-            streamUrl
-                ? 'DEBUG: Player URL found.'
-                : 'DEBUG: Player URL not found.'
-        );
+                for (const frame of frames) {
+                    try {
+                        const url = new URL(frame.src);
 
-        console.log(JSON.stringify({ stream_url: streamUrl }));
+                        const host = url.hostname.toLowerCase();
+
+                        const allowedHost =
+                            host === 'sirtv.info' ||
+                            host.endsWith('.sirtv.info') ||
+                            host === 'siiir.online' ||
+                            host.endsWith('.siiir.online');
+
+                        if (
+                            allowedHost &&
+                            url.pathname === '/playerv5.php' &&
+                            url.searchParams.has('match') &&
+                            url.searchParams.has('key')
+                        ) {
+                            return url.href;
+                        }
+                    } catch {}
+                }
+
+                return null;
+            });
+
+            if (playerUrl && isPlayerUrl(playerUrl)) {
+                break;
+            }
+
+            playerUrl = null;
+            await sleep(1000);
+        }
+
+        if (!playerUrl || !isPlayerUrl(playerUrl)) {
+            console.error('Player not available yet.');
+            console.log(JSON.stringify({ stream_url: null }));
+            return;
+        }
+
+        console.error('Player URL found:', safeUrl(playerUrl));
+
+        // الرابط النهائي الذي سيُحفظ في FootLive
+        console.log(JSON.stringify({
+            stream_url: playerUrl
+        }));
+
+    } catch (error) {
+        console.error('Scraper error:', error.message);
+
+        console.log(JSON.stringify({
+            stream_url: null
+        }));
 
     } finally {
-        await browser.close();
+        if (browser) {
+            await browser.close();
+            console.error('Browser closed.');
+        }
     }
 })();

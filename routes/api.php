@@ -8,7 +8,6 @@ use App\Models\PendingMatch;
 use Illuminate\Support\Facades\Artisan;
 use App\Models\MatchGame;
 
-
 $authenticateBot = function (Request $request): bool {
     $token = config('services.footlive.bot_token');
 
@@ -71,11 +70,15 @@ Route::get('/bot/stream-candidates', function (
         ->whereNotNull('match_game_id')
         ->whereNotNull('source_url')
         ->whereBetween('starts_at', [
-            now()->subMinutes(30),
+            now()->subHours(3),
             now()->addMinutes(30),
         ])
         ->whereHas('matchGame', function ($query) {
-            $query->whereNull('stream_url');
+            $query->whereNull('stream_url')
+                ->where(function ($statusQuery) {
+                    $statusQuery->whereNull('status')
+                        ->orWhere('status', '!=', 'finished');
+                });
         })
         ->orderBy('starts_at')
         ->get([
@@ -126,7 +129,7 @@ Route::post('/bot/save-stream', function (
     $path = $parsed['path'] ?? '';
 
     if (
-        !preg_match('/(^|\.)sirtv\.info$/i', $host) ||
+        !preg_match('/(^|\.)((sirtv\.info)|(siiir\.online))$/i', $host) ||
         $path !== '/playerv5.php'
     ) {
         return response()->json([
@@ -167,8 +170,6 @@ Route::post('/bot/save-stream', function (
         'match_game_id' => $match->id,
     ]);
 });
-
-
 
 // Automatically change scheduled matches to live at kickoff
 Route::post('/bot/update-match-statuses', function (
