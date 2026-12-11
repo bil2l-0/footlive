@@ -2,7 +2,9 @@
 <?php
 
 return [
-
+    'footlive' => [
+    'bot_token' => env('FOOTLIVE_BOT_TOKEN'),
+    ],
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],

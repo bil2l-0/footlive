@@ -5,7 +5,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Services\TvsiirMatchImporter;
 use App\Models\PendingMatch;
+use Illuminate\Support\Facades\Artisan;
 use App\Models\MatchGame;
+
 
 $authenticateBot = function (Request $request): bool {
     $token = config('services.footlive.bot_token');
@@ -166,6 +168,8 @@ Route::post('/bot/save-stream', function (
     ]);
 });
 
+
+
 // Automatically change scheduled matches to live at kickoff
 Route::post('/bot/update-match-statuses', function (
     Request $request
@@ -191,4 +195,44 @@ Route::post('/bot/update-match-statuses', function (
         'updated' => $updated,
         'checked_at' => $now->toIso8601String(),
     ]);
+});
+
+// Run Laravel Scheduler from GitHub Actions
+Route::post('/bot/run-scheduler', function (
+    Request $request
+) use ($authenticateBot) {
+
+    if (!$authenticateBot($request)) {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Unauthorized',
+        ], 401);
+    }
+
+    try {
+        $exitCode = Artisan::call('schedule:run');
+        $output = Artisan::output();
+
+        if ($exitCode !== 0) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Scheduler failed',
+            ], 500);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Scheduler executed',
+            'output' => $output,
+            'time' => now()->toIso8601String(),
+        ]);
+
+    } catch (\Throwable $e) {
+        report($e);
+
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Scheduler execution failed',
+        ], 500);
+    }
 });
