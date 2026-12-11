@@ -3,9 +3,20 @@ const puppeteer = require('puppeteer');
 
 (async () => {
     const url = process.argv[2];
-    if (!url) process.exit(1);
 
-    const browser = await puppeteer.launch({ headless: true });
+    if (!url) {
+        console.error('Missing match URL');
+        process.exit(1);
+    }
+
+    const browser = await puppeteer.launch({
+        headless: true,
+        args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox',
+            '--disable-dev-shm-usage'
+        ]
+    });
 
     try {
         const page = await browser.newPage();
@@ -25,6 +36,7 @@ const puppeteer = require('puppeteer');
             hardUrl = await page.evaluate(() => {
                 const frame = [...document.querySelectorAll('iframe')]
                     .find(el => /\/hard\//i.test(el.src));
+
                 return frame ? frame.src : null;
             });
         }
@@ -47,11 +59,14 @@ const puppeteer = require('puppeteer');
             for (const frame of frames) {
                 try {
                     const u = new URL(frame.src);
+
                     if (
                         u.pathname.includes('playerv5.php') &&
                         u.searchParams.has('match') &&
                         u.searchParams.has('key')
-                    ) return u.href;
+                    ) {
+                        return u.href;
+                    }
                 } catch {}
             }
 
