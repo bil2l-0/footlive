@@ -10,7 +10,7 @@ use App\Models\MatchGame;
 use App\Models\Competition;
 use App\Models\Team;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Str;
+use Illuminate\Support\Str;
 
 class PendingMatchController extends Controller
 {
