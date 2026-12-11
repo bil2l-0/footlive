@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers\Admin;
 
+
 use App\Http\Controllers\Controller;
+use App\Services\ApiFootballService;
 use App\Models\PendingMatch;
 use App\Models\MatchGame;
 use App\Models\Competition;
 use App\Models\Team;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Str;
 
 class PendingMatchController extends Controller
 {
@@ -28,23 +30,68 @@ class PendingMatchController extends Controller
         );
     }
 
+    private function normalizeApiTeamName($name)
+    {
+        $name = $this->normalizeName($name);
+
+        $aliases = [
+            'realmadridcf' => 'realmadrid',
+            'fcbarcelona' => 'barcelona',
+            'barcafc' => 'barcelona',
+            'manchestercityfc' => 'manchestercity',
+            'juventusfc' => 'juventus',
+            'petrojetfc' => 'petrojet',
+            'alahlysc' => 'alahly',
+            'acmilan' => 'acmilan',
+        ];
+
+        return $aliases[$name] ?? $name;
+    }
+
+    /**
+     * البحث عن Fixture ID باستعمال ApiFootballService.
+     */
+    private function findApiFixtureId(
+        PendingMatch $pendingMatch,
+        ApiFootballService $apiFootball
+    ): ?int {
+        if (!$pendingMatch->starts_at) {
+            return null;
+        }
+
+        $date = $pendingMatch->starts_at
+            ->copy()
+            ->timezone('Africa/Casablanca')
+            ->toDateString();
+
+        return $apiFootball->findFixtureIdForTeamsOnDate(
+            $date,
+            $pendingMatch->home_team_name,
+            $pendingMatch->away_team_name,
+            $pendingMatch->competition_name
+        );
+    }
+
+    /**
+     * البحث عن الفريق أو إنشاؤه.
+     */
     private function findOrCreateTeam($name, $logo)
     {
         $normalized = $this->normalizeName($name);
 
         $aliases = [
-    'realmadridcf' => 'realmadrid',
-    'barcafc' => 'barcelona',
-    'fcbarcelona' => 'barcelona',
-    'manchestercityfc' => 'manchestercity',
-    'raja' => 'rajaca',
-    'rajasports' => 'rajaca',
-    'wydad' => 'wydadac',
-    'juventusfc' => 'juventus',
-    'petrojetfc' => 'petrojet',
-    'pyramidsfc' => 'pyramids',
-    'associationsale' => 'sla',
-];
+            'realmadridcf' => 'realmadrid',
+            'barcafc' => 'barcelona',
+            'fcbarcelona' => 'barcelona',
+            'manchestercityfc' => 'manchestercity',
+            'raja' => 'rajaca',
+            'rajasports' => 'rajaca',
+            'wydad' => 'wydadac',
+            'juventusfc' => 'juventus',
+            'petrojetfc' => 'petrojet',
+            'pyramidsfc' => 'pyramids',
+            'associationsale' => 'sla',
+        ];
 
         $normalized = $aliases[$normalized] ?? $normalized;
 
@@ -54,7 +101,9 @@ class PendingMatchController extends Controller
 
             if ($existing === $normalized) {
                 if (!$team->logo && $logo) {
-                    $team->update(['logo' => $logo]);
+                    $team->update([
+                        'logo' => $logo,
+                    ]);
                 }
 
                 return $team;
@@ -67,14 +116,86 @@ class PendingMatchController extends Controller
         ]);
     }
 
+    /**
+     * البحث عن البطولة أو إنشاؤها.
+     */
     private function findOrCreateCompetition($name, $logo)
     {
         $normalized = $this->normalizeName($name);
 
+        $competitionDetails = [
+            'botolapro' => [
+                'country' => 'morocco',
+                'logo' => 'storage/competitions/flag-morocco.svg',
+            ],
+            'laliga' => [
+                'country' => 'spain',
+                'logo' => 'storage/competitions/flag-spain.svg',
+            ],
+            'premierleague' => [
+                'country' => 'england',
+                'logo' => 'storage/competitions/flag-england.svg',
+            ],
+            'seriea' => [
+                'country' => 'italy',
+                'logo' => 'storage/competitions/flag-italy.svg',
+            ],
+            'bundesliga' => [
+                'country' => 'germany',
+                'logo' => 'storage/competitions/flag-germany.svg',
+            ],
+            'ligue1' => [
+                'country' => 'france',
+                'logo' => 'storage/competitions/flag-france.svg',
+            ],
+            'egyptianpremierleague' => [
+                'country' => 'egypt',
+                'logo' => 'storage/competitions/flag-egypt.svg',
+            ],
+
+            'uefachampionsleague' => [
+                'country' => null,
+                'logo' => null,
+            ],
+            'uefaeuropaleague' => [
+                'country' => null,
+                'logo' => null,
+            ],
+            'uefaconferenceleague' => [
+                'country' => null,
+                'logo' => null,
+            ],
+            'fifaworldcup' => [
+                'country' => null,
+                'logo' => null,
+            ],
+            'africacupofnations' => [
+                'country' => null,
+                'logo' => null,
+            ],
+        ];
+
+        $details = $competitionDetails[$normalized] ?? null;
+
+        $country = $details['country'] ?? null;
+
+        $competitionLogo = $logo ?: ($details['logo'] ?? null);
+
         foreach (Competition::all() as $competition) {
             if ($this->normalizeName($competition->name) === $normalized) {
-                if (!$competition->logo && $logo) {
-                    $competition->update(['logo' => $logo]);
+
+                $updates = [];
+
+                if ($competitionLogo && !$competition->logo) {
+                    $updates['logo'] = $competitionLogo;
+                }
+
+                if ($details && $competition->country !== $country) {
+                    $updates['country'] = $country;
+                }
+
+                if (!empty($updates)) {
+                    $competition->update($updates);
                 }
 
                 return $competition;
@@ -83,18 +204,37 @@ class PendingMatchController extends Controller
 
         return Competition::create([
             'name' => $name,
-            'logo' => $logo,
+            'country' => $country,
+            'logo' => $competitionLogo,
             'is_active' => true,
         ]);
     }
 
-    public function approve(PendingMatch $pendingMatch)
-    {
+    /**
+     * الموافقة على المباراة.
+     */
+    public function approve(
+        PendingMatch $pendingMatch,
+        ApiFootballService $apiFootball
+    ) {
         if ($pendingMatch->review_status !== 'pending') {
-            return back()->with('error', 'هذه المباراة تمت مراجعتها من قبل.');
+            return back()->with(
+                'error',
+                'هذه المباراة تمت مراجعتها من قبل.'
+            );
         }
 
-        DB::transaction(function () use ($pendingMatch) {
+        // البحث عن Fixture ID خارج Transaction.
+        $apiFixtureId = $this->findApiFixtureId(
+            $pendingMatch,
+            $apiFootball
+        );
+
+        DB::transaction(function () use (
+            $pendingMatch,
+            $apiFixtureId
+        ) {
+
             $competition = null;
 
             if ($pendingMatch->competition_name) {
@@ -115,15 +255,26 @@ class PendingMatchController extends Controller
             );
 
             $match = MatchGame::firstOrCreate(
-                ['external_id' => $pendingMatch->external_id],
+                [
+                    'external_id' => $pendingMatch->external_id,
+                ],
                 [
                     'competition_id' => $competition?->id,
                     'home_team_id' => $homeTeam->id,
                     'away_team_id' => $awayTeam->id,
                     'starts_at' => $pendingMatch->starts_at,
                     'status' => 'scheduled',
+                    'api_fixture_id' => $apiFixtureId,
                 ]
             );
+
+            // إضافة API Fixture ID إذا كانت المباراة موجودة
+            // من قبل وما عندهاش معرف.
+            if (!$match->api_fixture_id && $apiFixtureId) {
+                $match->update([
+                    'api_fixture_id' => $apiFixtureId,
+                ]);
+            }
 
             $pendingMatch->update([
                 'review_status' => 'approved',
@@ -132,21 +283,35 @@ class PendingMatchController extends Controller
             ]);
         });
 
-        return redirect()->route('admin.pending-matches.index')
-            ->with('success', 'تمت الموافقة على المباراة وإضافتها بنجاح.');
+        if ($apiFixtureId) {
+            $message = 'تمت الموافقة وربط المباراة بنجاح مع API-Football.';
+        } else {
+            $message = 'تمت الموافقة على المباراة، ولكن لم يتم العثور على تطابق مؤكد في API-Football.';
+        }
+
+        return redirect()
+            ->route('admin.pending-matches.index')
+            ->with('success', $message);
     }
 
+    /**
+     * رفض المباراة.
+     */
     public function reject(PendingMatch $pendingMatch)
     {
         if ($pendingMatch->review_status !== 'pending') {
-            return back()->with('error', 'هذه المباراة تمت مراجعتها من قبل.');
+            return back()->with(
+                'error',
+                'هذه المباراة تمت مراجعتها من قبل.'
+            );
         }
 
         $pendingMatch->update([
             'review_status' => 'rejected',
         ]);
 
-        return redirect()->route('admin.pending-matches.index')
+        return redirect()
+            ->route('admin.pending-matches.index')
             ->with('success', 'تم رفض المباراة.');
     }
 }

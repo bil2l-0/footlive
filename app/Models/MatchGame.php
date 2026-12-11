@@ -17,14 +17,16 @@ class MatchGame extends Model
         'home_score',
         'away_score',
         'external_id',
-        'stream_url' ,
+        'api_fixture_id',
+        'stream_url',
     ];
 
     protected $casts = [
         'starts_at' => 'datetime',
+        'api_fixture_id' => 'integer',
     ];
 
-    // البطولة التي تنتمي إليها المباراة
+    // البطولة
     public function competition(): BelongsTo
     {
         return $this->belongsTo(Competition::class);
@@ -42,7 +44,7 @@ class MatchGame extends Model
         return $this->belongsTo(Team::class, 'away_team_id');
     }
 
-    // القنوات المرتبطة بالمباراة
+    // القنوات
     public function channels(): BelongsToMany
     {
         return $this->belongsToMany(

@@ -1,5 +1,5 @@
-
 @extends('layouts.app')
+
 @section('title', $match->homeTeam->name . ' ضد ' . $match->awayTeam->name . ' | FootLive')
 
 @php
@@ -12,12 +12,7 @@
             return null;
         }
 
-        if (\Illuminate\Support\Str::startsWith($logo, [
-            'http://',
-            'https://',
-            '//',
-            'data:'
-        ])) {
+        if (\Illuminate\Support\Str::startsWith($logo, ['http://', 'https://', '//', 'data:'])) {
             return $logo;
         }
 
@@ -33,422 +28,988 @@
         ->whereDate('starts_at', $match->starts_at)
         ->orderBy('starts_at')
         ->get();
+
+    // ---------- API DATA (نفس المنطق السابق) ----------
+    $statistics = collect($apiData['statistics'] ?? []);
+
+    $homeStatistics = $statistics->first(function ($item) use ($h) {
+        return (int) ($item['team']['id'] ?? 0) === (int) ($h->api_team_id ?? -1);
+    });
+
+    $awayStatistics = $statistics->first(function ($item) use ($a) {
+        return (int) ($item['team']['id'] ?? 0) === (int) ($a->api_team_id ?? -1);
+    });
+
+    if (!$homeStatistics && isset($apiData['statistics'][0])) {
+        $homeStatistics = $apiData['statistics'][0];
+    }
+
+    if (!$awayStatistics && isset($apiData['statistics'][1])) {
+        $awayStatistics = $apiData['statistics'][1];
+    }
+
+    $homeStats = collect($homeStatistics['statistics'] ?? [])->keyBy('type');
+    $awayStats = collect($awayStatistics['statistics'] ?? [])->keyBy('type');
+
+    $hasStats = $homeStats->isNotEmpty() || $awayStats->isNotEmpty();
+
+    $lineups = collect($apiData['lineups'] ?? []);
+    $events  = collect($apiData['events'] ?? []);
+
+    // الإحصائيات المطلوبة (تظهر دائماً، وبقيمة 0 إذا لم تتوفر بيانات)
+    $statRows = [
+        ['key' => 'Ball Possession', 'label' => 'الاستحواذ',            'pct' => true],
+        ['key' => 'Total Shots',     'label' => 'التسديدات',            'pct' => false],
+        ['key' => 'Shots on Goal',   'label' => 'التسديدات على المرمى', 'pct' => false],
+        ['key' => 'Corner Kicks',    'label' => 'الركنيات',             'pct' => false],
+        ['key' => 'Fouls',           'label' => 'الأخطاء',              'pct' => false],
+        ['key' => 'Yellow Cards',    'label' => 'البطاقات الصفراء',     'pct' => false],
+        ['key' => 'Red Cards',       'label' => 'البطاقات الحمراء',     'pct' => false],
+    ];
+
+    $toNumber = static function ($v) {
+        $v = str_replace('%', '', (string) $v);
+        return is_numeric($v) ? (float) $v : 0;
+    };
+
+    // ---------- حالة المباراة ----------
+    $status = strtolower(trim((string) ($match->status ?? '')));
+    $scheduledStatuses = ['scheduled', 'not_started', 'not started', 'ns'];
+    $liveStatuses = ['live', '1h', '2h', 'ht', 'et', 'bt', 'p', 'live (in play)'];
+    $finishedStatuses = ['finished', 'ft', 'aet', 'pen', 'after extra time', 'after penalties'];
+
+    $isScheduled = in_array($status, $scheduledStatuses, true);
+    $isLive = in_array($status, $liveStatuses, true);
+    $isFinished = in_array($status, $finishedStatuses, true);
+
+    if ($isScheduled) {
+        $statusText = 'لم تبدأ بعد';
+        $statusClass = 'is-scheduled';
+    } elseif ($isLive) {
+        $statusText = 'جارية الآن';
+        $statusClass = 'is-live';
+    } elseif ($isFinished) {
+        $statusText = 'انتهت المباراة';
+        $statusClass = 'is-finished';
+    } elseif (in_array($status, ['postponed', 'pst'], true)) {
+        $statusText = 'مؤجلة';
+        $statusClass = 'is-unknown';
+    } elseif (in_array($status, ['suspended', 'susp'], true)) {
+        $statusText = 'متوقفة مؤقتاً';
+        $statusClass = 'is-unknown';
+    } elseif (in_array($status, ['cancelled', 'canceled', 'canc'], true)) {
+        $statusText = 'أُلغيت المباراة';
+        $statusClass = 'is-unknown';
+    } else {
+        $statusText = 'حالة المباراة غير معروفة';
+        $statusClass = 'is-unknown';
+    }
+
+    $homeScore = $match->home_score ?? 0;
+    $awayScore = $match->away_score ?? 0;
+    if ($isScheduled) {
+        $homeScore = 0;
+        $awayScore = 0;
+    }
+
+    // ---------- معلومات المباراة ----------
+    $na = 'معلومة غير متوفرة';
+
+    $roundRaw = $match->round ?? ($apiData['fixture']['league']['round'] ?? null);
+    $round = $roundRaw
+        ? preg_replace('/^Regular Season\s*-\s*(\d+)$/i', 'الجولة $1', $roundRaw)
+        : null;
+
+    $venueName = $apiData['fixture']['venue']['name'] ?? ($match->venue ?? null);
+    $venueCity = $apiData['fixture']['venue']['city'] ?? null;
+    $venue = $venueName ? ($venueName . ($venueCity ? '، ' . $venueCity : '')) : null;
+
+    $referee = $apiData['fixture']['referee'] ?? ($match->referee ?? null);
+    $country = $c->country ?? ($apiData['fixture']['league']['country'] ?? null);
+
+    $infoItems = [
+        ['icon' => '🏆', 'label' => 'البطولة',            'value' => $c->name ?? null],
+        ['icon' => '🔢', 'label' => 'الجولة',             'value' => $round],
+        ['icon' => '📅', 'label' => 'تاريخ المباراة',     'value' => $match->starts_at->locale('ar')->translatedFormat('l، j F Y')],
+        ['icon' => '🕘', 'label' => 'التوقيت (المغرب)',   'value' => $match->starts_at->format('H:i')],
+        ['icon' => '🏟️', 'label' => 'الملعب',             'value' => $venue],
+        ['icon' => '🧑‍⚖️', 'label' => 'الحكم',              'value' => $referee],
+        ['icon' => '🌍', 'label' => 'البلد',              'value' => $country],
+    ];
+
+    $eventIcon = static function ($event) {
+        $type = $event['type'] ?? '';
+        $detail = $event['detail'] ?? '';
+        if ($type === 'Goal') return '⚽';
+        if ($type === 'Card') return str_contains($detail, 'Red') ? '🟥' : '🟨';
+        if ($type === 'subst') return '🔄';
+        if ($type === 'Var') return '📺';
+        return '•';
+    };
+
+    $eventLabel = static function ($event) {
+        $type = $event['type'] ?? '';
+        $detail = $event['detail'] ?? '';
+        if ($type === 'Goal') {
+            return match (true) {
+                str_contains($detail, 'Own') => 'هدف عكسي',
+                str_contains($detail, 'Penalty') && str_contains($detail, 'Missed') => 'ركلة جزاء ضائعة',
+                str_contains($detail, 'Penalty') => 'هدف من ركلة جزاء',
+                default => 'هدف',
+            };
+        }
+        if ($type === 'Card') {
+            return str_contains($detail, 'Red') ? 'بطاقة حمراء' : 'بطاقة صفراء';
+        }
+        if ($type === 'subst') return 'تبديل';
+        if ($type === 'Var') return 'تقنية الفيديو (VAR)';
+        return $detail ?: $type;
+    };
 @endphp
 
 @push('head')
 <style>
-.crumb {
+.mp {
+    --mp-bg: #0a1424;
+    --mp-card: #0d1a2e;
+    --mp-card-2: #101f36;
+    --mp-line: rgba(120, 150, 200, .18);
+    --mp-green: var(--green, #00e676);
+    --mp-text: #f1f5f9;
+    --mp-mute: #8da0bb;
+    color: var(--mp-text);
+    max-width: 1080px;
+    margin-inline: auto;
+    font-size: 14px;
+}
+
+.mp .crumb {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 10px;
     color: var(--muted);
-    font-size: 15px;
-    margin-bottom: 16px;
+    font-size: 13px;
+    margin-bottom: 12px;
 }
+.mp .crumb a:hover { color: var(--mp-green); }
 
-.crumb a:hover {
-    color: var(--green);
+/* ---------- HERO ---------- */
+.mp-hero {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--mp-line);
+    border-radius: 18px;
+    padding: 16px 16px 16px;
+    margin-bottom: 14px;
+    background:
+        radial-gradient(circle at 15% -10%, rgba(120,170,255,.28), transparent 38%),
+        radial-gradient(circle at 50% -20%, rgba(255,255,255,.18), transparent 35%),
+        radial-gradient(circle at 85% -10%, rgba(120,170,255,.28), transparent 38%),
+        linear-gradient(180deg, #0c1c36 0%, #0a1424 60%, #0b3a22 160%);
 }
-
-.banner {
+.mp-hero::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 28%;
+    background: linear-gradient(180deg, transparent, rgba(0,230,118,.10));
+    pointer-events: none;
+}
+.mp-comp {
+    position: relative;
+    z-index: 1;
     text-align: center;
-    padding: 22px 16px;
-    border: 1px solid var(--border);
-    border-radius: 20px;
-    background: radial-gradient(circle at 50% 0, rgba(0,230,118,.12), transparent 60%), var(--card);
-    margin-bottom: 22px;
-}
-
-.banner .cn {
+    color: var(--mp-mute);
     font-weight: 700;
-    font-size: 18px;
+    font-size: 13px;
+    margin-bottom: 10px;
 }
-
-.banner .cn small {
-    display: block;
-    color: var(--muted);
-    font-weight: 500;
-}
-
-.bt {
+.mp-score-row {
+    position: relative;
+    z-index: 1;
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    gap: 10px;
-    margin: 18px 0;
+    gap: 14px;
 }
-
-.bt .tm {
+.mp-team {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
-    font-size: clamp(17px, 3vw, 24px);
-    font-weight: 900;
-}
-
-.bt .tm img,
-.bt .tm .ph {
-    width: clamp(70px, 14vw, 120px);
-    height: clamp(70px, 14vw, 120px);
-    font-size: 40px;
-    object-fit: contain;
-}
-
-.vs {
-    font-size: clamp(34px, 7vw, 56px);
-    font-weight: 900;
-    font-style: italic;
-    color: var(--green);
-    text-shadow: 0 0 22px rgba(0,230,118,.6);
-}
-
-.vs small {
-    display: block;
-    font-size: 14px;
-    font-style: normal;
-    text-shadow: none;
-}
-
-.meta {
-    display: inline-flex;
-    gap: 16px;
-    flex-wrap: wrap;
     justify-content: center;
-    padding: 8px 22px;
-    border: 1px solid var(--border);
-    border-radius: 30px;
-    color: var(--muted);
+    text-align: center;
+    gap: 8px;
+    min-width: 0;
+    font-weight: 900;
+    font-size: clamp(15px, 1.8vw, 21px);
 }
+/* الصف LTR داخلياً: الضيف يسار، النتيجة وسط، المستضيف يمين، وكلاهما ملتصق بالوسط */
+.mp-score-row { direction: ltr; }
+.mp-team.away { order: 1; }
+.mp-center { order: 2; }
+.mp-team.home { order: 3; }
+.mp-team span:not(.ph) { unicode-bidi: plaintext; min-width: 0; line-height: 1.25; }
+.mp-team img, .mp-team .ph {
+    width: clamp(56px, 8vw, 92px);
+    height: clamp(56px, 8vw, 92px);
+    object-fit: contain;
+    flex: none;
+    filter: drop-shadow(0 6px 14px rgba(0,0,0,.45));
+}
+/* حماية: نمنع أي قاعدة من layout أن تكبّر شعارات الفريقين */
+.mp .mp-score-row .mp-team img,
+.mp .mp-score-row .mp-team .ph {
+    width: clamp(56px, 8vw, 92px) !important;
+    height: clamp(56px, 8vw, 92px) !important;
+    max-width: 92px !important;
+    max-height: 92px !important;
+    min-width: 0 !important;
+    object-fit: contain;
+    flex: none;
+}
+.mp .mp-pitch-head img, .mp .mp-lu-head img, .mp .pl-logo {
+    max-width: 38px !important; max-height: 38px !important;
+}
+.mp .pm-ph img { max-width: 100% !important; max-height: 100% !important; }
+.mp-team .ph {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--mp-card-2);
+    font-size: 28px;
+}
+.mp-center { text-align: center; }
+.mp-score.is-vs {
+    font-style: italic;
+    color: var(--mp-green);
+    text-shadow: 0 0 22px rgba(0,230,118,.55);
+    letter-spacing: 0;
+}
+.mp-meta {
+    position: relative; z-index: 1;
+    display: flex; justify-content: center; margin-top: 12px;
+}
+.mp-meta span.pillbox {
+    display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px;
+    padding: 6px 20px; border: 1px solid var(--mp-line); border-radius: 30px;
+    color: var(--mp-mute); font-size: 13px; font-weight: 600;
+}
+.mp-score {
+    direction: ltr;
+    font-size: clamp(30px, 5vw, 52px);
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: 2px;
+}
+.mp-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    padding: 4px 16px;
+    border-radius: 30px;
+    font-weight: 800;
+    font-size: 12px;
+    color: #04210f;
+    background: linear-gradient(180deg, #19d66f, #0fb85a);
+}
+.mp-pill.is-live { background: linear-gradient(180deg, #ff4d5e, #e0283a); color: #fff; }
+.mp-pill.is-live::before {
+    content: "";
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #fff;
+    animation: mp-pulse 1.2s infinite;
+}
+.mp-pill.is-finished { background: #1b2b45; color: var(--mp-text); }
+.mp-pill.is-unknown { background: #4b5563; color: #fff; }
+@keyframes mp-pulse { 50% { opacity: .25; } }
+.mp-time {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    margin-top: 6px;
+    color: var(--mp-text);
+    font-weight: 700;
+    font-size: 13px;
+}
+.mp-time svg { width: 16px; height: 16px; }
 
-/* PLAYER */
+/* ---------- PLAYER (يظهر فقط عند نجاح تشغيل الرابط) ---------- */
 .player {
     position: relative;
     aspect-ratio: 16 / 9;
     display: grid;
     place-items: center;
-    text-align: center;
-    border: 1px solid var(--green);
-    border-radius: 20px;
+    border: 1px solid var(--mp-green);
+    border-radius: 16px;
     overflow: hidden;
-    background: #050c18;
-    color: #fff;
-    margin-bottom: 24px;
-}
-
-.player-fit {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
     background: #000;
+    margin-bottom: 14px;
 }
-
-.player-stage {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    background: #000;
-    overflow: hidden;
-}
-
-.player-stage iframe,
-.player-stage video {
-    display: block;
-    width: 100%;
-    height: 100%;
-    border: 0;
-    background: #000;
-}
-
-.player-stage video {
-    object-fit: contain;
-}
-
-/* FOOTLIVE LOGO */
+.player[hidden] { display: none; }
+.player-fit { position: absolute; inset: 0; display: grid; place-items: center; background: #000; }
+.player-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+.player-stage iframe, .player-stage video { display: block; width: 100%; height: 100%; border: 0; background: #000; }
+.player-stage video { object-fit: contain; }
 .player-brand {
-    position: absolute;
-    top: 14.3%;
-    right: 6%;
-    width: 22%;
-    max-width: 190px;
-    max-height: 60px;
-    height: auto;
-    object-fit: contain;
-    z-index: 20;
-    pointer-events: none;
-    display: block;
+    position: absolute; top: 14.3%; right: 6%;
+    width: 22%; max-width: 190px; max-height: 60px;
+    height: auto; object-fit: contain; z-index: 20; pointer-events: none; display: block;
 }
-
-/* FULLSCREEN BUTTON */
+.player-live {
+    position: absolute; top: 12px; left: 12px; z-index: 21;
+    background: #e0283a; color: #fff; font-weight: 800; font-size: 13px;
+    padding: 4px 12px; border-radius: 20px; pointer-events: none;
+}
 .player-fs {
-    position: absolute;
-    bottom: 10px;
-    right: 34px;
-    left: auto;
-    z-index: 999999;
-    width: 42px;
-    height: 42px;
-    opacity: 0;
-    border: 1px solid var(--green);
-    border-radius: 10px;
-    background: rgba(5, 12, 24, .85);
-    color: #fff;
-    font-size: 22px;
+    position: absolute; bottom: 10px; right: 34px; z-index: 999999;
+    width: 42px; height: 42px; opacity: 0;
+    border: 1px solid var(--mp-green); border-radius: 10px;
+    background: rgba(5, 12, 24, .85); color: #fff; font-size: 22px;
+    cursor: pointer; display: grid; place-items: center;
+}
+.player-fs:hover { background: var(--mp-green); color: #050c18; }
+.player:fullscreen, .player:-webkit-full-screen { width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; margin: 0; background: #000; }
+.player:fullscreen .player-fit, .player:-webkit-full-screen .player-fit { width: 100%; height: 100%; }
+.player:fullscreen .player-stage, .player:-webkit-full-screen .player-stage {
+    width: min(100vw, 177.7778vh); height: min(100vh, 56.25vw);
+    max-width: 100%; max-height: 100%; aspect-ratio: 16 / 9;
+}
+.player:fullscreen .player-brand, .player:-webkit-full-screen .player-brand {
+    display: block !important; position: absolute !important;
+    top: 12.5% !important; right: 7% !important; width: 30% !important;
+    max-width: 230px !important; max-height: 70px !important;
+    z-index: 999999 !important; pointer-events: none !important;
+}
+
+/* ---------- TABS ---------- */
+.mp-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.mp-tab {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    padding: 9px 8px;
+    border-radius: 12px;
+    border: 1px solid var(--mp-line);
+    background: var(--mp-bg);
+    color: var(--mp-mute);
+    font: inherit; font-weight: 800; font-size: 14px;
     cursor: pointer;
-    display: grid;
-    place-items: center;
+    transition: .2s;
 }
 
-.player-fs:hover {
-    background: var(--green);
-    color: #050c18;
+.mp-tab svg { width: 17px; height: 17px; fill: currentColor; }
+.mp-tab:hover { color: var(--mp-text); border-color: var(--mp-green); }
+.mp-tab.active {
+    color: #fff;
+    border-color: var(--mp-green);
+    background: linear-gradient(180deg, #14c766, #0a7f40);
+    box-shadow: 0 0 22px rgba(0,230,118,.28);
 }
-
-/* FULLSCREEN MODE */
-.player:fullscreen,
-.player:-webkit-full-screen {
-    width: 100%;
-    height: 100%;
-    aspect-ratio: auto;
-    border: 0;
-    border-radius: 0;
-    margin: 0;
-    background: #000;
+.mp-panel {
+    display: none;
+    background: var(--mp-card);
+    border: 1px solid var(--mp-line);
+    border-radius: 16px;
+    padding: 14px 18px;
+    margin-bottom: 16px;
 }
+.mp-panel.active { display: block; }
 
-.player:fullscreen .player-fit,
-.player:-webkit-full-screen .player-fit {
-    width: 100%;
-    height: 100%;
-}
-
-.player:fullscreen .player-stage,
-.player:-webkit-full-screen .player-stage {
-    width: min(100vw, 177.7778vh);
-    height: min(100vh, 56.25vw);
-    max-width: 100%;
-    max-height: 100%;
-    aspect-ratio: 16 / 9;
-}
-
-.player:fullscreen .player-brand,
-.player:-webkit-full-screen .player-brand {
-    display: block !important;
-    position: absolute !important;
-    top: 12.5% !important;
-    right: 7% !important;
-    width: 30% !important;
-    max-width: 230px !important;
-    max-height: 70px !important;
-    z-index: 999999 !important;
-    pointer-events: none !important;
-}
-
-.play-ic {
-    width: 84px;
-    height: 84px;
-    margin: 0 auto 18px;
-    display: grid;
-    place-items: center;
-    border: 3px solid var(--green);
-    border-radius: 50%;
-    color: var(--green);
-    font-size: 34px;
-}
-
-.player h2 {
-    font-size: clamp(18px, 3vw, 28px);
-    margin-bottom: 6px;
-}
-
-.player p {
-    color: #94a3b8;
-}
-
-.note {
-    color: var(--muted);
-    font-size: 13px;
-    margin: -14px 0 20px;
-}
-
-.oth {
+.mp-panel-head {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     gap: 10px;
-    padding: 12px 18px;
-    margin-bottom: 10px;
-    border: 1px solid var(--border);
+    margin-bottom: 14px;
+}
+.mp-panel-title { font-size: 17px; font-weight: 900; display: flex; align-items: center; gap: 10px; }
+.mp-panel-title svg { width: 18px; height: 18px; fill: var(--mp-green); }
+.mp-mini-team { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; min-width: 0; }
+.mp-mini-team img { width: 30px; height: 30px; object-fit: contain; }
+.mp-mini-team.away { justify-content: flex-end; flex-direction: row-reverse; }
+
+/* ---------- STATS ---------- */
+.mp-stat {
+    display: grid;
+    grid-template-columns: 44px 1fr 140px 1fr 44px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+.mp-stat .val { font-weight: 900; font-size: 14px; }
+.mp-stat .val.away { text-align: left; }
+.mp-stat .lbl { text-align: center; font-size: 13px; font-weight: 700; color: var(--mp-text); }
+.mp-track { height: 7px; border-radius: 10px; background: #14233b; display: flex; overflow: hidden; }
+.mp-track.away { justify-content: flex-end; }
+.mp-fill { height: 100%; border-radius: 10px; background: var(--mp-green); }
+.mp-fill.away { background: #60a5fa; }
+.mp-note {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    margin-top: 10px; padding-top: 12px;
+    border-top: 1px solid var(--mp-line);
+    color: var(--mp-mute); font-size: 12px;
+}
+.mp-empty { text-align: center; color: var(--mp-mute); padding: 26px 10px; }
+
+/* ---------- LINEUPS ---------- */
+.mp-lineups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.mp-lu {
+    border: 1px solid var(--mp-line);
+    background: var(--mp-card-2);
+    border-radius: 16px;
+    padding: 12px;
+    min-width: 0;
+}
+.mp-lu h3 { font-size: 15px; margin: 0 0 4px; }
+.mp-formation { color: var(--mp-green); font-weight: 800; font-size: 14px; margin-bottom: 4px; }
+.mp-lu h4 { margin: 16px 0 6px; color: var(--mp-green); font-size: 14px; }
+.mp-pl {
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 0; border-bottom: 1px solid var(--mp-line); font-size: 13px;
+}
+.mp-pl:last-child { border-bottom: 0; }
+.mp-pl img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: #14233b; flex: none; }
+.mp-num {
+    display: inline-grid; place-items: center; min-width: 28px; height: 28px;
+    border-radius: 8px; background: rgba(0,230,118,.12); color: var(--mp-green); font-weight: 800; flex: none;
+}
+.mp-pl .nm { flex: 1; min-width: 0; font-weight: 700; }
+.mp-pl .pos { color: var(--mp-mute); font-size: 12px; }
+.mp-rate { background: var(--mp-green); color: #04210f; font-weight: 900; font-size: 12px; padding: 2px 8px; border-radius: 8px; }
+
+
+/* ---------- PITCH (ملعب واحد للفريقين) ---------- */
+.mp-lu-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.mp-lu-head img { width: 34px; height: 34px; object-fit: contain; }
+.mp-coach { color: var(--mp-mute); font-size: 12px; margin-top: 2px; }
+.mp-subs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+.mp-lineups.subs-only { margin-top: 18px; }
+
+.mp-pitch-heads {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    max-width: 1000px; margin: 0 auto 10px;
+}
+.mp-pitch-head { display: flex; align-items: center; gap: 10px; font-size: 14px; min-width: 0; }
+.mp-pitch-head img { width: 34px; height: 34px; object-fit: contain; flex: none; }
+.mp-pitch-head .mp-formation { margin: 0 6px; font-size: 13px; }
+
+/* الملعب أفقي (منظر جانبي): المستضيف يمين، الضيف يسار */
+.mp-pitch {
+    position: relative;
+    direction: ltr;
+    max-width: 1000px;
+    margin: 0 auto;
+    aspect-ratio: 16 / 9;
     border-radius: 14px;
-    background: var(--card);
+    border: 2px solid rgba(255,255,255,.35);
+    overflow: hidden;
+    background: repeating-linear-gradient(90deg, #1a7a3c 0 70px, #17703a 70px 140px);
+}
+.pl-box { position: absolute; top: 24%; bottom: 24%; width: 11%; border: 2px solid rgba(255,255,255,.35); }
+.pl-box.a { left: 0; border-left: 0; }
+.pl-box.h { right: 0; border-right: 0; }
+.pl-mid { position: absolute; top: 0; bottom: 0; left: 50%; border-left: 2px solid rgba(255,255,255,.35); }
+.pl-circle {
+    position: absolute; left: 50%; top: 50%; height: 32%; aspect-ratio: 1;
+    transform: translate(-50%, -50%); border: 2px solid rgba(255,255,255,.35); border-radius: 50%;
+}
+.pl-logo { position: absolute; top: 8px; width: 38px; height: 38px; object-fit: contain; z-index: 1; opacity: .95; }
+.pl-logo.a { left: 8px; }
+.pl-logo.h { right: 8px; }
+
+.pm {
+    position: absolute;
+    left: var(--hx);
+    top: var(--hy);
+    transform: translate(-50%, -50%);
+    width: 86px;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    text-align: center; z-index: 2;
+}
+.pm-ph {
+    position: relative; width: 44px; height: 44px; border-radius: 50%;
+    background: #14233b; border: 2px solid #fff;
+    display: grid; place-items: center;
+    box-shadow: 0 3px 8px rgba(0,0,0,.4);
+}
+.pm-ph img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.pm-ph i { display: none; font-style: normal; font-weight: 800; color: #fff; }
+.pm-ph:not(:has(img)) i { display: block; }
+.pm-n {
+    max-width: 100%; color: #fff; font-weight: 700; font-size: 11px; line-height: 1.2;
+    text-shadow: 0 1px 3px rgba(0,0,0,.9);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pm-n b { font-weight: 500; opacity: .85; }
+.pm-r {
+    position: absolute; right: -10px; bottom: -4px;
+    font-style: normal; font-weight: 800; font-size: 10px; line-height: 1;
+    padding: 3px 5px; border-radius: 6px; color: #fff;
+}
+.pm-r.r-hi { background: #16a34a; }
+.pm-r.r-mid { background: #d4a017; }
+.pm-r.r-low { background: #ea7a1a; }
+.pm-r.r-bad { background: #dc2626; }
+
+@media (max-width: 650px) {
+    .pm { width: 62px; }
+    .pm-ph { width: 36px; height: 36px; }
+    .pm-n { font-size: 9.5px; }
+    .pl-logo { width: 28px; height: 28px; }
+    .mp-pitch { aspect-ratio: 5 / 9; max-width: 620px; background: repeating-linear-gradient(180deg, #1a7a3c 0 56px, #17703a 56px 112px); }
+    .pm { left: var(--vx); top: var(--vy); }
+    .pl-box { left: 24%; right: 24%; top: auto; bottom: auto; width: auto; height: 14%; }
+    .pl-box.h { top: 0; right: 24%; border-right: 2px solid rgba(255,255,255,.35); border-top: 0; }
+    .pl-box.a { bottom: 0; left: 24%; border-left: 2px solid rgba(255,255,255,.35); border-bottom: 0; }
+    .pl-mid { top: 50%; bottom: auto; left: 0; right: 0; border-left: 0; border-top: 2px solid rgba(255,255,255,.35); }
+    .pl-circle { height: auto; width: 26%; }
+    .pl-logo.h { top: 8px; right: auto; left: 8px; }
+    .pl-logo.a { top: auto; bottom: 8px; left: auto; right: 8px; }
+    .mp-subs { grid-template-columns: 1fr; }
+    .mp-pitch-head { font-size: 12px; }
 }
 
-.oth:hover {
-    border-color: var(--green);
+/* ---------- EVENTS ---------- */
+.mp-ev {
+    display: grid; grid-template-columns: 62px 36px 1fr; align-items: center; gap: 12px;
+    padding: 9px 0; border-bottom: 1px solid var(--mp-line); font-size: 13px;
 }
+.mp-ev:last-child { border-bottom: 0; }
+.mp-ev .min { color: var(--mp-green); font-weight: 900; }
+.mp-ev .ic { font-size: 22px; text-align: center; }
+.mp-ev .who { font-weight: 800; }
+.mp-ev .sub { color: var(--mp-mute); font-size: 13px; margin-top: 3px; }
 
-.oth .t {
-    font-size: 17px;
+/* ---------- MATCH INFO ---------- */
+.mp-info-title { font-size: 17px; font-weight: 900; margin: 4px 0 10px; }
+.mp-info {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px;
+    margin-bottom: 20px;
 }
-
-.oth .t img {
-    width: 40px;
-    height: 40px;
-    object-fit: contain;
+.mp-info-item {
+    display: flex; align-items: center; gap: 14px;
+    background: var(--mp-card); border: 1px solid var(--mp-line);
+    border-radius: 14px; padding: 10px 14px;
 }
-
-.oth .mid {
-    font-size: 18px;
-    padding: 4px 14px;
-    min-width: 90px;
+.mp-info-item .ic {
+    width: 36px; height: 36px; display: grid; place-items: center; flex: none;
+    border-radius: 10px; background: rgba(0,230,118,.10); font-size: 18px;
 }
+.mp-info-item small { display: block; color: var(--mp-mute); font-size: 11px; margin-bottom: 2px; }
+.mp-info-item b { font-size: 13px; }
+.mp-info-item b.na { color: var(--mp-mute); font-weight: 600; }
 
-.oth .mid small {
-    display: block;
-    font-size: 12px;
-    color: var(--muted);
-    font-weight: 500;
+/* ---------- OTHER MATCHES (كما كانت) ---------- */
+.oth {
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
+    padding: 12px 18px; margin-bottom: 10px;
+    border: 1px solid var(--border); border-radius: 14px; background: var(--card);
 }
+.oth:hover { border-color: var(--green); }
+.oth .t { font-size: 17px; }
+.oth .t img { width: 40px; height: 40px; object-fit: contain; }
+.oth .mid { font-size: 18px; padding: 4px 14px; min-width: 90px; }
+.oth .mid small { display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
 
-@media(max-width:650px) {
-    .player {
-        aspect-ratio: 16 / 9;
-        border-radius: 14px;
-    }
-
-    .player.is-embed {
-        aspect-ratio: auto;
-        height: min(78vw, 70vh);
-        min-height: 300px;
-    }
-
-    .player.is-embed .player-stage {
-        aspect-ratio: auto;
-        width: 100%;
-        height: 100%;
-    }
-
-    .player.is-embed:fullscreen {
-        height: 100%;
-        min-height: 0;
-    }
-
-    .player.is-embed:fullscreen .player-stage {
-        width: min(100vw, 177.7778vh);
-        height: min(100vh, 56.25vw);
-        aspect-ratio: 16 / 9;
-    }
-
-    .player.is-embed:-webkit-full-screen {
-        height: 100%;
-        min-height: 0;
-    }
-
-    .player.is-embed:-webkit-full-screen .player-stage {
-        width: min(100vw, 177.7778vh);
-        height: min(100vh, 56.25vw);
-        aspect-ratio: 16 / 9;
-    }
-
-    .player-brand {
-        display: none !important;
-    }
-
-    .player:fullscreen .player-brand,
-    .player:-webkit-full-screen .player-brand {
-        display: none !important;
-    }
-
-    .player-fs-overlay {
-        position: absolute;
-        left: 86.5%;
-        top: 78.2%;
-        width: 2.1%;
-        height: 3.5%;
-        z-index: 999999;
-        opacity: 0;
-        cursor: pointer;
-        border: 0;
-        padding: 0;
-        background: transparent;
-    }
-
-    .oth .t {
-        font-size: 13px;
-    }
+/* ---------- RESPONSIVE ---------- */
+@media (max-width: 800px) {
+    .mp-score-row { grid-template-columns: 1fr auto 1fr; gap: 6px; }
+    .mp-team { flex-direction: column; text-align: center; gap: 8px; }
+    .mp-team.away, .mp-team.home { flex-direction: column; justify-content: center; }
+    .mp-panel-head { grid-template-columns: 1fr; text-align: center; }
+    .mp-panel-head .mp-mini-team { display: none; }
+    .mp-panel-title { justify-content: center; }
+    .mp-lineups { grid-template-columns: 1fr; }
+}
+@media (max-width: 650px) {
+    .mp-hero { padding: 18px 10px; border-radius: 16px; }
+    .mp-tab { font-size: 14px; padding: 12px 6px; gap: 6px; }
+    .mp-tab svg { width: 18px; height: 18px; }
+    .mp-panel { padding: 16px 12px; }
+    .mp-stat { grid-template-columns: 44px minmax(0, 1fr) 44px; grid-template-areas: "h l a" "ht ht at"; row-gap: 6px; column-gap: 8px; }
+    .mp-stat .val.home { grid-area: h; }
+    .mp-stat .lbl { grid-area: l; font-size: 14px; }
+    .mp-stat .val.away { grid-area: a; }
+    .mp-stat .mp-track.home { grid-area: ht; }
+    .mp-stat .mp-track.away { grid-area: at; display: flex; }
+    .player { border-radius: 14px; }
+    .player.is-embed { aspect-ratio: auto; height: min(78vw, 70vh); min-height: 300px; }
+    .player.is-embed .player-stage { aspect-ratio: auto; width: 100%; height: 100%; }
+    .player-brand, .player:fullscreen .player-brand, .player:-webkit-full-screen .player-brand { display: none !important; }
+    .oth .t { font-size: 13px; }
 }
 </style>
 @endpush
 
 @section('content')
+<div class="mp">
+
     <nav class="crumb">
         <a href="{{ url('/') }}">🏠</a> ›
-        <a href="{{ route('competition.show', $match->competition_id) }}">
-            {{ $c->name ?? 'البطولة' }}
-        </a> ›
+        <a href="{{ route('competition.show', $match->competition_id) }}">{{ $c->name ?? 'البطولة' }}</a> ›
         <span>{{ $h->name }} ضد {{ $a->name }}</span>
     </nav>
 
-    <section class="banner">
-        <div class="cn">{{ $c->name ?? 'مباراة كرة القدم' }}</div>
+    {{-- HERO: الفريقان + النتيجة + الحالة (يتحدث تلقائياً) --}}
+    <div id="mp-hero">
+        <section class="mp-hero">
+            <div class="mp-comp">{{ $c->name ?? 'مباراة كرة القدم' }}</div>
 
-        <div class="bt">
-            <div class="tm">
-                @if($homeLogo)
-                    <img src="{{ $homeLogo }}" alt="{{ $h->name }}">
-                @else
-                    <span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>
-                @endif
-                <span>{{ $h->name }}</span>
+            <div class="mp-score-row">
+                <div class="mp-team home">
+                    @if($homeLogo)
+                        <img src="{{ $homeLogo }}" alt="{{ $h->name }}">
+                    @else
+                        <span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>
+                    @endif
+                    <span>{{ $h->name }}</span>
+                </div>
+
+                <div class="mp-center">
+                    <div class="mp-score">{{ $homeScore }} - {{ $awayScore }}</div>
+                    <span class="mp-pill {{ $statusClass }}">{{ $statusText }}</span>
+                </div>
+
+                <div class="mp-team away">
+                    @if($awayLogo)
+                        <img src="{{ $awayLogo }}" alt="{{ $a->name }}">
+                    @else
+                        <span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>
+                    @endif
+                    <span>{{ $a->name }}</span>
+                </div>
             </div>
 
-            <div class="vs">
-                @if($match->home_score !== null && $match->away_score !== null && $match->status !== 'scheduled')
-                    {{ $match->home_score }} - {{ $match->away_score }}
-                    <small>
-                        {{ $match->status === 'live' ? '● مباشر الآن' : 'انتهت المباراة' }}
-                    </small>
-                @else
-                    VS
-                @endif
+            <div class="mp-meta">
+                <span class="pillbox">
+                    <span>📅 {{ $match->starts_at->locale('ar')->translatedFormat('l، j F Y') }}</span>
+                    <span>🕘 {{ $match->starts_at->format('H:i') }} توقيت المغرب</span>
+                </span>
             </div>
-
-            <div class="tm">
-                @if($awayLogo)
-                    <img src="{{ $awayLogo }}" alt="{{ $a->name }}">
-                @else
-                    <span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>
-                @endif
-                <span>{{ $a->name }}</span>
-            </div>
-        </div>
-
-        <div class="meta">
-            <span>📅 {{ $match->starts_at->locale('ar')->translatedFormat('l، j F Y') }}</span>
-            <span>🕘 {{ $match->starts_at->format('H:i') }} توقيت المغرب</span>
-        </div>
-    </section>
-
-    <div class="player" id="match-player">
-        @if($match->stream_url)
-            <div id="player-loading">
-                <div class="play-ic">▶</div>
-                <h2>جاري تحميل المشغّل...</h2>
-            </div>
-        @else
-            <div>
-                <div class="play-ic">▶</div>
-                <h2>البث غير متوفر حالياً</h2>
-                <p>سيتم توفير رابط البث عند توفره</p>
-            </div>
-        @endif
+        </section>
     </div>
 
-    @if($match->stream_url)
-        <p id="stream-status" class="note" role="status"></p>
-    @endif
+    {{-- PLAYER: الحاوية موجودة دائماً، وتبقى مخفية حتى يتوفر رابط صالح --}}
+    <div class="player" id="match-player" hidden
+         data-stream-url="{{ $match->stream_url ?? '' }}"
+         data-match-status="{{ $match->status ?? '' }}"></div>
 
+    {{-- DATA: تبويبات الإحصائيات / التشكيلة / الأحداث + معلومات المباراة --}}
+    <div id="mp-data">
+
+        <div class="mp-tabs" role="tablist">
+            <button type="button" class="mp-tab active" data-tab="stats" role="tab">
+                <svg viewBox="0 0 24 24"><path d="M4 20V10h4v10H4zm6 0V4h4v16h-4zm6 0v-7h4v7h-4z"/></svg>
+                الإحصائيات
+            </button>
+            <button type="button" class="mp-tab" data-tab="lineups" role="tab">
+                <svg viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zm6.5 0a3 3 0 100-6 3 3 0 000 6zM9 13c-3 0-6 1.5-6 4v2h12v-2c0-2.5-3-4-6-4zm6.5.5c-.4 0-.8 0-1.2.1 1.2.9 1.9 2.1 1.9 3.4v2h5v-2c0-2-2.5-3.5-5.7-3.5z"/></svg>
+                التشكيلة
+            </button>
+            <button type="button" class="mp-tab" data-tab="events" role="tab">
+                <svg viewBox="0 0 24 24"><path d="M7 2v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2h-2V2h-2v2H9V2H7zm-2 8h14v10H5V10z"/></svg>
+                الأحداث
+            </button>
+        </div>
+
+        {{-- STATS --}}
+        <section class="mp-panel active" data-panel="stats">
+            <div class="mp-panel-head">
+                <div class="mp-mini-team">
+                    @if($homeLogo)<img src="{{ $homeLogo }}" alt="">@endif
+                    <span>{{ $h->name }}</span>
+                </div>
+                <h2 class="mp-panel-title">
+                    <svg viewBox="0 0 24 24"><path d="M4 20V10h4v10H4zm6 0V4h4v16h-4zm6 0v-7h4v7h-4z"/></svg>
+                    الإحصائيات
+                </h2>
+                <div class="mp-mini-team away">
+                    @if($awayLogo)<img src="{{ $awayLogo }}" alt="">@endif
+                    <span>{{ $a->name }}</span>
+                </div>
+            </div>
+
+            @foreach($statRows as $row)
+                @php
+                    $hv = $hasStats ? ($homeStats->get($row['key'])['value'] ?? null) : null;
+                    $av = $hasStats ? ($awayStats->get($row['key'])['value'] ?? null) : null;
+
+                    $hn = $toNumber($hv);
+                    $an = $toNumber($av);
+                    $sum = $hn + $an;
+
+                    $hp = $sum > 0 ? round(($hn / $sum) * 100) : 0;
+                    $ap = $sum > 0 ? round(($an / $sum) * 100) : 0;
+
+                    $hShow = $row['pct'] ? (int) $hn . '%' : (int) $hn;
+                    $aShow = $row['pct'] ? (int) $an . '%' : (int) $an;
+                @endphp
+
+                <div class="mp-stat">
+                    <span class="val home">{{ $hShow }}</span>
+                    <div class="mp-track home"><div class="mp-fill" style="width: {{ $hp }}%"></div></div>
+                    <span class="lbl">{{ $row['label'] }}</span>
+                    <div class="mp-track away"><div class="mp-fill away" style="width: {{ $ap }}%"></div></div>
+                    <span class="val away">{{ $aShow }}</span>
+                </div>
+            @endforeach
+
+            @unless($hasStats)
+                <div class="mp-note">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
+                    الإحصائيات غير متوفرة حالياً
+                </div>
+            @endunless
+        </section>
+
+        {{-- LINEUPS --}}
+        <section class="mp-panel" data-panel="lineups">
+            <div class="mp-panel-head">
+                <div></div>
+                <h2 class="mp-panel-title">
+                    <svg viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zm6.5 0a3 3 0 100-6 3 3 0 000 6zM9 13c-3 0-6 1.5-6 4v2h12v-2c0-2.5-3-4-6-4zm6.5.5c-.4 0-.8 0-1.2.1 1.2.9 1.9 2.1 1.9 3.4v2h5v-2c0-2-2.5-3.5-5.7-3.5z"/></svg>
+                    التشكيلة
+                </h2>
+                <div></div>
+            </div>
+
+            @if($lineups->isNotEmpty())
+                @php
+                    // ترتيب الفريقين: المستضيف أولاً (يُطابق بـ api_team_id ثم بالترتيب)
+                    $homeLineup = $lineups->first(function ($l) use ($h) {
+                        return (int) ($l['team']['id'] ?? 0) === (int) ($h->api_team_id ?? -1);
+                    }) ?? $lineups->get(0);
+
+                    $awayLineup = $lineups->first(function ($l) use ($a) {
+                        return (int) ($l['team']['id'] ?? 0) === (int) ($a->api_team_id ?? -1);
+                    }) ?? $lineups->get(1);
+
+                    if ($homeLineup && $awayLineup && $homeLineup === $awayLineup) {
+                        $awayLineup = $lineups->get(1);
+                    }
+
+                    // يحوّل startXI إلى صفوف حسب grid (حارس = الصف 1)
+                    $buildRows = static function ($lineup) {
+                        $xi = collect($lineup['startXI'] ?? [])->pluck('player')->filter();
+                        if ($xi->isEmpty()) {
+                            return null;
+                        }
+                        $ok = $xi->every(function ($p) {
+                            return !empty($p['grid']) && str_contains($p['grid'], ':');
+                        });
+                        if (!$ok) {
+                            return null;
+                        }
+                        $map = [];
+                        foreach ($xi as $p) {
+                            [$gr, $gc] = array_map('intval', explode(':', $p['grid']));
+                            $map[$gr][$gc] = $p;
+                        }
+                        ksort($map);
+                        foreach ($map as $gr => $cols) {
+                            ksort($cols);
+                            $map[$gr] = array_values($cols);
+                        }
+                        return array_values($map);
+                    };
+
+                    $homeRows = $homeLineup ? $buildRows($homeLineup) : null;
+                    $awayRows = $awayLineup ? $buildRows($awayLineup) : null;
+                    $singlePitch = $homeRows && $awayRows;
+
+                    $ratingClass = static function ($r) {
+                        $r = (float) $r;
+                        return $r >= 7 ? 'r-hi' : ($r >= 6.5 ? 'r-mid' : ($r >= 6 ? 'r-low' : 'r-bad'));
+                    };
+                @endphp
+
+                @if($singlePitch)
+                    <div class="mp-pitch-heads">
+                        @foreach([$homeLineup, $awayLineup] as $lu)
+                            <div class="mp-pitch-head">
+                                @if(!empty($lu['team']['logo']))<img src="{{ $lu['team']['logo'] }}" alt="" onerror="this.style.display='none'">@endif
+                                <div>
+                                    <b>{{ $lu['team']['name'] ?? 'الفريق' }}</b>
+                                    <span class="mp-formation" dir="ltr">{{ $lu['formation'] ?? '' }}</span>
+                                    @if(!empty($lu['coach']['name']))<div class="mp-coach">المدرب: {{ $lu['coach']['name'] }}</div>@endif
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <div class="mp-pitch">
+                        <div class="pl-box a"></div>
+                        <div class="pl-box h"></div>
+                        <div class="pl-mid"></div>
+                        <div class="pl-circle"></div>
+
+                        @if(!empty($homeLineup['team']['logo']))
+                            <img class="pl-logo h" src="{{ $homeLineup['team']['logo'] }}" alt="" onerror="this.style.display='none'">
+                        @endif
+                        @if(!empty($awayLineup['team']['logo']))
+                            <img class="pl-logo a" src="{{ $awayLineup['team']['logo'] }}" alt="" onerror="this.style.display='none'">
+                        @endif
+
+                        @foreach([['rows' => $homeRows, 'side' => 'home'], ['rows' => $awayRows, 'side' => 'away']] as $team)
+                            @php $rowCount = count($team['rows']); @endphp
+                            @foreach($team['rows'] as $ri => $players)
+                                @php
+                                    $step = $rowCount > 1 ? 38 / ($rowCount - 1) : 0;
+                                    $d = 7 + $ri * $step;           // البعد عن خط المرمى الخاص بالفريق
+                                    $n = count($players);
+                                @endphp
+                                @foreach($players as $pi => $pl)
+                                    @php
+                                        $w = (($pi + 0.5) / $n) * 100;
+                                        if ($team['side'] === 'home') {
+                                            // أفقي: المستضيف يمين | عمودي: المستضيف أعلى
+                                            $hx = 100 - $d; $hy = 100 - $w; $vx = 100 - $w; $vy = $d;
+                                        } else {
+                                            $hx = $d; $hy = $w; $vx = $w; $vy = 100 - $d;
+                                        }
+                                    @endphp
+                                    <div class="pm" style="--hx: {{ round($hx, 2) }}%; --hy: {{ round($hy, 2) }}%; --vx: {{ round($vx, 2) }}%; --vy: {{ round($vy, 2) }}%">
+                                        <span class="pm-ph">
+                                            @if(!empty($pl['id']))
+                                                <img src="https://media.api-sports.io/football/players/{{ $pl['id'] }}.png" alt="" loading="lazy" onerror="this.remove()">
+                                            @endif
+                                            <i>{{ $pl['number'] ?? '' }}</i>
+                                            @if(!empty($pl['rating']))
+                                                <em class="pm-r {{ $ratingClass($pl['rating']) }}">{{ $pl['rating'] }}</em>
+                                            @endif
+                                        </span>
+                                        <span class="pm-n"><b>{{ $pl['number'] ?? '' }}</b> {{ $pl['name'] ?? '' }}</span>
+                                    </div>
+                                @endforeach
+                            @endforeach
+                        @endforeach
+                    </div>
+                @endif
+
+                <div class="mp-lineups {{ $singlePitch ? 'subs-only' : '' }}">
+                    @foreach([$homeLineup, $awayLineup] as $lineup)
+                        @continue(!$lineup)
+                        <div class="mp-lu">
+                            <div class="mp-lu-head">
+                                @if(!empty($lineup['team']['logo']))<img src="{{ $lineup['team']['logo'] }}" alt="" onerror="this.style.display='none'">@endif
+                                <div>
+                                    <h3>{{ $lineup['team']['name'] ?? 'الفريق' }}</h3>
+                                    @if(!$singlePitch && !empty($lineup['formation']))
+                                        <div class="mp-formation">خطة اللعب: <span dir="ltr">{{ $lineup['formation'] }}</span></div>
+                                    @endif
+                                </div>
+                            </div>
+
+                            @unless($singlePitch)
+                                <h4>التشكيلة الأساسية</h4>
+                                @forelse($lineup['startXI'] ?? [] as $p)
+                                    @php $pl = $p['player'] ?? []; @endphp
+                                    <div class="mp-pl">
+                                        <span class="mp-num">{{ $pl['number'] ?? '-' }}</span>
+                                        <span class="nm">{{ $pl['name'] ?? 'لاعب' }}
+                                            @if(!empty($pl['pos']))<span class="pos">({{ $pl['pos'] }})</span>@endif
+                                        </span>
+                                    </div>
+                                @empty
+                                    <p class="mp-empty">التشكيلة الأساسية غير متوفرة</p>
+                                @endforelse
+                            @endunless
+
+                            <h4>اللاعبون الاحتياطيون</h4>
+                            <div class="mp-subs">
+                                @forelse($lineup['substitutes'] ?? [] as $p)
+                                    @php $pl = $p['player'] ?? []; @endphp
+                                    <div class="mp-pl">
+                                        <span class="mp-num">{{ $pl['number'] ?? '-' }}</span>
+                                        @if(!empty($pl['id']))
+                                            <img src="https://media.api-sports.io/football/players/{{ $pl['id'] }}.png" alt="" loading="lazy" onerror="this.style.display='none'">
+                                        @endif
+                                        <span class="nm">{{ $pl['name'] ?? 'لاعب' }}
+                                            @if(!empty($pl['pos']))<span class="pos">({{ $pl['pos'] }})</span>@endif
+                                        </span>
+                                    </div>
+                                @empty
+                                    <p class="mp-empty">لائحة الاحتياط غير متوفرة</p>
+                                @endforelse
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <p class="mp-empty">التشكيلة غير متوفرة</p>
+            @endif
+        </section>
+
+        {{-- EVENTS --}}
+        <section class="mp-panel" data-panel="events">
+            <div class="mp-panel-head">
+                <div></div>
+                <h2 class="mp-panel-title">
+                    <svg viewBox="0 0 24 24"><path d="M7 2v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2h-2V2h-2v2H9V2H7zm-2 8h14v10H5V10z"/></svg>
+                    الأحداث
+                </h2>
+                <div></div>
+            </div>
+
+            @if($events->isNotEmpty())
+                @foreach($events as $event)
+                    <div class="mp-ev">
+                        <div class="min">
+                            {{ $event['time']['elapsed'] ?? '?' }}'@if(!empty($event['time']['extra']))+{{ $event['time']['extra'] }}@endif
+                        </div>
+                        <div class="ic">{{ $eventIcon($event) }}</div>
+                        <div>
+                            <div class="who">
+                                {{ $eventLabel($event) }}
+                                @if(($event['type'] ?? '') === 'subst')
+                                    — خروج: {{ $event['player']['name'] ?? '' }}
+                                    @if(!empty($event['assist']['name'])) / دخول: {{ $event['assist']['name'] }} @endif
+                                @else
+                                    — {{ $event['player']['name'] ?? '' }}
+                                @endif
+                            </div>
+                            <div class="sub">
+                                {{ $event['team']['name'] ?? '' }}
+                                @if(($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name']))
+                                    • تمريرة حاسمة: {{ $event['assist']['name'] }}
+                                @endif
+                                @if(!empty($event['comments'])) • {{ $event['comments'] }} @endif
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+            @else
+                <p class="mp-empty">لا توجد أحداث متوفرة حالياً</p>
+            @endif
+        </section>
+
+        {{-- MATCH INFO --}}
+        <h2 class="mp-info-title">معلومات المباراة</h2>
+        <div class="mp-info">
+            @foreach($infoItems as $item)
+                <div class="mp-info-item">
+                    <span class="ic">{{ $item['icon'] }}</span>
+                    <div>
+                        <small>{{ $item['label'] }}</small>
+                        @if(!empty($item['value']))
+                            <b>{{ $item['value'] }}</b>
+                        @else
+                            <b class="na">{{ $na }}</b>
+                        @endif
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    </div>
+
+    {{-- OTHER MATCHES --}}
     @if($others->count())
         <h2 class="sec-title">مباريات أخرى في نفس البطولة</h2>
 
@@ -461,181 +1022,263 @@
             <a href="{{ route('match.show', $o->id) }}" class="oth">
                 <div class="t h">
                     <span>{{ $o->homeTeam->name }}</span>
-                    @if($otherHomeLogo)
-                        <img src="{{ $otherHomeLogo }}" alt="{{ $o->homeTeam->name }}">
-                    @endif
+                    @if($otherHomeLogo)<img src="{{ $otherHomeLogo }}" alt="{{ $o->homeTeam->name }}">@endif
                 </div>
 
                 <div class="mid">
                     {{ $o->starts_at->format('H:i') }}
-                    <small>
-                        {{ $o->starts_at->isToday() ? 'اليوم' : $o->starts_at->format('m/d') }}
-                    </small>
+                    <small>{{ $o->starts_at->isToday() ? 'اليوم' : $o->starts_at->format('m/d') }}</small>
                 </div>
 
                 <div class="t a">
-                    @if($otherAwayLogo)
-                        <img src="{{ $otherAwayLogo }}" alt="{{ $o->awayTeam->name }}">
-                    @endif
+                    @if($otherAwayLogo)<img src="{{ $otherAwayLogo }}" alt="{{ $o->awayTeam->name }}">@endif
                     <span>{{ $o->awayTeam->name }}</span>
                 </div>
             </a>
         @endforeach
     @endif
+
+</div>
 @endsection
 
-@if($match->stream_url)
-    @push('scripts')
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+{{-- TABS + AUTO REFRESH (كل 15 دقيقة، بدون المساس بالمشغل) --}}
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    let activeTab = 'stats';
 
-    <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const player = document.getElementById('match-player');
-        const status = document.getElementById('stream-status');
-        const streamUrl = @json($match->stream_url);
+    function applyTab() {
+        document.querySelectorAll('#mp-data .mp-tab').forEach(function (b) {
+            b.classList.toggle('active', b.dataset.tab === activeTab);
+        });
+        document.querySelectorAll('#mp-data .mp-panel').forEach(function (p) {
+            p.classList.toggle('active', p.dataset.panel === activeTab);
+        });
+    }
 
-        if (!player || !streamUrl) return;
+    // event delegation: يبقى شغالاً بعد التحديث التلقائي
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('#mp-data .mp-tab');
+        if (!btn) return;
+        activeTab = btn.dataset.tab;
+        applyTab();
+    });
 
-        const url = String(streamUrl).trim();
-        const isHls = /\.m3u8(?:$|[?#])/i.test(url);
-        const isMp4 = /\.(mp4|webm|ogg)(?:$|[?#])/i.test(url);
+    const REFRESH_MS = 15 * 60 * 1000;
 
-        function showError(message) {
-            if (status) {
-                status.textContent = message;
+    setInterval(function () {
+        if (document.hidden) return;
+
+        fetch(window.location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+            .then(function (html) {
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                ['mp-hero', 'mp-data'].forEach(function (id) {
+                    const fresh = doc.getElementById(id);
+                    const current = document.getElementById(id);
+                    if (fresh && current) current.innerHTML = fresh.innerHTML;
+                });
+
+                const freshPlayer = doc.getElementById('match-player');
+                const currentPlayer = document.getElementById('match-player');
+                if (freshPlayer && currentPlayer) {
+                    currentPlayer.dataset.streamUrl = freshPlayer.dataset.streamUrl || '';
+                    currentPlayer.dataset.matchStatus = freshPlayer.dataset.matchStatus || '';
+                    if (typeof window.footLiveSyncPlayer === 'function') {
+                        window.footLiveSyncPlayer();
+                    }
+                }
+                applyTab();
+            })
+            .catch(function () { /* نحتفظ بالبيانات الحالية */ });
+    }, REFRESH_MS);
+});
+</script>
+@endpush
+
+{{-- PLAYER JAVASCRIPT: يتعامل مع الرابط الحالي والجديد بعد التحديث --}}
+@push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const player = document.getElementById('match-player');
+    if (!player) return;
+
+    let activeUrl = '';
+    let hlsInstance = null;
+    let activeMedia = null;
+    let revealTimer = null;
+
+    function cleanup() {
+        if (revealTimer) {
+            clearTimeout(revealTimer);
+            revealTimer = null;
+        }
+        if (hlsInstance) {
+            hlsInstance.destroy();
+            hlsInstance = null;
+        }
+        if (activeMedia && activeMedia.tagName === 'VIDEO') {
+            try { activeMedia.pause(); } catch (e) {}
+            activeMedia.removeAttribute('src');
+            activeMedia.load();
+        }
+        activeMedia = null;
+        player.replaceChildren();
+        player.hidden = true;
+        player.classList.remove('is-embed');
+    }
+
+    function reveal() {
+        if (!player.isConnected) return;
+        player.hidden = false;
+        const stage = player.querySelector('.player-stage');
+        if (stage && player.dataset.matchStatus === 'live' && !stage.querySelector('.player-live')) {
+            const badge = document.createElement('div');
+            badge.className = 'player-live';
+            badge.textContent = '● بث مباشر';
+            stage.appendChild(badge);
+        }
+    }
+
+    function mountPlayer(media) {
+        const fit = document.createElement('div');
+        fit.className = 'player-fit';
+        const stage = document.createElement('div');
+        stage.className = 'player-stage';
+        stage.appendChild(media);
+
+        const brand = document.createElement('img');
+        brand.src = '/images/footlive-logo.png?v=3';
+        brand.alt = 'FootLive';
+        brand.className = 'player-brand';
+        brand.onerror = function () { brand.remove(); };
+        stage.appendChild(brand);
+        fit.appendChild(stage);
+
+        const fs = document.createElement('button');
+        fs.type = 'button';
+        fs.className = 'player-fs';
+        fs.setAttribute('aria-label', 'ملء الشاشة');
+        fs.title = 'ملء الشاشة';
+        fs.textContent = '⛶';
+        fs.addEventListener('click', function () {
+            if (document.fullscreenElement || document.webkitFullscreenElement) {
+                const exit = document.exitFullscreen || document.webkitExitFullscreen;
+                if (exit) {
+                    const result = exit.call(document);
+                    if (result && result.catch) result.catch(function (e) { console.error(e); });
+                }
+                return;
             }
-        }
+            const request = player.requestFullscreen || player.webkitRequestFullscreen;
+            if (!request) return;
+            try {
+                const result = request.call(player);
+                if (result && result.catch) result.catch(function (e) { console.error(e); });
+            } catch (e) { console.error(e); }
+        });
+        player.replaceChildren(fit, fs);
+    }
 
-        function mountPlayer(media) {
-            const fit = document.createElement('div');
-            fit.className = 'player-fit';
+    function startStream(rawUrl) {
+        const url = String(rawUrl || '').trim();
+        if (!url || url === activeUrl) return;
+        cleanup();
+        activeUrl = url;
 
-            const stage = document.createElement('div');
-            stage.className = 'player-stage';
+        let parsed;
+        try { parsed = new URL(url, window.location.href); }
+        catch (e) { activeUrl = ''; return; }
+        if (!['http:', 'https:'].includes(parsed.protocol)) { activeUrl = ''; return; }
 
-            stage.appendChild(media);
+        const isHls = /\.m3u8(?:$|[?#])/i.test(parsed.pathname + parsed.search);
+        const isMedia = /\.(mp4|webm|ogg)(?:$|[?#])/i.test(parsed.pathname + parsed.search);
 
-            const brand = document.createElement('img');
-            brand.src = '/images/footlive-logo.png?v=3';
-            brand.alt = 'FootLive';
-            brand.className = 'player-brand';
-
-            brand.onerror = function () {
-                showError('تعذر تحميل شعار FootLive. تأكد من وجود الملف public/images/footlive-logo.png');
-            };
-
-            stage.appendChild(brand);
-            fit.appendChild(stage);
-
-            const fs = document.createElement('button');
-            fs.type = 'button';
-            fs.className = 'player-fs';
-            fs.setAttribute('aria-label', 'ملء الشاشة');
-            fs.title = 'ملء الشاشة';
-            fs.textContent = '⛶';
-
-            fs.addEventListener('click', function () {
-                if (document.fullscreenElement || document.webkitFullscreenElement) {
-                    const exit = document.exitFullscreen || document.webkitExitFullscreen;
-
-                    if (exit) {
-                        const result = exit.call(document);
-
-                        if (result && result.catch) {
-                            result.catch(function (error) {
-                                console.error('Fullscreen exit error:', error);
-                            });
-                        }
-                    }
-
-                    return;
-                }
-
-                const request = player.requestFullscreen || player.webkitRequestFullscreen;
-
-                if (!request) {
-                    showError('المتصفح لا يدعم ملء الشاشة.');
-                    return;
-                }
-
-                try {
-                    const result = request.call(player);
-
-                    if (result && result.catch) {
-                        result.catch(function (error) {
-                            showError('تعذر تشغيل ملء الشاشة: ' + error.message);
-                            console.error('Fullscreen error:', error);
-                        });
-                    }
-                } catch (error) {
-                    showError('تعذر تشغيل ملء الشاشة: ' + error.message);
-                    console.error('Fullscreen error:', error);
-                }
-            });
-
-            player.replaceChildren(fit, fs);
-        }
-
-        if (isHls || isMp4) {
+        if (isHls || isMedia) {
             const video = document.createElement('video');
-
             video.controls = true;
             video.autoplay = false;
             video.playsInline = true;
             video.preload = 'metadata';
             video.setAttribute('controlsList', 'nodownload');
-
+            activeMedia = video;
             mountPlayer(video);
 
-            if (isMp4) {
+            video.addEventListener('loadedmetadata', reveal, { once: true });
+            video.addEventListener('error', function () {
+                console.warn('FootLive stream failed to load.');
+                cleanup();
+                activeUrl = '';
+            }, { once: true });
+
+            if (isMedia) {
                 video.src = url;
-
-                video.addEventListener('error', function () {
-                    showError('تعذر تشغيل الفيديو. تأكد من صحة الرابط وأنه متاح للمشاهدة.');
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                video.src = url;
+            } else if (window.Hls && Hls.isSupported()) {
+                hlsInstance = new Hls();
+                hlsInstance.loadSource(url);
+                hlsInstance.attachMedia(video);
+                hlsInstance.on(Hls.Events.MANIFEST_PARSED, reveal);
+                hlsInstance.on(Hls.Events.ERROR, function (event, data) {
+                    if (data && data.fatal) {
+                        cleanup();
+                        activeUrl = '';
+                    }
                 });
-
+            } else {
+                cleanup();
+                activeUrl = '';
                 return;
             }
 
-            if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                video.src = url;
-
-                video.addEventListener('error', function () {
-                    showError('تعذر تشغيل البث. قد يكون الرابط غير متاح أو يتطلب صلاحية.');
-                });
-
-            } else if (window.Hls && Hls.isSupported()) {
-                const hls = new Hls();
-
-                hls.loadSource(url);
-                hls.attachMedia(video);
-
-                hls.on(Hls.Events.ERROR, function (event, data) {
-                    if (data && data.fatal) {
-                        showError('تعذر تشغيل البث. تحقق من الرابط أو من صلاحية الوصول إليه.');
-                        hls.destroy();
-                    }
-                });
-
-            } else {
-                showError('المتصفح لا يدعم تشغيل صيغة HLS.');
-            }
-
+            revealTimer = setTimeout(function () {
+                if (player.hidden) {
+                    cleanup();
+                    activeUrl = '';
+                }
+            }, 20000);
             return;
         }
 
+        // ملاحظة: تحميل iframe لا يثبت أن الفيديو داخله يعمل؛ المتصفح يمنع فحص محتواه عبر نطاق آخر.
         const frame = document.createElement('iframe');
-
         frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
         frame.src = url;
         frame.title = 'مشغل المباراة';
         frame.allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture';
         frame.setAttribute('allowfullscreen', '');
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
-
         player.classList.add('is-embed');
+        activeMedia = frame;
         mountPlayer(frame);
-    });
-    </script>
-    @endpush
-@endif
+        frame.addEventListener('load', reveal, { once: true });
+        revealTimer = setTimeout(function () {
+            if (player.hidden) {
+                cleanup();
+                activeUrl = '';
+            }
+        }, 20000);
+    }
+
+    window.footLiveSyncPlayer = function () {
+        const nextUrl = player.dataset.streamUrl || '';
+        const matchStatus = String(player.dataset.matchStatus || '').toLowerCase();
+
+        // لا نظهر المشغل إلا عندما تكون المباراة LIVE فعلاً ويوجد رابط بث.
+        if (matchStatus !== 'live' || !nextUrl.trim()) {
+            if (activeUrl || !player.hidden) {
+                cleanup();
+                activeUrl = '';
+            }
+            return;
+        }
+
+        startStream(nextUrl);
+    };
+
+    window.footLiveSyncPlayer();
+});
+</script>
+@endpush

@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-
 use Illuminate\Console\Command;
 use App\Models\PendingMatch;
 use App\Models\MatchGame;
@@ -12,14 +11,14 @@ class CheckMatchStreams extends Command
 {
     protected $signature = 'footlive:check-streams';
 
-    protected $description = 'Find and save available match streams';
+    protected $description = 'Check and save available match streams';
 
     public function handle(): int
     {
         $matches = PendingMatch::whereNotNull('match_game_id')
             ->whereNotNull('source_url')
             ->where('starts_at', '<=', now()->addMinutes(30))
-            ->where('starts_at', '>=', now()->subHours(3))
+            ->where('starts_at', '>=', now()->subMinutes(30))
             ->get();
 
         foreach ($matches as $pending) {
@@ -29,7 +28,9 @@ class CheckMatchStreams extends Command
                 continue;
             }
 
-            $this->info("Checking: {$pending->home_team_name} vs {$pending->away_team_name}");
+            $this->info(
+                "Checking: {$pending->home_team_name} vs {$pending->away_team_name}"
+            );
 
             try {
                 $process = new Process([
@@ -50,7 +51,7 @@ class CheckMatchStreams extends Command
                 $url = $result['stream_url'] ?? null;
 
                 if (!$url) {
-                    $this->line('Stream not available yet.');
+                    $this->line('No publicly available stream yet. Retry later.');
                     continue;
                 }
 
@@ -66,10 +67,17 @@ class CheckMatchStreams extends Command
                     continue;
                 }
 
+                // Save the stream to its linked match.
                 $match->stream_url = $url;
+
+                // Only mark as live once the scheduled start time has arrived.
+                if ($match->starts_at && $match->starts_at->lte(now())) {
+                    $match->status = 'live';
+                }
+
                 $match->save();
 
-                $this->info('Stream saved successfully.');
+                $this->info('Stream saved for match #' . $match->id);
 
             } catch (\Throwable $e) {
                 $this->error($e->getMessage());

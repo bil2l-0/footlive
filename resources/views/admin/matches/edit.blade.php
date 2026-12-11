@@ -19,7 +19,7 @@
         }
 
         .container {
-            max-width: 700px;
+            max-width: 900px;
             margin: 25px auto;
             background: #1e293b;
             padding: 28px;
@@ -126,6 +126,50 @@
             margin-top: 10px;
             word-break: break-all;
         }
+
+        /* المستضيف يسار والضيف يمين */
+        .teams-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            direction: ltr;
+            gap: 15px;
+        }
+
+        .team-section {
+            direction: rtl;
+            margin-top: 25px;
+        }
+
+        .home-title {
+            color: #22c55e !important;
+        }
+
+        .away-title {
+            color: #38bdf8 !important;
+        }
+
+        /* ترتيب النتائج */
+        .scores-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            direction: ltr;
+            gap: 15px;
+        }
+
+        .score-item {
+            direction: rtl;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 18px;
+            }
+
+            .teams-grid,
+            .scores-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
 
@@ -179,52 +223,57 @@
             <img class="preview" alt="لوغو البطولة">
         </div>
 
-        <div class="section">
-            <h3>🏠 الفريق المستضيف</h3>
+        <!-- المستضيف على اليسار والضيف على اليمين -->
+        <div class="teams-grid">
 
-            <label>اسم الفريق *</label>
-            <input
-                type="text"
-                name="home_team_name"
-                list="teams-list"
-                placeholder="اكتب اسم الفريق أو اختر فريقاً قديماً"
-                value="{{ old('home_team_name', $match->homeTeam->name) }}"
-                autocomplete="off"
-                required>
+            <div class="section team-section">
+                <h3 class="home-title">🏠 الفريق المستضيف (Home)</h3>
 
-            <label>رابط لوغو الفريق</label>
-            <input
-                type="url"
-                name="home_team_logo"
-                class="logo-input"
-                placeholder="https://example.com/logo.png"
-                value="{{ old('home_team_logo', $match->homeTeam->logo) }}">
+                <label>اسم الفريق *</label>
+                <input
+                    type="text"
+                    name="home_team_name"
+                    list="teams-list"
+                    placeholder="اسم الفريق المستضيف"
+                    value="{{ old('home_team_name', $match->homeTeam->name) }}"
+                    autocomplete="off"
+                    required>
 
-            <img class="preview" alt="لوغو الفريق المستضيف">
-        </div>
+                <label>رابط لوغو الفريق</label>
+                <input
+                    type="url"
+                    name="home_team_logo"
+                    class="logo-input"
+                    placeholder="https://example.com/logo.png"
+                    value="{{ old('home_team_logo', $match->homeTeam->logo) }}">
 
-        <div class="section">
-            <h3>✈️ الفريق الضيف</h3>
+                <img class="preview" alt="لوغو الفريق المستضيف">
+            </div>
 
-            <label>اسم الفريق *</label>
-            <input
-                type="text"
-                name="away_team_name"
-                list="teams-list"
-                placeholder="اكتب اسم الفريق أو اختر فريقاً قديماً"
-                value="{{ old('away_team_name', $match->awayTeam->name) }}"
-                autocomplete="off"
-                required>
+            <div class="section team-section">
+                <h3 class="away-title">✈️ الفريق الضيف (Away)</h3>
 
-            <label>رابط لوغو الفريق</label>
-            <input
-                type="url"
-                name="away_team_logo"
-                class="logo-input"
-                placeholder="https://example.com/logo.png"
-                value="{{ old('away_team_logo', $match->awayTeam->logo) }}">
+                <label>اسم الفريق *</label>
+                <input
+                    type="text"
+                    name="away_team_name"
+                    list="teams-list"
+                    placeholder="اسم الفريق الضيف"
+                    value="{{ old('away_team_name', $match->awayTeam->name) }}"
+                    autocomplete="off"
+                    required>
 
-            <img class="preview" alt="لوغو الفريق الضيف">
+                <label>رابط لوغو الفريق</label>
+                <input
+                    type="url"
+                    name="away_team_logo"
+                    class="logo-input"
+                    placeholder="https://example.com/logo.png"
+                    value="{{ old('away_team_logo', $match->awayTeam->logo) }}">
+
+                <img class="preview" alt="لوغو الفريق الضيف">
+            </div>
+
         </div>
 
         <datalist id="teams-list">
@@ -258,19 +307,25 @@
                 </option>
             </select>
 
-            <label>نتيجة الفريق المستضيف</label>
-            <input
-                type="number"
-                name="home_score"
-                min="0"
-                value="{{ old('home_score', $match->home_score) }}">
+            <div class="scores-grid">
+                <div class="score-item">
+                    <label>نتيجة المستضيف (يسار)</label>
+                    <input
+                        type="number"
+                        name="home_score"
+                        min="0"
+                        value="{{ old('home_score', $match->home_score) }}">
+                </div>
 
-            <label>نتيجة الفريق الضيف</label>
-            <input
-                type="number"
-                name="away_score"
-                min="0"
-                value="{{ old('away_score', $match->away_score) }}">
+                <div class="score-item">
+                    <label>نتيجة الضيف (يمين)</label>
+                    <input
+                        type="number"
+                        name="away_score"
+                        min="0"
+                        value="{{ old('away_score', $match->away_score) }}">
+                </div>
+            </div>
         </div>
 
         <div class="section">

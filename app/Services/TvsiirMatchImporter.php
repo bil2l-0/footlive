@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+
 use App\Models\PendingMatch;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Carbon;
@@ -25,6 +26,11 @@ class TvsiirMatchImporter
         'دوري المؤتمر الأوروبي' => 'UEFA Conference League',
         'كأس العالم' => 'FIFA World Cup',
         'كأس أمم أفريقيا' => 'Africa Cup of Nations',
+
+        // الدوري المغربي
+        'الدوري المغربي' => 'Botola Pro',
+        'البطولة الاحترافية المغربية' => 'Botola Pro',
+        'البطولة الاحترافية' => 'Botola Pro',
     ];
 
     private array $knownTeamNames = [

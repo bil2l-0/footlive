@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\MatchGame;
 use App\Models\Competition;
 use App\Models\Team;
+use App\Models\PendingMatch;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -224,9 +225,19 @@ class MatchGameController extends Controller
 
     public function destroy(MatchGame $match)
     {
-        $match->delete();
+        DB::transaction(function () use ($match) {
+
+            PendingMatch::where('match_game_id', $match->id)
+                ->update([
+                    'review_status' => 'pending',
+                    'match_game_id' => null,
+                    'approved_at' => null,
+                ]);
+
+            $match->delete();
+        });
 
         return redirect()->route('admin.matches.index')
-            ->with('success', 'تم حذف المباراة بنجاح');
+            ->with('success', 'تم حذف المباراة وإرجاعها إلى Pending Matches');
     }
 }

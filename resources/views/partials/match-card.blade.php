@@ -11,7 +11,7 @@
         $cLogo = asset(ltrim($cLogo, '/'));
     }
 
-    $hasScore = $match->home_score !== null && $match->away_score !== null;
+    $isLiveOrFinished = in_array($match->status, ['live', 'finished']);
 @endphp
 
 <a href="{{ route('match.watch', $match->id) }}" class="mc">
@@ -34,8 +34,10 @@
         @endif
     </div>
 
-    <div class="mc-body">
-        <div class="t h">
+    <div class="mc-body" style="direction:ltr;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;align-items:center;">
+        
+        {{-- الفريق المستضيف: اليسار --}}
+        <div class="t h" style="direction:rtl;">
             <span>{{ $h->name }}</span>
             @if($h->logo)
                 <img src="{{ $h->logo }}" alt="{{ $h->name }}">
@@ -44,17 +46,18 @@
             @endif
         </div>
 
-        <div class="mid">
-            @if($hasScore && $match->status !== 'scheduled')
-                {{ $match->home_score }} - {{ $match->away_score }}
-                <b>{{ $match->starts_at->format('H:i') }}</b>
+        {{-- النتيجة أو التوقيت --}}
+        <div class="mid" style="direction:ltr;text-align:center;">
+            @if($isLiveOrFinished)
+                {{ $match->home_score ?? '—' }} - {{ $match->away_score ?? '—' }}
             @else
                 {{ $match->starts_at->format('H:i') }}
                 <b>VS</b>
             @endif
         </div>
 
-        <div class="t a">
+        {{-- الفريق الضيف: اليمين --}}
+        <div class="t a" style="direction:rtl;">
             @if($a->logo)
                 <img src="{{ $a->logo }}" alt="{{ $a->name }}">
             @else
