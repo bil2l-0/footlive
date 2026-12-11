@@ -5,8 +5,9 @@ const { promisify } = require('util');
 const run = promisify(execFile);
 
 const BASE_URL = 'https://footlive.ethiodeploy.app';
-const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
+const SIRTV_LIST_URL = 'https://tvsiir.co/?d=today';
 
+const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
 const MAX_CONCURRENT_MATCHES = 3;
 
 async function api(path, options = {}) {
@@ -40,29 +41,42 @@ async function api(path, options = {}) {
 }
 
 async function checkMatch(match) {
+    const home = match.home_team_source_name;
+    const away = match.away_team_source_name;
+
     const label = `${match.home_team_name} vs ${match.away_team_name}`;
 
     try {
-        console.log(`Checking: ${label}`);
+        console.log(`\nChecking: ${label}`);
+
+        if (!home || !away) {
+            console.log(`Missing source team names: ${label}`);
+            return;
+        }
 
         const { stdout } = await run(
             process.execPath,
-            ['scripts/find-stream.cjs', match.source_url],
+            [
+                'scripts/find-stream.cjs',
+                SIRTV_LIST_URL,
+                home,
+                away,
+            ],
             {
                 timeout: 120000,
                 maxBuffer: 1024 * 1024,
+                windowsHide: true,
             }
         );
 
         const result = JSON.parse(stdout.trim());
 
         if (!result.stream_url) {
-            console.log(`Live/Player not ready: ${label}`);
+            console.log(`Stream not ready: ${label}`);
             return;
         }
 
-        // إرسال رابط Player النهائي إلى FootLive
-        await api('/api/bot/save-stream', {
+        const saved = await api('/api/bot/save-stream', {
             method: 'POST',
             body: JSON.stringify({
                 pending_match_id: match.id,
@@ -70,7 +84,7 @@ async function checkMatch(match) {
             }),
         });
 
-        console.log(`Player URL saved: ${label}`);
+        console.log(`${saved.status}: ${label}`);
 
     } catch (error) {
         console.error(`Failed: ${label} - ${error.message}`);
@@ -84,9 +98,7 @@ async function runWorkers(matches) {
         while (true) {
             const index = nextIndex++;
 
-            if (index >= matches.length) {
-                return;
-            }
+            if (index >= matches.length) return;
 
             await checkMatch(matches[index]);
         }
@@ -104,7 +116,7 @@ async function runWorkers(matches) {
 
 async function main() {
     if (!TOKEN) {
-        throw new Error('Missing bot token');
+        throw new Error('Missing FOOTLIVE_BOT_TOKEN environment variable.');
     }
 
     console.log('FootLive SirTV Bot started.');
@@ -122,7 +134,7 @@ async function main() {
 
     await runWorkers(matches);
 
-    console.log('Bot cycle completed.');
+    console.log('\nBot cycle completed.');
 }
 
 main().catch(error => {

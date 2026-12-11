@@ -69,6 +69,8 @@ Route::get('/bot/stream-candidates', function (
         ->where('review_status', 'approved')
         ->whereNotNull('match_game_id')
         ->whereNotNull('source_url')
+        ->whereNotNull('home_team_source_name')
+        ->whereNotNull('away_team_source_name')
         ->whereBetween('starts_at', [
             now()->subHours(3),
             now()->addMinutes(30),
@@ -86,6 +88,8 @@ Route::get('/bot/stream-candidates', function (
             'match_game_id',
             'home_team_name',
             'away_team_name',
+            'home_team_source_name',
+            'away_team_source_name',
             'source_url',
             'starts_at',
         ]);
@@ -156,17 +160,14 @@ Route::post('/bot/save-stream', function (
         ]);
     }
 
+    // Save player URL and immediately mark match as live
     $match->stream_url = $url;
-
-    if ($match->starts_at && $match->starts_at->lte(now())) {
-        $match->status = 'live';
-    }
-
+    $match->status = 'live';
     $match->save();
 
     return response()->json([
         'status' => 'success',
-        'message' => 'Stream URL saved.',
+        'message' => 'Stream URL saved and match marked as live.',
         'match_game_id' => $match->id,
     ]);
 });

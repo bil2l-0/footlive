@@ -1,15 +1,14 @@
-﻿
-const puppeteer = require('puppeteer');
+﻿const puppeteer = require('puppeteer');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function safeUrl(value) {
-    try {
-        const u = new URL(value);
-        return `${u.origin}${u.pathname}`;
-    } catch {
-        return 'invalid-url';
-    }
+function normalizeText(value) {
+    return String(value || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+        .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
 function isLivePage(value) {
@@ -21,9 +20,28 @@ function isLivePage(value) {
     }
 }
 
-function isPlayerUrl(value) {
+function safeUrl(value) {
     try {
         const u = new URL(value);
+        return `${u.origin}${u.pathname}`;
+    } catch {
+        return 'invalid-url';
+    }
+}
+
+function normalizeUrl(value, base) {
+    try {
+        const url = new URL(value, base);
+        return isLivePage(url.href) ? url.href : null;
+    } catch {
+        return null;
+    }
+}
+
+// قبول رابط مشغل SirTV فقط
+function isAllowedPlayer(value, base) {
+    try {
+        const u = new URL(value, base);
         const host = u.hostname.toLowerCase();
 
         const allowedHost =
@@ -32,22 +50,155 @@ function isPlayerUrl(value) {
             host === 'siiir.online' ||
             host.endsWith('.siiir.online');
 
-        return (
-            allowedHost &&
-            u.pathname === '/playerv5.php' &&
-            u.searchParams.has('match') &&
-            u.searchParams.has('key')
-        );
+        return allowedHost &&
+            /^\/playerv5\.php$/i.test(u.pathname) &&
+            Boolean(u.searchParams.get('match')) &&
+            Boolean(u.searchParams.get('key'));
     } catch {
         return false;
     }
 }
 
-(async () => {
-    const matchUrl = process.argv[2];
+// البحث باستعمال أسماء الفرق الأصلية من Laravel
+async function findMatchLink(page, homeName, awayName) {
+    const home = normalizeText(homeName);
+    const away = normalizeText(awayName);
 
-    if (!matchUrl) {
-        console.log(JSON.stringify({ stream_url: null }));
+    return page.evaluate(({ home, away }) => {
+        function normalize(value) {
+            return String(value || '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+                .replace(/[^\p{L}\p{N}]/gu, '');
+        }
+
+        const cards = [...document.querySelectorAll('.AY_Match')];
+
+        const card = cards.find(element => {
+            const names = [
+                ...element.querySelectorAll('.TM_Name')
+            ].map(el => normalize(el.innerText || ''));
+
+            // احتياطاً نستعمل alt ديال صور الفرق كذلك
+            const imageNames = [
+                ...element.querySelectorAll('.TM_Logo img')
+            ].map(img => normalize(img.alt || ''));
+
+            const allNames = [...names, ...imageNames];
+
+            const hasHome = allNames.some(name =>
+                name && (name.includes(home) || home.includes(name))
+            );
+
+            const hasAway = allNames.some(name =>
+                name && (name.includes(away) || away.includes(name))
+            );
+
+            return hasHome && hasAway;
+        });
+
+        if (!card) return null;
+
+        return {
+            id: card.id || null,
+            text: (card.innerText || '').trim(),
+            href: card.querySelector('a[href]')?.href || null
+        };
+    }, { home, away });
+}
+
+// اكتشاف صفحة LIVE داخل صفحة المباراة
+async function inspectPage(page) {
+    for (const frame of page.frames()) {
+        try {
+            const result = await frame.evaluate(() => {
+                const urls = [];
+
+                document.querySelectorAll('*').forEach(el => {
+                    for (const attr of [
+                        'href',
+                        'src',
+                        'data-src',
+                        'data-href',
+                        'data-url',
+                        'data-link',
+                        'data-iframe'
+                    ]) {
+                        const value = el.getAttribute(attr);
+                        if (value) urls.push(value);
+                    }
+                });
+
+                document.querySelectorAll('script').forEach(script => {
+                    if (script.textContent) urls.push(script.textContent);
+                    if (script.src) urls.push(script.src);
+                });
+
+                urls.push(document.documentElement.innerHTML);
+
+                return urls;
+            });
+
+            for (const item of result) {
+                const matches = item.match(
+                    /(?:https?:)?\/\/[^"'\\\s<>]+\/hard\/[^"'\\\s<>]+?\.html(?:\?[^"'\\\s<>]*)?|\/hard\/[^"'\\\s<>]+?\.html(?:\?[^"'\\\s<>]*)?/gi
+                ) || [];
+
+                for (const match of matches) {
+                    const found = normalizeUrl(
+                        match.replace(/&amp;/g, '&'),
+                        frame.url()
+                    );
+
+                    if (found) return found;
+                }
+            }
+        } catch {}
+    }
+
+    return null;
+}
+
+// استخراج رابط player من iframe أو browser frame
+async function findPlayer(page) {
+    await sleep(5000);
+
+    const iframeUrls = await page.evaluate(() => {
+        return [...document.querySelectorAll('iframe')].map(frame =>
+            frame.getAttribute('src') ||
+            frame.getAttribute('data-src') ||
+            ''
+        ).filter(Boolean);
+    });
+
+    for (const value of iframeUrls) {
+        if (isAllowedPlayer(value, page.url())) {
+            return new URL(value, page.url()).href;
+        }
+    }
+
+    for (const frame of page.frames()) {
+        const frameUrl = frame.url();
+
+        if (isAllowedPlayer(frameUrl, page.url())) {
+            return frameUrl;
+        }
+    }
+
+    return null;
+}
+
+(async () => {
+    const listUrl = process.argv[2];
+    const homeName = process.argv[3];
+    const awayName = process.argv[4];
+
+    if (!listUrl || !homeName || !awayName) {
+        console.error(
+            'Usage: node find-stream.cjs LIST_URL HOME_TEAM_SOURCE_NAME AWAY_TEAM_SOURCE_NAME'
+        );
         process.exitCode = 1;
         return;
     }
@@ -55,8 +206,17 @@ function isPlayerUrl(value) {
     let browser;
 
     try {
+        const deadline = Date.now() + 100000;
+        let detectedLiveUrl = null;
+
         browser = await puppeteer.launch({
-            headless: true,
+            headless: process.env.CI ? true : false,
+
+            ...(process.platform === 'win32' ? {
+                executablePath:
+                    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+            } : {}),
+
             args: [
                 '--no-sandbox',
                 '--disable-setuid-sandbox',
@@ -66,122 +226,137 @@ function isPlayerUrl(value) {
 
         const page = await browser.newPage();
 
-        console.error('Opening match page...');
+        page.setDefaultNavigationTimeout(30000);
 
-        await page.goto(matchUrl, {
+        await page.setViewport({
+            width: 1366,
+            height: 768
+        });
+
+        await page.setUserAgent(
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+        );
+
+        // مراقبة ظهور رابط LIVE
+        page.on('request', request => {
+            const found = normalizeUrl(request.url(), page.url());
+
+            if (found) detectedLiveUrl = found;
+        });
+
+        page.on('response', response => {
+            const found = normalizeUrl(response.url(), page.url());
+
+            if (found) detectedLiveUrl = found;
+        });
+
+        console.error('Opening matches list...');
+
+        await page.goto(listUrl, {
             waitUntil: 'domcontentloaded',
             timeout: 60000
         });
 
-        await sleep(12000);
+        await sleep(4000);
 
-        // البحث عن Live page داخل Frames
-        let liveUrl = page.frames()
-            .map(frame => frame.url())
-            .find(isLivePage);
+        console.error(`Searching: ${homeName} vs ${awayName}`);
 
-        // البحث كذلك داخل iframe elements
-        if (!liveUrl) {
-            liveUrl = await page.evaluate(() => {
-                const frame = [...document.querySelectorAll('iframe')]
-                    .find(el => {
-                        try {
-                            return /^\/hard\/[^/]+\.html$/i.test(
-                                new URL(el.src).pathname
-                            );
-                        } catch {
-                            return false;
-                        }
-                    });
+        // المرحلة 1: العثور على المباراة
+        let match = null;
 
-                return frame ? frame.src : null;
-            });
+        while (Date.now() < deadline && !match) {
+            match = await findMatchLink(page, homeName, awayName);
+
+            if (!match) {
+                console.error('Match not found yet...');
+                await sleep(2000);
+            }
         }
 
-        if (!liveUrl || !isLivePage(liveUrl)) {
-            console.error('Live page not available yet.');
-            console.log(JSON.stringify({ stream_url: null }));
+        if (!match || !match.href) {
+            console.error('Match link not found.');
+
+            console.log(JSON.stringify({
+                stream_url: null,
+                live_page_url: null,
+                match_url: null
+            }));
+
             return;
         }
 
-        console.error('Live page found:', safeUrl(liveUrl));
+        console.error('Match card found:', match.id);
+        console.error('Match text:', match.text);
+        console.error('Opening match page:', safeUrl(match.href));
 
-        // فتح صفحة Live
-        await page.goto(liveUrl, {
+        // المرحلة 2: الدخول لصفحة المباراة
+        await page.goto(match.href, {
             waitUntil: 'domcontentloaded',
             timeout: 60000
         });
 
-        // إعادة البحث لمدة 15 ثانية
-        let playerUrl = null;
+        await sleep(3000);
 
-        for (let attempt = 0; attempt < 15; attempt++) {
+        // المرحلة 3: انتظار صفحة LIVE
+        while (Date.now() < deadline) {
+            let liveUrl = await inspectPage(page);
 
-            // البحث داخل Frames المحمّلة
-            playerUrl = page.frames()
-                .map(frame => frame.url())
-                .find(isPlayerUrl);
+            liveUrl = liveUrl || detectedLiveUrl;
 
-            if (playerUrl) {
-                break;
-            }
+            if (liveUrl && isLivePage(liveUrl)) {
+                console.error('LIVE page found:', safeUrl(liveUrl));
 
-            // البحث داخل iframe elements
-            playerUrl = await page.evaluate(() => {
-                const frames = [...document.querySelectorAll('iframe')];
+                await page.goto(liveUrl, {
+                    waitUntil: 'domcontentloaded',
+                    timeout: 30000
+                });
 
-                for (const frame of frames) {
-                    try {
-                        const url = new URL(frame.src);
+                // المرحلة 4: استخراج رابط player
+                const streamUrl = await findPlayer(page);
 
-                        const host = url.hostname.toLowerCase();
+                if (streamUrl) {
+                    console.error('Player URL found.');
 
-                        const allowedHost =
-                            host === 'sirtv.info' ||
-                            host.endsWith('.sirtv.info') ||
-                            host === 'siiir.online' ||
-                            host.endsWith('.siiir.online');
+                    // الرابط الكامل يخرج للبرنامج الرئيسي فقط
+                    console.log(JSON.stringify({
+                        stream_url: streamUrl,
+                        live_page_url: liveUrl,
+                        match_url: match.href
+                    }));
 
-                        if (
-                            allowedHost &&
-                            url.pathname === '/playerv5.php' &&
-                            url.searchParams.has('match') &&
-                            url.searchParams.has('key')
-                        ) {
-                            return url.href;
-                        }
-                    } catch {}
+                    return;
                 }
 
-                return null;
-            });
+                console.error('Player iframe not ready yet.');
 
-            if (playerUrl && isPlayerUrl(playerUrl)) {
-                break;
+                console.log(JSON.stringify({
+                    stream_url: null,
+                    live_page_url: liveUrl,
+                    match_url: match.href
+                }));
+
+                return;
             }
 
-            playerUrl = null;
-            await sleep(1000);
+            console.error('Waiting for LIVE page...');
+            await sleep(2000);
         }
 
-        if (!playerUrl || !isPlayerUrl(playerUrl)) {
-            console.error('Player not available yet.');
-            console.log(JSON.stringify({ stream_url: null }));
-            return;
-        }
+        console.error('LIVE page not found before timeout.');
 
-        console.error('Player URL found:', safeUrl(playerUrl));
-
-        // الرابط النهائي الذي سيُحفظ في FootLive
         console.log(JSON.stringify({
-            stream_url: playerUrl
+            stream_url: null,
+            live_page_url: null,
+            match_url: match.href
         }));
 
     } catch (error) {
         console.error('Scraper error:', error.message);
 
         console.log(JSON.stringify({
-            stream_url: null
+            stream_url: null,
+            live_page_url: null,
+            match_url: null
         }));
 
     } finally {
