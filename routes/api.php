@@ -4,7 +4,6 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Services\TvsiirMatchImporter;
-use App\Models\PendingMatch;
 use Illuminate\Support\Facades\Artisan;
 use App\Models\MatchGame;
 
@@ -33,7 +32,6 @@ Route::post('/bot/import-matches', function (
     Request $request,
     TvsiirMatchImporter $importer
 ) use ($authenticateBot) {
-
     if (!$authenticateBot($request)) {
         return response()->json(['message' => 'Unauthorized'], 401);
     }
@@ -45,7 +43,6 @@ Route::post('/bot/import-matches', function (
             'status' => 'success',
             'result' => $result,
         ]);
-
     } catch (\Throwable $e) {
         report($e);
 
@@ -56,76 +53,91 @@ Route::post('/bot/import-matches', function (
     }
 });
 
-// Get approved matches that need stream checking
+// Get eligible matches directly from MatchGame
 Route::get('/bot/stream-candidates', function (
     Request $request
 ) use ($authenticateBot) {
-
     if (!$authenticateBot($request)) {
         return response()->json(['message' => 'Unauthorized'], 401);
     }
 
-    $matches = PendingMatch::query()
-        ->where('review_status', 'approved')
-        ->whereNotNull('match_game_id')
-        ->whereNotNull('source_url')
-        ->whereNotNull('home_team_source_name')
-        ->whereNotNull('away_team_source_name')
+    $matches = MatchGame::query()
+        ->with(['homeTeam', 'awayTeam'])
+        ->whereNull('stream_url')
+        ->whereNull('stream_not_found_at')
+        ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [
             now()->subHours(3),
             now()->addMinutes(30),
         ])
-        ->whereHas('matchGame', function ($query) {
-            $query->whereNull('stream_url')
-                ->where(function ($statusQuery) {
-                    $statusQuery->whereNull('status')
-                        ->orWhere('status', '!=', 'finished');
-                });
+        ->where(function ($query) {
+            $query->whereNull('status')
+                ->orWhere('status', '!=', 'finished');
         })
         ->orderBy('starts_at')
-        ->get([
-            'id',
-            'match_game_id',
-            'home_team_name',
-            'away_team_name',
-            'home_team_source_name',
-            'away_team_source_name',
-            'source_url',
-            'starts_at',
-        ]);
+        ->get();
 
     return response()->json([
         'status' => 'success',
         'count' => $matches->count(),
-        'matches' => $matches,
+        'matches' => $matches->map(function ($match) {
+            return [
+                'match_game_id' => $match->id,
+                'home_team_name' => $match->homeTeam?->name,
+                'away_team_name' => $match->awayTeam?->name,
+                'home_team_logo' => $match->homeTeam?->logo,
+                'away_team_logo' => $match->awayTeam?->logo,
+                'starts_at' => $match->starts_at,
+            ];
+        })->values(),
     ]);
 });
 
-// Save discovered stream URL
-Route::post('/bot/save-stream', function (
+// Mark a match as not found on SirTV
+Route::post('/bot/mark-stream-not-found', function (
     Request $request
 ) use ($authenticateBot) {
-
     if (!$authenticateBot($request)) {
         return response()->json(['message' => 'Unauthorized'], 401);
     }
 
     $data = $request->validate([
-        'pending_match_id' => ['required', 'integer'],
-        'stream_url' => ['required', 'url', 'max:2000'],
+        'match_game_id' => ['required', 'integer'],
     ]);
 
-    $pending = PendingMatch::findOrFail($data['pending_match_id']);
+    $match = MatchGame::findOrFail($data['match_game_id']);
 
-    if (
-        $pending->review_status !== 'approved' ||
-        !$pending->match_game_id
-    ) {
+    if ($match->stream_url) {
         return response()->json([
-            'status' => 'error',
-            'message' => 'Match is not approved.',
-        ], 422);
+            'status' => 'already_saved',
+            'message' => 'This match already has a stream.',
+        ]);
     }
+
+    if (!$match->stream_not_found_at) {
+        $match->stream_not_found_at = now();
+        $match->save();
+    }
+
+    return response()->json([
+        'status' => 'success',
+        'message' => 'Match excluded from future stream searches.',
+        'match_game_id' => $match->id,
+    ]);
+});
+
+// Save discovered stream URL directly to MatchGame
+Route::post('/bot/save-stream', function (
+    Request $request
+) use ($authenticateBot) {
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $data = $request->validate([
+        'match_game_id' => ['required', 'integer'],
+        'stream_url' => ['required', 'url', 'max:2000'],
+    ]);
 
     $url = $data['stream_url'];
     $parsed = parse_url($url);
@@ -151,16 +163,16 @@ Route::post('/bot/save-stream', function (
         ], 422);
     }
 
-    $match = MatchGame::findOrFail($pending->match_game_id);
+    $match = MatchGame::findOrFail($data['match_game_id']);
 
     if ($match->stream_url) {
         return response()->json([
             'status' => 'already_saved',
             'message' => 'A stream URL already exists.',
+            'match_game_id' => $match->id,
         ]);
     }
 
-    // Save player URL and immediately mark match as live
     $match->stream_url = $url;
     $match->status = 'live';
     $match->save();
@@ -176,7 +188,6 @@ Route::post('/bot/save-stream', function (
 Route::post('/bot/update-match-statuses', function (
     Request $request
 ) use ($authenticateBot) {
-
     if (!$authenticateBot($request)) {
         return response()->json(['message' => 'Unauthorized'], 401);
     }
@@ -203,7 +214,6 @@ Route::post('/bot/update-match-statuses', function (
 Route::post('/bot/run-scheduler', function (
     Request $request
 ) use ($authenticateBot) {
-
     if (!$authenticateBot($request)) {
         return response()->json([
             'status' => 'error',
@@ -228,7 +238,6 @@ Route::post('/bot/run-scheduler', function (
             'output' => $output,
             'time' => now()->toIso8601String(),
         ]);
-
     } catch (\Throwable $e) {
         report($e);
 

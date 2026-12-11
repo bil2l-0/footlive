@@ -8,7 +8,87 @@ const BASE_URL = 'https://footlive.ethiodeploy.app';
 const SIRTV_LIST_URL = 'https://tvsiir.co/?d=today';
 
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
-const MAX_CONCURRENT_MATCHES = 3;
+
+const TEAM_ALIASES = {
+    'elche': ['إلتشي', 'التشي', 'Elche'],
+    'sevilla': ['إشبيلية', 'اشبيلية', 'Sevilla'],
+    'petrojet': ['بتروجت', 'Petrojet'],
+    'pyramids': ['بيراميدز', 'Pyramids'],
+    'hapoel beer sheva': ['هبوعيل بئر سبع', 'Hapoel Beer Sheva'],
+    'juventus': ['يوفنتوس', 'Juventus'],
+    'raja ca': ['الرجاء الرياضي', 'الرجاء', 'Raja CA'],
+    'wydad ac': ['الوداد الرياضي', 'الوداد', 'Wydad AC'],
+    'real madrid': ['ريال مدريد', 'Real Madrid'],
+    'barcelona': ['برشلونة', 'Barcelona'],
+    'manchester city': ['مانشستر سيتي', 'Manchester City'],
+};
+
+function normalizeText(value) {
+    return String(value || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+        .replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+function getSirTvLogoName(logo) {
+    try {
+        if (!logo) return null;
+
+        const url = new URL(logo);
+
+        if (
+            url.hostname !== 'tvsiir.co' &&
+            !url.hostname.endsWith('.tvsiir.co')
+        ) {
+            return null;
+        }
+
+        const filename = decodeURIComponent(
+            url.pathname.split('/').pop() || ''
+        );
+
+        const parts = filename.replace(/\.[^.]+$/, '').split('-');
+
+        const decoded = parts
+            .filter(part =>
+                !/^\d+$/.test(part) &&
+                /^[0-9a-f]+$/i.test(part) &&
+                part.length % 2 === 0
+            )
+            .map(part => {
+                try {
+                    return Buffer.from(part, 'hex').toString('utf8');
+                } catch {
+                    return '';
+                }
+            })
+            .filter(Boolean);
+
+        return decoded.length ? decoded.join(' ') : null;
+    } catch {
+        return null;
+    }
+}
+
+function getTeamNames(name, logo) {
+    const names = [name];
+    const normalized = normalizeText(name);
+
+    for (const [key, aliases] of Object.entries(TEAM_ALIASES)) {
+        if (normalizeText(key) === normalized) {
+            names.push(...aliases);
+            break;
+        }
+    }
+
+    const logoName = getSirTvLogoName(logo);
+
+    if (logoName) names.push(logoName);
+
+    return [...new Set(names.filter(Boolean))];
+}
 
 async function api(path, options = {}) {
     const response = await fetch(`${BASE_URL}${path}`, {
@@ -41,16 +121,29 @@ async function api(path, options = {}) {
 }
 
 async function checkMatch(match) {
-    const home = match.home_team_source_name;
-    const away = match.away_team_source_name;
-
+    const matchId = match.match_game_id;
     const label = `${match.home_team_name} vs ${match.away_team_name}`;
 
     try {
-        console.log(`\nChecking: ${label}`);
+        console.log(`\nChecking MatchGame #${matchId}: ${label}`);
 
-        if (!home || !away) {
-            console.log(`Missing source team names: ${label}`);
+        if (!matchId) {
+            console.log(`Missing match_game_id: ${label}`);
+            return;
+        }
+
+        const homeNames = getTeamNames(
+            match.home_team_name,
+            match.home_team_logo
+        );
+
+        const awayNames = getTeamNames(
+            match.away_team_name,
+            match.away_team_logo
+        );
+
+        if (!homeNames.length || !awayNames.length) {
+            console.log(`Missing team names: ${label}`);
             return;
         }
 
@@ -59,11 +152,11 @@ async function checkMatch(match) {
             [
                 'scripts/find-stream.cjs',
                 SIRTV_LIST_URL,
-                home,
-                away,
+                JSON.stringify(homeNames),
+                JSON.stringify(awayNames),
             ],
             {
-                timeout: 120000,
+                timeout: 150000,
                 maxBuffer: 1024 * 1024,
                 windowsHide: true,
             }
@@ -71,20 +164,42 @@ async function checkMatch(match) {
 
         const result = JSON.parse(stdout.trim());
 
+        // المباراة غير موجودة فعلاً في قائمة SirTV
+        if (result.match_found === false) {
+            await api('/api/bot/mark-stream-not-found', {
+                method: 'POST',
+                body: JSON.stringify({
+                    match_game_id: matchId,
+                }),
+            });
+
+            console.log(`Excluded permanently from searches: ${label}`);
+            return;
+        }
+
+        // خطأ أو نتيجة غير مؤكدة: لا نسجلها كغير موجودة
+        if (result.match_found !== true) {
+            console.log(`Could not confirm match status: ${label}`);
+            return;
+        }
+
+        // المباراة موجودة ولكن البث لم يظهر بعد
         if (!result.stream_url) {
-            console.log(`Stream not ready: ${label}`);
+            console.log(`Match found, stream not ready: ${label}`);
             return;
         }
 
         const saved = await api('/api/bot/save-stream', {
             method: 'POST',
             body: JSON.stringify({
-                pending_match_id: match.id,
+                match_game_id: matchId,
                 stream_url: result.stream_url,
             }),
         });
 
-        console.log(`${saved.status}: ${label}`);
+        console.log(
+            `${saved.status}: Stream saved for MatchGame #${matchId}`
+        );
 
     } catch (error) {
         console.error(`Failed: ${label} - ${error.message}`);
@@ -92,25 +207,8 @@ async function checkMatch(match) {
 }
 
 async function runWorkers(matches) {
-    let nextIndex = 0;
-
-    async function worker() {
-        while (true) {
-            const index = nextIndex++;
-
-            if (index >= matches.length) return;
-
-            await checkMatch(matches[index]);
-        }
-    }
-
-    const workerCount = Math.min(
-        MAX_CONCURRENT_MATCHES,
-        matches.length
-    );
-
     await Promise.all(
-        Array.from({ length: workerCount }, () => worker())
+        matches.map(match => checkMatch(match))
     );
 }
 
@@ -122,10 +220,9 @@ async function main() {
     console.log('FootLive SirTV Bot started.');
 
     const result = await api('/api/bot/stream-candidates');
-
     const matches = result.matches || [];
 
-    console.log(`Eligible matches: ${matches.length}`);
+    console.log(`Eligible MatchGame matches: ${matches.length}`);
 
     if (matches.length === 0) {
         console.log('No matches to check.');

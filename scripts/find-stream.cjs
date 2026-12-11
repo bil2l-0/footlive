@@ -1,4 +1,5 @@
-﻿const puppeteer = require('puppeteer');
+﻿
+const puppeteer = require('puppeteer');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -9,6 +10,18 @@ function normalizeText(value) {
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
         .replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+function parseNames(value) {
+    try {
+        const parsed = JSON.parse(value);
+
+        if (Array.isArray(parsed)) {
+            return parsed.map(String).filter(Boolean);
+        }
+    } catch {}
+
+    return [String(value || '')].filter(Boolean);
 }
 
 function isLivePage(value) {
@@ -59,10 +72,10 @@ function isAllowedPlayer(value, base) {
     }
 }
 
-// البحث باستعمال أسماء الفرق الأصلية من Laravel
-async function findMatchLink(page, homeName, awayName) {
-    const home = normalizeText(homeName);
-    const away = normalizeText(awayName);
+// مقارنة أسماء الفرق مع جميع الأسماء المحتملة
+async function findMatchLink(page, homeNames, awayNames) {
+    const home = homeNames.map(normalizeText).filter(Boolean);
+    const away = awayNames.map(normalizeText).filter(Boolean);
 
     return page.evaluate(({ home, away }) => {
         function normalize(value) {
@@ -74,6 +87,20 @@ async function findMatchLink(page, homeName, awayName) {
                 .replace(/[^\p{L}\p{N}]/gu, '');
         }
 
+        function matchesName(names, aliases) {
+            return names.some(name => {
+                if (!name || name.length < 3) return false;
+
+                return aliases.some(alias => {
+                    if (!alias || alias.length < 3) return false;
+
+                    return name === alias ||
+                        name.includes(alias) ||
+                        alias.includes(name);
+                });
+            });
+        }
+
         const cards = [...document.querySelectorAll('.AY_Match')];
 
         const card = cards.find(element => {
@@ -81,20 +108,14 @@ async function findMatchLink(page, homeName, awayName) {
                 ...element.querySelectorAll('.TM_Name')
             ].map(el => normalize(el.innerText || ''));
 
-            // احتياطاً نستعمل alt ديال صور الفرق كذلك
             const imageNames = [
                 ...element.querySelectorAll('.TM_Logo img')
             ].map(img => normalize(img.alt || ''));
 
             const allNames = [...names, ...imageNames];
 
-            const hasHome = allNames.some(name =>
-                name && (name.includes(home) || home.includes(name))
-            );
-
-            const hasAway = allNames.some(name =>
-                name && (name.includes(away) || away.includes(name))
-            );
+            const hasHome = matchesName(allNames, home);
+            const hasAway = matchesName(allNames, away);
 
             return hasHome && hasAway;
         });
@@ -127,6 +148,7 @@ async function inspectPage(page) {
                         'data-iframe'
                     ]) {
                         const value = el.getAttribute(attr);
+
                         if (value) urls.push(value);
                     }
                 });
@@ -192,13 +214,18 @@ async function findPlayer(page) {
 
 (async () => {
     const listUrl = process.argv[2];
-    const homeName = process.argv[3];
-    const awayName = process.argv[4];
+    const homeNames = parseNames(process.argv[3]);
+    const awayNames = parseNames(process.argv[4]);
 
-    if (!listUrl || !homeName || !awayName) {
+    if (
+        !listUrl ||
+        homeNames.length === 0 ||
+        awayNames.length === 0
+    ) {
         console.error(
-            'Usage: node find-stream.cjs LIST_URL HOME_TEAM_SOURCE_NAME AWAY_TEAM_SOURCE_NAME'
+            'Usage: node find-stream.cjs LIST_URL HOME_NAMES_JSON AWAY_NAMES_JSON'
         );
+
         process.exitCode = 1;
         return;
     }
@@ -259,13 +286,15 @@ async function findPlayer(page) {
 
         await sleep(4000);
 
-        console.error(`Searching: ${homeName} vs ${awayName}`);
+        console.error(
+            `Searching: ${homeNames.join(' / ')} vs ${awayNames.join(' / ')}`
+        );
 
         // المرحلة 1: العثور على المباراة
         let match = null;
 
         while (Date.now() < deadline && !match) {
-            match = await findMatchLink(page, homeName, awayName);
+            match = await findMatchLink(page, homeNames, awayNames);
 
             if (!match) {
                 console.error('Match not found yet...');
@@ -273,10 +302,26 @@ async function findPlayer(page) {
             }
         }
 
-        if (!match || !match.href) {
-            console.error('Match link not found.');
+        // المباراة غير موجودة في قائمة SirTV
+        if (!match) {
+            console.error('Match not found on SirTV list.');
 
             console.log(JSON.stringify({
+                match_found: false,
+                stream_url: null,
+                live_page_url: null,
+                match_url: null
+            }));
+
+            return;
+        }
+
+        // وجدنا المباراة ولكن لا يوجد رابط للدخول
+        if (!match.href) {
+            console.error('Match found but match link is missing.');
+
+            console.log(JSON.stringify({
+                match_found: true,
                 stream_url: null,
                 live_page_url: null,
                 match_url: null
@@ -317,8 +362,8 @@ async function findPlayer(page) {
                 if (streamUrl) {
                     console.error('Player URL found.');
 
-                    // الرابط الكامل يخرج للبرنامج الرئيسي فقط
                     console.log(JSON.stringify({
+                        match_found: true,
                         stream_url: streamUrl,
                         live_page_url: liveUrl,
                         match_url: match.href
@@ -330,6 +375,7 @@ async function findPlayer(page) {
                 console.error('Player iframe not ready yet.');
 
                 console.log(JSON.stringify({
+                    match_found: true,
                     stream_url: null,
                     live_page_url: liveUrl,
                     match_url: match.href
@@ -345,6 +391,7 @@ async function findPlayer(page) {
         console.error('LIVE page not found before timeout.');
 
         console.log(JSON.stringify({
+            match_found: true,
             stream_url: null,
             live_page_url: null,
             match_url: match.href
@@ -353,7 +400,9 @@ async function findPlayer(page) {
     } catch (error) {
         console.error('Scraper error:', error.message);
 
+        // null تعني أن حالة المباراة غير مؤكدة
         console.log(JSON.stringify({
+            match_found: null,
             stream_url: null,
             live_page_url: null,
             match_url: null
