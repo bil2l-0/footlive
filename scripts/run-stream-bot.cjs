@@ -9,27 +9,8 @@ const SIRTV_LIST_URL = 'https://tvsiir.co/?d=today';
 
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
 
-const TEAM_ALIASES = {
-    'elche': ['إلتشي', 'التشي', 'Elche'],
-    'sevilla': ['إشبيلية', 'اشبيلية', 'Sevilla'],
-    'petrojet': ['بتروجت', 'Petrojet'],
-    'pyramids': ['بيراميدز', 'Pyramids'],
-    'hapoel beer sheva': ['هبوعيل بئر سبع', 'Hapoel Beer Sheva'],
-    'juventus': ['يوفنتوس', 'Juventus'],
-    'raja ca': ['الرجاء الرياضي', 'الرجاء', 'Raja CA'],
-    'wydad ac': ['الوداد الرياضي', 'الوداد', 'Wydad AC'],
-    'real madrid': ['ريال مدريد', 'Real Madrid'],
-    'barcelona': ['برشلونة', 'Barcelona'],
-    'manchester city': ['مانشستر سيتي', 'Manchester City'],
-
-    // Alaves
-    'alaves': ['ألافيس', 'ألافيس', 'ديبورتيفو ألافيس', 'Deportivo Alaves', 'Alaves'],
-    'deportivo alaves': ['ألافيس', 'ديبورتيفو ألافيس', 'Alaves', 'Deportivo Alaves'],
-
-    // Levante
-    'levante': ['ليفانتي', 'ليفانتي يو دي', 'Levante UD', 'Levante'],
-    'levante ud': ['ليفانتي', 'ليفانتي يو دي', 'Levante', 'Levante UD'],
-};
+// Cache باش ما نعاودوش نترجمو نفس الفريق في كل دورة.
+const translationCache = new Map();
 
 function normalizeText(value) {
     return String(value || '')
@@ -40,16 +21,14 @@ function normalizeText(value) {
         .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
-function getSirTvLogoName(logo) {
+// استخراج الاسم العربي من اسم ملف اللوغو المشفر.
+function getLogoTeamName(logo) {
     try {
         if (!logo) return null;
 
         const url = new URL(logo);
 
-        if (
-            url.hostname !== 'tvsiir.co' &&
-            !url.hostname.endsWith('.tvsiir.co')
-        ) {
+        if (!url.pathname.includes('/wp-content/uploads/')) {
             return null;
         }
 
@@ -57,12 +36,15 @@ function getSirTvLogoName(logo) {
             url.pathname.split('/').pop() || ''
         );
 
-        const parts = filename.replace(/\.[^.]+$/, '').split('-');
+        const parts = filename
+            .replace(/\.[^.]+$/, '')
+            .replace(/-\d+$/, '')
+            .split('-');
 
         const decoded = parts
             .filter(part =>
-                !/^\d+$/.test(part) &&
                 /^[0-9a-f]+$/i.test(part) &&
+                part.length >= 4 &&
                 part.length % 2 === 0
             )
             .map(part => {
@@ -72,7 +54,11 @@ function getSirTvLogoName(logo) {
                     return '';
                 }
             })
-            .filter(Boolean);
+            .filter(value =>
+                value &&
+                !value.includes('\uFFFD') &&
+                /[\u0600-\u06FF]/.test(value)
+            );
 
         return decoded.length ? decoded.join(' ') : null;
     } catch {
@@ -80,37 +66,97 @@ function getSirTvLogoName(logo) {
     }
 }
 
-// يدعم الاسم الإنجليزي أو العربي
-function getTeamNames(name, logo) {
-    const names = [name];
-    const normalized = normalizeText(name);
+// ترجمة تلقائية من الإنجليزية إلى العربية.
+async function translateTeamName(name) {
+    const original = String(name || '').trim();
 
-    for (const [key, aliases] of Object.entries(TEAM_ALIASES)) {
-        const keyMatches = normalizeText(key) === normalized;
+    if (!original) return null;
 
-        const aliasMatches = aliases.some(
-            alias => normalizeText(alias) === normalized
-        );
+    const cacheKey = normalizeText(original);
 
-        if (keyMatches || aliasMatches) {
-            names.push(key, ...aliases);
-        }
+    if (translationCache.has(cacheKey)) {
+        return translationCache.get(cacheKey);
     }
 
-    // محاولة استخراج اسم الفريق من صورة الشعار
-    const logoName = getSirTvLogoName(logo);
+    try {
+        const url = new URL(
+            'https://translate.googleapis.com/translate_a/single'
+        );
+
+        url.searchParams.set('client', 'gtx');
+        url.searchParams.set('sl', 'en');
+        url.searchParams.set('tl', 'ar');
+        url.searchParams.set('dt', 't');
+        url.searchParams.set('q', original);
+
+        const response = await fetch(url, {
+            signal: AbortSignal.timeout(15000)
+        });
+
+        if (!response.ok) {
+            throw new Error(`Translation HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        const translated = (data[0] || [])
+            .map(item => item?.[0] || '')
+            .join('')
+            .trim();
+
+        if (
+            translated &&
+            /[\u0600-\u06FF]/.test(translated)
+        ) {
+            translationCache.set(cacheKey, translated);
+
+            console.log(
+                `Automatic Arabic translation: ${original} -> ${translated}`
+            );
+
+            return translated;
+        }
+
+        console.log(`Arabic translation unavailable for: ${original}`);
+        return null;
+
+    } catch (error) {
+        console.log(
+            `Translation failed for ${original}: ${error.message}`
+        );
+
+        return null;
+    }
+}
+
+// الاسم الأصلي + الترجمة العربية + الاسم المستخرج من اللوغو.
+async function getTeamNames(name, logo) {
+    const names = [];
+
+    if (name) {
+        names.push(String(name).trim());
+    }
+
+    const translatedName = await translateTeamName(name);
+
+    if (translatedName) {
+        names.push(translatedName);
+    }
+
+    const logoName = getLogoTeamName(logo);
 
     if (logoName) {
         names.push(logoName);
+        console.log(`Arabic name from logo: ${logoName}`);
     }
 
     return [
         ...new Set(
             names
                 .filter(Boolean)
-                .map(name => String(name).trim())
+                .map(value => String(value).trim())
                 .filter(Boolean)
-        ),
+        )
     ];
 }
 
@@ -121,8 +167,8 @@ async function api(path, options = {}) {
             Authorization: `Bearer ${TOKEN}`,
             Accept: 'application/json',
             'Content-Type': 'application/json',
-            ...options.headers,
-        },
+            ...options.headers
+        }
     });
 
     const body = await response.text();
@@ -132,7 +178,9 @@ async function api(path, options = {}) {
     try {
         data = JSON.parse(body);
     } catch {
-        throw new Error(`Invalid API response (${response.status})`);
+        throw new Error(
+            `Invalid API response (${response.status}): ${body.slice(0, 300)}`
+        );
     }
 
     if (!response.ok) {
@@ -144,8 +192,6 @@ async function api(path, options = {}) {
     return data;
 }
 
-// find-stream.cjs قد يطبع رسائل قبل JSON.
-// لذلك نبحث عن آخر سطر JSON بدل JSON.parse لجميع المخرجات.
 function parseFindStreamOutput(stdout) {
     const lines = String(stdout || '')
         .split(/\r?\n/)
@@ -157,17 +203,35 @@ function parseFindStreamOutput(stdout) {
 
         try {
             return JSON.parse(lines[i]);
-        } catch {
-            // جرب السطر السابق
-        }
+        } catch {}
     }
 
     throw new Error('Could not find valid JSON in find-stream output.');
 }
 
+// تحديث حالات المباريات.
+async function updateMatchStatuses() {
+    try {
+        const result = await api('/api/bot/update-match-statuses', {
+            method: 'POST'
+        });
+
+        console.log(`Match statuses updated: ${result.updated ?? 0}`);
+        console.log(`Status check time: ${result.checked_at || 'unknown'}`);
+
+        return true;
+
+    } catch (error) {
+        console.error(`Status update failed: ${error.message}`);
+        return false;
+    }
+}
+
 async function checkMatch(match) {
     const matchId = match.match_game_id;
-    const label = `${match.home_team_name} vs ${match.away_team_name}`;
+
+    const label =
+        `${match.home_team_name} vs ${match.away_team_name}`;
 
     try {
         console.log(`\nChecking MatchGame #${matchId}: ${label}`);
@@ -177,15 +241,14 @@ async function checkMatch(match) {
             return;
         }
 
-        const homeNames = getTeamNames(
-            match.home_team_name,
-            match.home_team_logo
-        );
+        const homeLogo = match.home_team_logo || '';
+        const awayLogo = match.away_team_logo || '';
 
-        const awayNames = getTeamNames(
-            match.away_team_name,
-            match.away_team_logo
-        );
+        // ترجمة الفريقين تلقائياً.
+        const [homeNames, awayNames] = await Promise.all([
+            getTeamNames(match.home_team_name, homeLogo),
+            getTeamNames(match.away_team_name, awayLogo)
+        ]);
 
         if (!homeNames.length || !awayNames.length) {
             console.log(`Missing team names: ${label}`);
@@ -195,60 +258,80 @@ async function checkMatch(match) {
         console.log(`Home search names: ${homeNames.join(', ')}`);
         console.log(`Away search names: ${awayNames.join(', ')}`);
 
-        const { stdout } = await run(
+        console.log(`Home logo: ${homeLogo ? 'Available' : 'Missing'}`);
+        console.log(`Away logo: ${awayLogo ? 'Available' : 'Missing'}`);
+
+        const { stdout, stderr } = await run(
             process.execPath,
             [
                 'scripts/find-stream.cjs',
                 SIRTV_LIST_URL,
                 JSON.stringify(homeNames),
                 JSON.stringify(awayNames),
+                homeLogo,
+                awayLogo
             ],
             {
                 timeout: 150000,
                 maxBuffer: 1024 * 1024,
-                windowsHide: true,
+                windowsHide: true
             }
         );
 
+        if (stderr && stderr.trim()) {
+            console.log(stderr.trim());
+        }
+
         const result = parseFindStreamOutput(stdout);
 
-        // المباراة غير موجودة في قائمة SirTV خلال هذا الفحص.
-        // يمكن إعادة فحصها في الدورة القادمة.
         if (result.match_found === false) {
             await api('/api/bot/mark-stream-not-found', {
                 method: 'POST',
                 body: JSON.stringify({
-                    match_game_id: matchId,
-                }),
+                    match_game_id: matchId
+                })
             });
 
             console.log(`Not found in this cycle; will retry: ${label}`);
             return;
         }
 
-        // نتيجة غير مؤكدة: لا نسجلها كغير موجودة.
         if (result.match_found !== true) {
             console.log(`Could not confirm match status: ${label}`);
             return;
         }
 
-        // المباراة موجودة ولكن رابط البث لم يظهر بعد.
+        console.log(
+            `Match identified using: ${result.match_method || 'unknown'}`
+        );
+
         if (!result.stream_url) {
             console.log(`Match found, stream not ready: ${label}`);
             return;
         }
 
+        // عرض رابط Player URL الكامل قبل الحفظ.
+        console.log('\n========================================');
+        console.log(`FULL PLAYER URL - MatchGame #${matchId}:`);
+        console.log(result.stream_url);
+        console.log('========================================\n');
+
+        // حفظ نفس الرابط المستخرج في FootLive.
         const saved = await api('/api/bot/save-stream', {
             method: 'POST',
             body: JSON.stringify({
                 match_game_id: matchId,
-                stream_url: result.stream_url,
-            }),
+                stream_url: result.stream_url
+            })
         });
 
         console.log(
             `${saved.status}: Stream saved for MatchGame #${matchId}`
         );
+
+        if (saved.match_status) {
+            console.log(`Current match status: ${saved.match_status}`);
+        }
 
     } catch (error) {
         console.error(`Failed: ${label} - ${error.message}`);
@@ -256,9 +339,7 @@ async function checkMatch(match) {
 }
 
 async function runWorkers(matches) {
-    await Promise.all(
-        matches.map(match => checkMatch(match))
-    );
+    await Promise.all(matches.map(match => checkMatch(match)));
 }
 
 async function main() {
@@ -267,18 +348,23 @@ async function main() {
     }
 
     console.log('FootLive SirTV Bot started.');
+    console.log('Team aliases: DISABLED');
+    console.log('Team translation: Automatic English -> Arabic');
+
+    await updateMatchStatuses();
 
     const result = await api('/api/bot/stream-candidates');
     const matches = result.matches || [];
 
     console.log(`Eligible MatchGame matches: ${matches.length}`);
 
-    if (matches.length === 0) {
-        console.log('No matches to check.');
-        return;
+    if (matches.length > 0) {
+        await runWorkers(matches);
+    } else {
+        console.log('No matches to check for new streams.');
     }
 
-    await runWorkers(matches);
+    await updateMatchStatuses();
 
     console.log('\nBot cycle completed.');
 }

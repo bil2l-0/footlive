@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+
 use App\Http\Controllers\Controller;
 use App\Models\MatchGame;
 use App\Models\Competition;
@@ -34,6 +35,26 @@ class MatchGameController extends Controller
         $teams = Team::orderBy('name')->get();
 
         return view('admin.matches.create', compact('competitions', 'teams'));
+    }
+
+    private function determineStatus(
+        ?string $streamUrl,
+        $startsAt,
+        string $requestedStatus
+    ): string {
+        if ($requestedStatus === 'finished') {
+            return 'finished';
+        }
+
+        if (empty($streamUrl)) {
+            return 'scheduled';
+        }
+
+        if ($startsAt && now()->greaterThanOrEqualTo($startsAt)) {
+            return 'live';
+        }
+
+        return 'scheduled';
     }
 
     public function store(Request $request)
@@ -105,14 +126,28 @@ class MatchGameController extends Controller
                 ]);
             }
 
+            $status = $this->determineStatus(
+                $streamUrl,
+                $validated['starts_at'],
+                $validated['status']
+            );
+
+            $homeScore = $validated['home_score'] ?? null;
+            $awayScore = $validated['away_score'] ?? null;
+
+            if ($status === 'live') {
+                $homeScore ??= 0;
+                $awayScore ??= 0;
+            }
+
             MatchGame::create([
                 'competition_id' => $competition?->id,
                 'home_team_id' => $homeTeam->id,
                 'away_team_id' => $awayTeam->id,
                 'starts_at' => $validated['starts_at'],
-                'status' => $validated['status'],
-                'home_score' => $validated['home_score'] ?? null,
-                'away_score' => $validated['away_score'] ?? null,
+                'status' => $status,
+                'home_score' => $homeScore,
+                'away_score' => $awayScore,
                 'stream_url' => $streamUrl,
             ]);
         });
@@ -207,14 +242,28 @@ class MatchGameController extends Controller
                 ]);
             }
 
+            $status = $this->determineStatus(
+                $streamUrl,
+                $validated['starts_at'],
+                $validated['status']
+            );
+
+            $homeScore = $validated['home_score'] ?? null;
+            $awayScore = $validated['away_score'] ?? null;
+
+            if ($status === 'live') {
+                $homeScore ??= 0;
+                $awayScore ??= 0;
+            }
+
             $match->update([
                 'competition_id' => $competition?->id,
                 'home_team_id' => $homeTeam->id,
                 'away_team_id' => $awayTeam->id,
                 'starts_at' => $validated['starts_at'],
-                'status' => $validated['status'],
-                'home_score' => $validated['home_score'] ?? null,
-                'away_score' => $validated['away_score'] ?? null,
+                'status' => $status,
+                'home_score' => $homeScore,
+                'away_score' => $awayScore,
                 'stream_url' => $streamUrl,
             ]);
         });
@@ -226,7 +275,6 @@ class MatchGameController extends Controller
     public function destroy(MatchGame $match)
     {
         DB::transaction(function () use ($match) {
-
             PendingMatch::where('match_game_id', $match->id)
                 ->update([
                     'review_status' => 'pending',

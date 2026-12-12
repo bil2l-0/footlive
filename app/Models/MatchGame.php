@@ -26,25 +26,21 @@ class MatchGame extends Model
         'api_fixture_id' => 'integer',
     ];
 
-    // البطولة
     public function competition(): BelongsTo
     {
         return $this->belongsTo(Competition::class);
     }
 
-    // الفريق المستضيف
     public function homeTeam(): BelongsTo
     {
         return $this->belongsTo(Team::class, 'home_team_id');
     }
 
-    // الفريق الضيف
     public function awayTeam(): BelongsTo
     {
         return $this->belongsTo(Team::class, 'away_team_id');
     }
 
-    // القنوات
     public function channels(): BelongsToMany
     {
         return $this->belongsToMany(
@@ -55,5 +51,25 @@ class MatchGame extends Model
         )
         ->withPivot('is_active', 'priority')
         ->withTimestamps();
+    }
+
+    /**
+     * الحالة المعروضة للمستخدم.
+     */
+    public function getDisplayStatusAttribute(): string
+    {
+        if ($this->status === 'finished') {
+            return 'انتهت';
+        }
+
+        if (empty($this->stream_url)) {
+            return 'لم تبدأ';
+        }
+
+        if ($this->starts_at && $this->starts_at->lte(now())) {
+            return 'مباشرة';
+        }
+
+        return 'تبدأ قريباً';
     }
 }

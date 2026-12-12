@@ -173,17 +173,28 @@ Route::post('/bot/save-stream', function (
     }
 
     $match->stream_url = $url;
-    $match->status = 'live';
+
+    if ($match->status !== 'finished') {
+        if ($match->starts_at && $match->starts_at->lte(now())) {
+            $match->status = 'live';
+            $match->home_score ??= 0;
+            $match->away_score ??= 0;
+        } else {
+            $match->status = 'scheduled';
+        }
+    }
+
     $match->save();
 
     return response()->json([
         'status' => 'success',
-        'message' => 'Stream URL saved and match marked as live.',
+        'message' => 'Stream URL saved.',
         'match_game_id' => $match->id,
+        'match_status' => $match->status,
     ]);
 });
 
-// Automatically change scheduled matches to live at kickoff
+// Automatically update match statuses
 Route::post('/bot/update-match-statuses', function (
     Request $request
 ) use ($authenticateBot) {
@@ -193,14 +204,43 @@ Route::post('/bot/update-match-statuses', function (
 
     $now = now();
 
-    $updated = MatchGame::query()
-        ->where('status', 'scheduled')
+    $matches = MatchGame::query()
+        ->where('status', '!=', 'finished')
         ->whereNotNull('starts_at')
-        ->where('starts_at', '>=', $now->copy()->subHours(3))
-        ->where('starts_at', '<=', $now)
-        ->update([
-            'status' => 'live',
-        ]);
+        ->get();
+
+    $updated = 0;
+
+    foreach ($matches as $match) {
+        if (empty($match->stream_url)) {
+            if ($match->status !== 'scheduled') {
+                $match->status = 'scheduled';
+                $match->save();
+                $updated++;
+            }
+
+            continue;
+        }
+
+        if ($match->starts_at->lte($now)) {
+            $match->status = 'live';
+
+            if ($match->home_score === null) {
+                $match->home_score = 0;
+            }
+
+            if ($match->away_score === null) {
+                $match->away_score = 0;
+            }
+        } else {
+            $match->status = 'scheduled';
+        }
+
+        if ($match->isDirty()) {
+            $match->save();
+            $updated++;
+        }
+    }
 
     return response()->json([
         'status' => 'success',

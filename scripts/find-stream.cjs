@@ -15,7 +15,6 @@ function normalizeText(value) {
 function parseNames(value) {
     try {
         const parsed = JSON.parse(value);
-
         if (Array.isArray(parsed)) {
             return parsed.map(String).filter(Boolean);
         }
@@ -51,7 +50,6 @@ function normalizeUrl(value, base) {
     }
 }
 
-// قبول رابط مشغل SirTV فقط
 function isAllowedPlayer(value, base) {
     try {
         const u = new URL(value, base);
@@ -72,12 +70,19 @@ function isAllowedPlayer(value, base) {
     }
 }
 
-// مقارنة أسماء الفرق مع جميع الأسماء المحتملة
-async function findMatchLink(page, homeNames, awayNames) {
+// البحث بالشعارات أولاً، ثم بالأسماء مع احترام ترتيب الفريقين.
+async function findMatchLink(
+    page,
+    homeNames,
+    awayNames,
+    homeLogo,
+    awayLogo
+) {
     const home = homeNames.map(normalizeText).filter(Boolean);
     const away = awayNames.map(normalizeText).filter(Boolean);
 
-    return page.evaluate(({ home, away }) => {
+    return page.evaluate(({ home, away, homeLogo, awayLogo }) => {
+
         function normalize(value) {
             return String(value || '')
                 .toLowerCase()
@@ -87,50 +92,200 @@ async function findMatchLink(page, homeNames, awayNames) {
                 .replace(/[^\p{L}\p{N}]/gu, '');
         }
 
-        function matchesName(names, aliases) {
+        // استخراج معلومات الشعار من اسم الصورة.
+        function getLogoInfo(value) {
+            try {
+                if (!value) return null;
+
+                const url = new URL(value, location.href);
+
+                const filename = decodeURIComponent(
+                    url.pathname.split('/').pop() || ''
+                );
+
+                const clean = filename
+                    .replace(/\.[^.]+$/, '')
+                    .replace(/-\d+$/, '');
+
+                const decoded = clean.split('-')
+                    .filter(part =>
+                        /^[0-9a-f]+$/i.test(part) &&
+                        part.length >= 4 &&
+                        part.length % 2 === 0
+                    )
+                    .map(part => {
+                        try {
+                            let encoded = '';
+
+                            for (let i = 0; i < part.length; i += 2) {
+                                encoded += '%' + part.slice(i, i + 2);
+                            }
+
+                            return decodeURIComponent(encoded);
+                        } catch {
+                            return '';
+                        }
+                    })
+                    .filter(text =>
+                        text &&
+                        !text.includes('\uFFFD') &&
+                        /[\u0600-\u06FF]/.test(text)
+                    );
+
+                return {
+                    key: clean.toLowerCase(),
+                    decoded: normalize(decoded.join(' '))
+                };
+
+            } catch {
+                return null;
+            }
+        }
+
+        // مقارنة شعار FootLive بشعار SirTV.
+        function sameLogo(sourceLogo, cardLogo) {
+            const source = getLogoInfo(sourceLogo);
+            const card = getLogoInfo(cardLogo);
+
+            if (!source || !card) return false;
+
+            if (source.key && source.key === card.key) {
+                return true;
+            }
+
+            return Boolean(
+                source.decoded &&
+                card.decoded &&
+                source.decoded === card.decoded
+            );
+        }
+
+        // مقارنة الأسماء.
+        function matchesName(names, cardNames) {
             return names.some(name => {
                 if (!name || name.length < 3) return false;
 
-                return aliases.some(alias => {
-                    if (!alias || alias.length < 3) return false;
+                return cardNames.some(cardName => {
+                    if (!cardName || cardName.length < 3) return false;
 
-                    return name === alias ||
-                        name.includes(alias) ||
-                        alias.includes(name);
+                    return name === cardName ||
+                        name.includes(cardName) ||
+                        cardName.includes(name);
                 });
             });
         }
 
-        const cards = [...document.querySelectorAll('.AY_Match')];
+        const cards = [
+            ...document.querySelectorAll('.AY_Match')
+        ];
 
-        const card = cards.find(element => {
-            const names = [
-                ...element.querySelectorAll('.TM_Name')
-            ].map(el => normalize(el.innerText || ''));
+        // المرحلة الأولى: مطابقة شعاري الفريقين.
+        if (homeLogo && awayLogo) {
 
-            const imageNames = [
-                ...element.querySelectorAll('.TM_Logo img')
-            ].map(img => normalize(img.alt || ''));
+            const logoCard = cards.find(card => {
+                const images = [
+                    ...card.querySelectorAll('.TM_Logo img')
+                ];
 
-            const allNames = [...names, ...imageNames];
+                if (images.length < 2) return false;
 
-            const hasHome = matchesName(allNames, home);
-            const hasAway = matchesName(allNames, away);
+                const urls = images.map(img =>
+                    img.currentSrc ||
+                    img.src ||
+                    img.getAttribute('data-src') ||
+                    img.getAttribute('src') ||
+                    ''
+                );
 
-            return hasHome && hasAway;
+                const directOrder =
+                    sameLogo(homeLogo, urls[0]) &&
+                    sameLogo(awayLogo, urls[1]);
+
+                const reverseOrder =
+                    sameLogo(homeLogo, urls[1]) &&
+                    sameLogo(awayLogo, urls[0]);
+
+                return directOrder || reverseOrder;
+            });
+
+            if (logoCard) {
+                return {
+                    id: logoCard.id || null,
+                    text: (logoCard.innerText || '').trim(),
+                    href: logoCard.querySelector('a[href]')?.href || null,
+                    match_method: 'logo'
+                };
+            }
+        }
+
+        // المرحلة الثانية: مطابقة أسماء الفريقين.
+        const nameCard = cards.find(card => {
+
+            const teamElements = [
+                ...card.querySelectorAll('.TM_Name')
+            ];
+
+            if (teamElements.length < 2) return false;
+
+            const teamNames = teamElements.slice(0, 2).map(el => {
+
+                const values = [
+                    normalize(el.innerText || '')
+                ];
+
+                const image = el.closest('.TM')
+                    ?.querySelector('.TM_Logo img');
+
+                if (image) {
+                    values.push(normalize(image.alt || ''));
+
+                    const info = getLogoInfo(
+                        image.currentSrc ||
+                        image.src ||
+                        image.getAttribute('data-src') ||
+                        image.getAttribute('src') ||
+                        ''
+                    );
+
+                    if (info?.decoded) {
+                        values.push(info.decoded);
+                    }
+                }
+
+                return [...new Set(values.filter(Boolean))];
+            });
+
+            // الفريق الأول ضد الثاني.
+            const direct =
+                matchesName(home, teamNames[0]) &&
+                matchesName(away, teamNames[1]);
+
+            // أو الفريق الثاني ضد الأول.
+            const reverse =
+                matchesName(home, teamNames[1]) &&
+                matchesName(away, teamNames[0]);
+
+            return direct || reverse;
         });
 
-        if (!card) return null;
+        if (!nameCard) return null;
 
         return {
-            id: card.id || null,
-            text: (card.innerText || '').trim(),
-            href: card.querySelector('a[href]')?.href || null
+            id: nameCard.id || null,
+            text: (nameCard.innerText || '').trim(),
+            href: nameCard.querySelector('a[href]')?.href || null,
+            match_method: 'name'
         };
-    }, { home, away });
+
+    }, {
+        home,
+        away,
+        homeLogo: homeLogo || '',
+        awayLogo: awayLogo || ''
+    });
 }
 
-// اكتشاف صفحة LIVE داخل صفحة المباراة
+// اكتشاف صفحة LIVE داخل صفحة المباراة.
 async function inspectPage(page) {
     for (const frame of page.frames()) {
         try {
@@ -148,14 +303,18 @@ async function inspectPage(page) {
                         'data-iframe'
                     ]) {
                         const value = el.getAttribute(attr);
-
                         if (value) urls.push(value);
                     }
                 });
 
                 document.querySelectorAll('script').forEach(script => {
-                    if (script.textContent) urls.push(script.textContent);
-                    if (script.src) urls.push(script.src);
+                    if (script.textContent) {
+                        urls.push(script.textContent);
+                    }
+
+                    if (script.src) {
+                        urls.push(script.src);
+                    }
                 });
 
                 urls.push(document.documentElement.innerHTML);
@@ -177,22 +336,25 @@ async function inspectPage(page) {
                     if (found) return found;
                 }
             }
+
         } catch {}
     }
 
     return null;
 }
 
-// استخراج رابط player من iframe أو browser frame
+// استخراج رابط player من iframe أو browser frame.
 async function findPlayer(page) {
     await sleep(5000);
 
     const iframeUrls = await page.evaluate(() => {
-        return [...document.querySelectorAll('iframe')].map(frame =>
-            frame.getAttribute('src') ||
-            frame.getAttribute('data-src') ||
-            ''
-        ).filter(Boolean);
+        return [...document.querySelectorAll('iframe')]
+            .map(frame =>
+                frame.getAttribute('src') ||
+                frame.getAttribute('data-src') ||
+                ''
+            )
+            .filter(Boolean);
     });
 
     for (const value of iframeUrls) {
@@ -213,17 +375,20 @@ async function findPlayer(page) {
 }
 
 (async () => {
+
     const listUrl = process.argv[2];
+
     const homeNames = parseNames(process.argv[3]);
+
     const awayNames = parseNames(process.argv[4]);
 
-    if (
-        !listUrl ||
-        homeNames.length === 0 ||
-        awayNames.length === 0
-    ) {
+    const homeLogo = process.argv[5] || '';
+
+    const awayLogo = process.argv[6] || '';
+
+    if (!listUrl || !homeNames.length || !awayNames.length) {
         console.error(
-            'Usage: node find-stream.cjs LIST_URL HOME_NAMES_JSON AWAY_NAMES_JSON'
+            'Usage: node find-stream.cjs LIST_URL HOME_NAMES_JSON AWAY_NAMES_JSON HOME_LOGO AWAY_LOGO'
         );
 
         process.exitCode = 1;
@@ -233,7 +398,9 @@ async function findPlayer(page) {
     let browser;
 
     try {
+
         const deadline = Date.now() + 100000;
+
         let detectedLiveUrl = null;
 
         browser = await puppeteer.launch({
@@ -264,7 +431,6 @@ async function findPlayer(page) {
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
         );
 
-        // مراقبة ظهور رابط LIVE
         page.on('request', request => {
             const found = normalizeUrl(request.url(), page.url());
 
@@ -290,11 +456,25 @@ async function findPlayer(page) {
             `Searching: ${homeNames.join(' / ')} vs ${awayNames.join(' / ')}`
         );
 
-        // المرحلة 1: العثور على المباراة
+        console.error(
+            `Home logo provided: ${homeLogo ? 'Yes' : 'No'}`
+        );
+
+        console.error(
+            `Away logo provided: ${awayLogo ? 'Yes' : 'No'}`
+        );
+
         let match = null;
 
         while (Date.now() < deadline && !match) {
-            match = await findMatchLink(page, homeNames, awayNames);
+
+            match = await findMatchLink(
+                page,
+                homeNames,
+                awayNames,
+                homeLogo,
+                awayLogo
+            );
 
             if (!match) {
                 console.error('Match not found yet...');
@@ -302,39 +482,44 @@ async function findPlayer(page) {
             }
         }
 
-        // المباراة غير موجودة في قائمة SirTV
         if (!match) {
+
             console.error('Match not found on SirTV list.');
 
             console.log(JSON.stringify({
                 match_found: false,
                 stream_url: null,
                 live_page_url: null,
-                match_url: null
-            }));
-
-            return;
-        }
-
-        // وجدنا المباراة ولكن لا يوجد رابط للدخول
-        if (!match.href) {
-            console.error('Match found but match link is missing.');
-
-            console.log(JSON.stringify({
-                match_found: true,
-                stream_url: null,
-                live_page_url: null,
-                match_url: null
+                match_url: null,
+                match_method: null
             }));
 
             return;
         }
 
         console.error('Match card found:', match.id);
+
+        console.error('Match method:', match.match_method);
+
         console.error('Match text:', match.text);
+
+        if (!match.href) {
+
+            console.error('Match found but match link is missing.');
+
+            console.log(JSON.stringify({
+                match_found: true,
+                stream_url: null,
+                live_page_url: null,
+                match_url: null,
+                match_method: match.match_method
+            }));
+
+            return;
+        }
+
         console.error('Opening match page:', safeUrl(match.href));
 
-        // المرحلة 2: الدخول لصفحة المباراة
         await page.goto(match.href, {
             waitUntil: 'domcontentloaded',
             timeout: 60000
@@ -342,13 +527,14 @@ async function findPlayer(page) {
 
         await sleep(3000);
 
-        // المرحلة 3: انتظار صفحة LIVE
         while (Date.now() < deadline) {
+
             let liveUrl = await inspectPage(page);
 
             liveUrl = liveUrl || detectedLiveUrl;
 
             if (liveUrl && isLivePage(liveUrl)) {
+
                 console.error('LIVE page found:', safeUrl(liveUrl));
 
                 await page.goto(liveUrl, {
@@ -356,17 +542,18 @@ async function findPlayer(page) {
                     timeout: 30000
                 });
 
-                // المرحلة 4: استخراج رابط player
                 const streamUrl = await findPlayer(page);
 
                 if (streamUrl) {
+
                     console.error('Player URL found.');
 
                     console.log(JSON.stringify({
                         match_found: true,
                         stream_url: streamUrl,
                         live_page_url: liveUrl,
-                        match_url: match.href
+                        match_url: match.href,
+                        match_method: match.match_method
                     }));
 
                     return;
@@ -378,13 +565,15 @@ async function findPlayer(page) {
                     match_found: true,
                     stream_url: null,
                     live_page_url: liveUrl,
-                    match_url: match.href
+                    match_url: match.href,
+                    match_method: match.match_method
                 }));
 
                 return;
             }
 
             console.error('Waiting for LIVE page...');
+
             await sleep(2000);
         }
 
@@ -394,24 +583,28 @@ async function findPlayer(page) {
             match_found: true,
             stream_url: null,
             live_page_url: null,
-            match_url: match.href
+            match_url: match.href,
+            match_method: match.match_method
         }));
 
     } catch (error) {
+
         console.error('Scraper error:', error.message);
 
-        // null تعني أن حالة المباراة غير مؤكدة
         console.log(JSON.stringify({
             match_found: null,
             stream_url: null,
             live_page_url: null,
-            match_url: null
+            match_url: null,
+            match_method: null
         }));
 
     } finally {
+
         if (browser) {
             await browser.close();
             console.error('Browser closed.');
         }
     }
+
 })();
