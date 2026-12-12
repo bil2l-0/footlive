@@ -258,7 +258,7 @@ class UpdateMatchStatistics extends Command
 
     /**
      * Synchronize results and statuses.
-     * Includes finished matches when their scores are missing.
+     * Never revert a finished match to live or scheduled.
      */
     private function syncFixtureResults(
         ApiFootballService $api
@@ -335,15 +335,20 @@ class UpdateMatchStatistics extends Command
 
                 $apiStatus = $fixture['fixture']['status']['short'] ?? null;
 
-                $newStatus = match ($apiStatus) {
-                    'FT', 'AET', 'PEN' => 'finished',
+                // A finished match must never return to another status.
+                if ($match->status === 'finished') {
+                    $newStatus = 'finished';
+                } else {
+                    $newStatus = match ($apiStatus) {
+                        'FT', 'AET', 'PEN' => 'finished',
 
-                    '1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE' => 'live',
+                        '1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE' => 'live',
 
-                    'NS', 'TBD' => 'scheduled',
+                        'NS', 'TBD' => 'scheduled',
 
-                    default => $match->status,
-                };
+                        default => $match->status,
+                    };
+                }
 
                 $homeScore = $fixture['goals']['home'] ?? null;
                 $awayScore = $fixture['goals']['away'] ?? null;

@@ -195,6 +195,8 @@ Route::post('/bot/save-stream', function (
 });
 
 // Automatically update match statuses
+
+// Automatically update match statuses
 Route::post('/bot/update-match-statuses', function (
     Request $request
 ) use ($authenticateBot) {
@@ -203,6 +205,7 @@ Route::post('/bot/update-match-statuses', function (
     }
 
     $now = now();
+    $finishedCutoff = $now->copy()->subHours(2);
 
     $matches = MatchGame::query()
         ->where('status', '!=', 'finished')
@@ -210,8 +213,27 @@ Route::post('/bot/update-match-statuses', function (
         ->get();
 
     $updated = 0;
+    $autoFinished = 0;
+    $live = 0;
 
     foreach ($matches as $match) {
+
+        // 1. Matches without an API fixture:
+        // Automatically finish 2 hours after kickoff.
+        if (
+            empty($match->api_fixture_id) &&
+            $match->starts_at->lte($finishedCutoff)
+        ) {
+            $match->status = 'finished';
+            $match->save();
+
+            $updated++;
+            $autoFinished++;
+
+            continue;
+        }
+
+        // 2. Matches without a stream remain scheduled.
         if (empty($match->stream_url)) {
             if ($match->status !== 'scheduled') {
                 $match->status = 'scheduled';
@@ -222,6 +244,7 @@ Route::post('/bot/update-match-statuses', function (
             continue;
         }
 
+        // 3. Matches with a stream and kickoff reached are live.
         if ($match->starts_at->lte($now)) {
             $match->status = 'live';
 
@@ -232,6 +255,8 @@ Route::post('/bot/update-match-statuses', function (
             if ($match->away_score === null) {
                 $match->away_score = 0;
             }
+
+            $live++;
         } else {
             $match->status = 'scheduled';
         }
@@ -245,9 +270,12 @@ Route::post('/bot/update-match-statuses', function (
     return response()->json([
         'status' => 'success',
         'updated' => $updated,
+        'auto_finished_without_api' => $autoFinished,
+        'live_matches' => $live,
         'checked_at' => $now->toIso8601String(),
     ]);
 });
+
 
 // Run Laravel Scheduler from GitHub Actions
 Route::post('/bot/run-scheduler', function (
