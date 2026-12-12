@@ -21,6 +21,14 @@ const TEAM_ALIASES = {
     'real madrid': ['ريال مدريد', 'Real Madrid'],
     'barcelona': ['برشلونة', 'Barcelona'],
     'manchester city': ['مانشستر سيتي', 'Manchester City'],
+
+    // Alaves
+    'alaves': ['ألافيس', 'ألافيس', 'ديبورتيفو ألافيس', 'Deportivo Alaves', 'Alaves'],
+    'deportivo alaves': ['ألافيس', 'ديبورتيفو ألافيس', 'Alaves', 'Deportivo Alaves'],
+
+    // Levante
+    'levante': ['ليفانتي', 'ليفانتي يو دي', 'Levante UD', 'Levante'],
+    'levante ud': ['ليفانتي', 'ليفانتي يو دي', 'Levante', 'Levante UD'],
 };
 
 function normalizeText(value) {
@@ -72,22 +80,38 @@ function getSirTvLogoName(logo) {
     }
 }
 
+// يدعم الاسم الإنجليزي أو العربي
 function getTeamNames(name, logo) {
     const names = [name];
     const normalized = normalizeText(name);
 
     for (const [key, aliases] of Object.entries(TEAM_ALIASES)) {
-        if (normalizeText(key) === normalized) {
-            names.push(...aliases);
-            break;
+        const keyMatches = normalizeText(key) === normalized;
+
+        const aliasMatches = aliases.some(
+            alias => normalizeText(alias) === normalized
+        );
+
+        if (keyMatches || aliasMatches) {
+            names.push(key, ...aliases);
         }
     }
 
+    // محاولة استخراج اسم الفريق من صورة الشعار
     const logoName = getSirTvLogoName(logo);
 
-    if (logoName) names.push(logoName);
+    if (logoName) {
+        names.push(logoName);
+    }
 
-    return [...new Set(names.filter(Boolean))];
+    return [
+        ...new Set(
+            names
+                .filter(Boolean)
+                .map(name => String(name).trim())
+                .filter(Boolean)
+        ),
+    ];
 }
 
 async function api(path, options = {}) {
@@ -120,6 +144,27 @@ async function api(path, options = {}) {
     return data;
 }
 
+// find-stream.cjs قد يطبع رسائل قبل JSON.
+// لذلك نبحث عن آخر سطر JSON بدل JSON.parse لجميع المخرجات.
+function parseFindStreamOutput(stdout) {
+    const lines = String(stdout || '')
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean);
+
+    for (let i = lines.length - 1; i >= 0; i--) {
+        if (!lines[i].startsWith('{')) continue;
+
+        try {
+            return JSON.parse(lines[i]);
+        } catch {
+            // جرب السطر السابق
+        }
+    }
+
+    throw new Error('Could not find valid JSON in find-stream output.');
+}
+
 async function checkMatch(match) {
     const matchId = match.match_game_id;
     const label = `${match.home_team_name} vs ${match.away_team_name}`;
@@ -147,6 +192,9 @@ async function checkMatch(match) {
             return;
         }
 
+        console.log(`Home search names: ${homeNames.join(', ')}`);
+        console.log(`Away search names: ${awayNames.join(', ')}`);
+
         const { stdout } = await run(
             process.execPath,
             [
@@ -162,9 +210,10 @@ async function checkMatch(match) {
             }
         );
 
-        const result = JSON.parse(stdout.trim());
+        const result = parseFindStreamOutput(stdout);
 
-        // المباراة غير موجودة فعلاً في قائمة SirTV
+        // المباراة غير موجودة في قائمة SirTV خلال هذا الفحص.
+        // يمكن إعادة فحصها في الدورة القادمة.
         if (result.match_found === false) {
             await api('/api/bot/mark-stream-not-found', {
                 method: 'POST',
@@ -173,17 +222,17 @@ async function checkMatch(match) {
                 }),
             });
 
-            console.log(`Excluded permanently from searches: ${label}`);
+            console.log(`Not found in this cycle; will retry: ${label}`);
             return;
         }
 
-        // خطأ أو نتيجة غير مؤكدة: لا نسجلها كغير موجودة
+        // نتيجة غير مؤكدة: لا نسجلها كغير موجودة.
         if (result.match_found !== true) {
             console.log(`Could not confirm match status: ${label}`);
             return;
         }
 
-        // المباراة موجودة ولكن البث لم يظهر بعد
+        // المباراة موجودة ولكن رابط البث لم يظهر بعد.
         if (!result.stream_url) {
             console.log(`Match found, stream not ready: ${label}`);
             return;

@@ -53,7 +53,7 @@ Route::post('/bot/import-matches', function (
     }
 });
 
-// Get eligible matches directly from MatchGame
+// Get eligible matches for SirTV bot
 Route::get('/bot/stream-candidates', function (
     Request $request
 ) use ($authenticateBot) {
@@ -64,7 +64,6 @@ Route::get('/bot/stream-candidates', function (
     $matches = MatchGame::query()
         ->with(['homeTeam', 'awayTeam'])
         ->whereNull('stream_url')
-        ->whereNull('stream_not_found_at')
         ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [
             now()->subHours(3),
@@ -121,12 +120,12 @@ Route::post('/bot/mark-stream-not-found', function (
 
     return response()->json([
         'status' => 'success',
-        'message' => 'Match excluded from future stream searches.',
+        'message' => 'Match marked as not found. It can be checked again.',
         'match_game_id' => $match->id,
     ]);
 });
 
-// Save discovered stream URL directly to MatchGame
+// Save discovered stream URL
 Route::post('/bot/save-stream', function (
     Request $request
 ) use ($authenticateBot) {
