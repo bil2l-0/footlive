@@ -246,13 +246,23 @@
                 <option value="scheduled" @selected(old('status', 'scheduled') == 'scheduled')>
                     لم تبدأ
                 </option>
+
+                <option value="starting_soon" @selected(old('status') == 'starting_soon')>
+                    تبدأ قريباً
+                </option>
+
                 <option value="live" @selected(old('status') == 'live')>
                     مباشرة
                 </option>
+
                 <option value="finished" @selected(old('status') == 'finished')>
                     انتهت
                 </option>
             </select>
+
+            <p class="hint">
+                تبدأ قريباً: ستظهر عندما يكون رابط البث موجوداً وموعد المباراة لم يصل بعد.
+            </p>
 
             <label>نتيجة الفريق المستضيف</label>
             <input

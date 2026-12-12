@@ -71,7 +71,7 @@ class MatchGameController extends Controller
             'away_team_name' => 'required|string|max:255|different:home_team_name',
             'away_team_logo' => 'nullable|url|max:2048',
             'starts_at' => 'required|date',
-            'status' => ['required', Rule::in(['scheduled', 'live', 'finished'])],
+            'status' => ['required', Rule::in(['scheduled', 'starting_soon', 'live', 'finished'])],
             'home_score' => 'nullable|integer|min:0|max:65535',
             'away_score' => 'nullable|integer|min:0|max:65535',
             'stream_url' => 'nullable|url|max:2048',

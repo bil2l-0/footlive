@@ -93,14 +93,33 @@
         }
 
         .status {
-            padding: 5px 9px;
+            display: inline-block;
+            padding: 6px 10px;
             border-radius: 5px;
             font-size: 12px;
+            font-weight: bold;
+            white-space: nowrap;
         }
 
-        .scheduled { background: #854d0e; }
-        .live { background: #991b1b; }
-        .finished { background: #475569; }
+        .scheduled {
+            background: #854d0e;
+            color: white;
+        }
+
+        .starting-soon {
+            background: #d97706;
+            color: white;
+        }
+
+        .live {
+            background: #991b1b;
+            color: white;
+        }
+
+        .finished {
+            background: #475569;
+            color: white;
+        }
 
         @media (max-width: 700px) {
             body { padding: 15px; }
@@ -177,6 +196,27 @@
 
             <tbody>
                 @forelse($matches as $match)
+
+                    @php
+                        if ($match->status === 'finished') {
+                            $statusClass = 'finished';
+                        } elseif (
+                            !empty($match->stream_url) &&
+                            $match->starts_at &&
+                            $match->starts_at->isFuture()
+                        ) {
+                            $statusClass = 'starting-soon';
+                        } elseif (
+                            !empty($match->stream_url) &&
+                            $match->starts_at &&
+                            $match->starts_at->lte(now())
+                        ) {
+                            $statusClass = 'live';
+                        } else {
+                            $statusClass = 'scheduled';
+                        }
+                    @endphp
+
                     <tr>
                         <td>{{ $match->id }}</td>
 
@@ -185,28 +225,18 @@
                         </td>
 
                         <td>
-                            {{ $match->homeTeam->name }}
+                            {{ $match->homeTeam?->name ?? 'غير محدد' }}
                             VS
-                            {{ $match->awayTeam->name }}
+                            {{ $match->awayTeam?->name ?? 'غير محدد' }}
                         </td>
 
                         <td>
-                            {{ $match->starts_at->format('Y-m-d H:i') }}
+                            {{ $match->starts_at?->format('Y-m-d H:i') ?? '-' }}
                         </td>
 
                         <td>
-                            <span class="status {{ $match->status }}">
-                                @switch($match->status)
-                                    @case('scheduled')
-                                        لم تبدأ
-                                        @break
-                                    @case('live')
-                                        مباشرة
-                                        @break
-                                    @case('finished')
-                                        انتهت
-                                        @break
-                                @endswitch
+                            <span class="status {{ $statusClass }}">
+                                {{ $match->display_status }}
                             </span>
                         </td>
 
@@ -235,6 +265,7 @@
                             </form>
                         </td>
                     </tr>
+
                 @empty
                     <tr>
                         <td colspan="7" class="empty">
