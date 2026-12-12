@@ -3,8 +3,8 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Services\TvsiirMatchImporter;
 use Illuminate\Support\Facades\Artisan;
+use App\Services\TvsiirMatchImporter;
 use App\Models\MatchGame;
 
 $authenticateBot = function (Request $request): bool {
@@ -174,11 +174,18 @@ Route::post('/bot/save-stream', function (
 
     $match->stream_url = $url;
 
-    if ($match->status !== 'finished') {
+    // API-linked match status is controlled only by API-Football.
+    if (empty($match->api_fixture_id) && $match->status !== 'finished') {
         if ($match->starts_at && $match->starts_at->lte(now())) {
-            $match->status = 'live';
-            $match->home_score ??= 0;
-            $match->away_score ??= 0;
+            $finishedCutoff = now()->subHours(2);
+
+            if ($match->starts_at->lte($finishedCutoff)) {
+                $match->status = 'finished';
+            } else {
+                $match->status = 'live';
+                $match->home_score ??= 0;
+                $match->away_score ??= 0;
+            }
         } else {
             $match->status = 'scheduled';
         }
@@ -195,8 +202,6 @@ Route::post('/bot/save-stream', function (
 });
 
 // Automatically update match statuses
-
-// Automatically update match statuses
 Route::post('/bot/update-match-statuses', function (
     Request $request
 ) use ($authenticateBot) {
@@ -208,7 +213,10 @@ Route::post('/bot/update-match-statuses', function (
     $finishedCutoff = $now->copy()->subHours(2);
 
     $matches = MatchGame::query()
-        ->where('status', '!=', 'finished')
+        ->where(function ($query) {
+            $query->whereNull('status')
+                ->orWhere('status', '!=', 'finished');
+        })
         ->whereNotNull('starts_at')
         ->get();
 
@@ -218,12 +226,13 @@ Route::post('/bot/update-match-statuses', function (
 
     foreach ($matches as $match) {
 
-        // 1. Matches without an API fixture:
-        // Automatically finish 2 hours after kickoff.
-        if (
-            empty($match->api_fixture_id) &&
-            $match->starts_at->lte($finishedCutoff)
-        ) {
+        // API-linked matches are managed only by API-Football.
+        if (!empty($match->api_fixture_id)) {
+            continue;
+        }
+
+        // Matches without API automatically finish 2 hours after kickoff.
+        if ($match->starts_at->lte($finishedCutoff)) {
             $match->status = 'finished';
             $match->save();
 
@@ -233,7 +242,7 @@ Route::post('/bot/update-match-statuses', function (
             continue;
         }
 
-        // 2. Matches without a stream remain scheduled.
+        // Matches without a stream remain scheduled.
         if (empty($match->stream_url)) {
             if ($match->status !== 'scheduled') {
                 $match->status = 'scheduled';
@@ -244,7 +253,7 @@ Route::post('/bot/update-match-statuses', function (
             continue;
         }
 
-        // 3. Matches with a stream and kickoff reached are live.
+        // Matches with a stream and kickoff reached are live.
         if ($match->starts_at->lte($now)) {
             $match->status = 'live';
 
@@ -271,11 +280,10 @@ Route::post('/bot/update-match-statuses', function (
         'status' => 'success',
         'updated' => $updated,
         'auto_finished_without_api' => $autoFinished,
-        'live_matches' => $live,
+        'live_matches_without_api' => $live,
         'checked_at' => $now->toIso8601String(),
     ]);
 });
-
 
 // Run Laravel Scheduler from GitHub Actions
 Route::post('/bot/run-scheduler', function (
