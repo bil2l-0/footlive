@@ -232,42 +232,36 @@ Route::post('/bot/update-match-statuses', function (
 
     foreach ($matches as $match) {
 
-        // Rule 1: Every match finishes automatically after 2 hours.
-        // This applies even to API-linked matches.
+        // Finish matches automatically after 2 hours.
         if ($match->starts_at->lte($finishedCutoff)) {
             $match->status = 'finished';
             $match->save();
 
             $updated++;
             $autoFinished++;
-
             continue;
         }
 
-        // Rule 2: API-linked matches under 2 hours
-        // are controlled by API-Football.
+        // API-linked matches keep their API status.
         if (!empty($match->api_fixture_id)) {
             continue;
         }
 
-        // Rule 3: Matches without a stream remain scheduled.
+        // Matches without a stream remain scheduled.
         if (empty($match->stream_url)) {
             if ($match->status !== 'scheduled') {
                 $match->status = 'scheduled';
                 $match->save();
                 $updated++;
             }
-
             continue;
         }
 
-        // Rule 4: Matches with a stream and kickoff reached are live.
+        // Matches with a stream become live at kickoff.
         if ($match->starts_at->lte($now)) {
             $match->status = 'live';
-
             $match->home_score ??= 0;
             $match->away_score ??= 0;
-
             $live++;
         } else {
             $match->status = 'scheduled';
