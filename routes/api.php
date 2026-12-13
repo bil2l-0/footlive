@@ -164,46 +164,47 @@ Route::post('/bot/save-stream', function (
 
     $match = MatchGame::findOrFail($data['match_game_id']);
 
-    if ($match->stream_url) {
-        return response()->json([
-            'status' => 'already_saved',
-            'message' => 'A stream URL already exists.',
-            'match_game_id' => $match->id,
-        ]);
+    // Save URL only if no URL exists.
+    // Keep the previously saved URL unchanged.
+    if (empty($match->stream_url)) {
+        $match->stream_url = $url;
     }
 
-    $match->stream_url = $url;
-
-    // Never change a finished match.
+    // Update status even when the stream URL was already saved.
     if ($match->status !== 'finished') {
 
-        // Automatically finish any match after 2 hours.
-        $finishedCutoff = now()->subHours(2);
+        $now = now();
+
+        // Automatically finish matches after 2 hours.
+        $finishedCutoff = $now->copy()->subHours(2);
 
         if ($match->starts_at && $match->starts_at->lte($finishedCutoff)) {
             $match->status = 'finished';
 
-        } elseif (empty($match->api_fixture_id)) {
+        } elseif (
+            !empty($match->stream_url) &&
+            $match->starts_at &&
+            $match->starts_at->lte($now)
+        ) {
+            // A discovered stream + kickoff reached = LIVE.
+            // This also applies to API-linked matches.
+            $match->status = 'live';
+            $match->home_score ??= 0;
+            $match->away_score ??= 0;
 
-            // Matches without API are managed automatically.
-            if ($match->starts_at && $match->starts_at->lte(now())) {
-                $match->status = 'live';
-                $match->home_score ??= 0;
-                $match->away_score ??= 0;
-            } else {
-                $match->status = 'scheduled';
-            }
+        } elseif (empty($match->api_fixture_id)) {
+            $match->status = 'scheduled';
         }
-        // API-linked matches under 2 hours keep their API status.
     }
 
     $match->save();
 
     return response()->json([
         'status' => 'success',
-        'message' => 'Stream URL saved.',
+        'message' => 'Stream checked and match status updated.',
         'match_game_id' => $match->id,
         'match_status' => $match->status,
+        'stream_saved' => !empty($match->stream_url),
     ]);
 });
 
