@@ -642,7 +642,7 @@
     .player-brand, .player:fullscreen .player-brand, .player:-webkit-full-screen .player-brand { display: none !important; }
     .oth .t { font-size: 13px; }
 
-    /* [تعديل] المشغل أكبر في التليفون: عرض الشاشة كامل + نسبة 16:9 بلا أشرطة سوداء */
+    /* [تعديل] المشغل أكبر في التليفون: عرض الشاشة كامل + طول مناسب للصفحة المضمنة */
     .mp { overflow-x: clip; }
     .player {
         width: 100vw;
@@ -652,16 +652,16 @@
         border-inline: 0;
     }
     .player.is-embed {
-        aspect-ratio: 16 / 9;
-        height: auto;
-        min-height: 0;
+        aspect-ratio: auto;
+        height: min(100vw, 75vh);
+        min-height: 360px;
     }
     .player.is-embed .player-stage { aspect-ratio: auto; width: 100%; height: 100%; }
 
     /* ملء الشاشة يبقى كما كان */
     .player:fullscreen, .player:-webkit-full-screen,
     .player.is-embed:fullscreen, .player.is-embed:-webkit-full-screen {
-        width: 100%; max-width: none; height: 100%; margin: 0; aspect-ratio: auto;
+        width: 100%; max-width: none; height: 100%; min-height: 0; margin: 0; aspect-ratio: auto;
     }
     .player.is-embed:fullscreen .player-stage, .player.is-embed:-webkit-full-screen .player-stage {
         width: min(100vw, 177.7778vh); height: min(100vh, 56.25vw); aspect-ratio: 16 / 9;
