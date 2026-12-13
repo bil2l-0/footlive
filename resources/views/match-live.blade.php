@@ -642,8 +642,9 @@
     .player-brand, .player:fullscreen .player-brand, .player:-webkit-full-screen .player-brand { display: none !important; }
     .oth .t { font-size: 13px; }
 
-    /* [تعديل] المشغل أكبر في التليفون: عرض الشاشة كامل + طول مناسب للصفحة المضمنة */
-    .mp { overflow-x: clip; }
+    /* [تعديل] المشغل بعرض الشاشة كامل في التليفون.
+       ملاحظة: منع السكرول الأفقي كيتدار على html/body (ماشي على .mp) باش المشغل ما يتقصّش */
+    html, body { overflow-x: hidden; }
     .player {
         width: 100vw;
         max-width: 100vw;
