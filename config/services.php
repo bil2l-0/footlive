@@ -3,8 +3,9 @@
 
 return [
     'footlive' => [
-    'bot_token' => env('FOOTLIVE_BOT_TOKEN'),
+        'bot_token' => env('FOOTLIVE_BOT_TOKEN'),
     ],
+
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],
@@ -28,10 +29,6 @@ return [
 
     'api_football' => [
         'key' => env('API_FOOTBALL_KEY'),
+        'secondary_key' => env('API_FOOTBALL_KEY_2'),
     ],
-
-    'footlive' => [
-        'bot_token' => env('FOOTLIVE_BOT_TOKEN'),
-    ],
-
 ];

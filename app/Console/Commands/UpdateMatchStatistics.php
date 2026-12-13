@@ -7,7 +7,6 @@ use App\Services\ApiFootballService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Carbon;
 use Throwable;
 
 class UpdateMatchStatistics extends Command
@@ -21,25 +20,36 @@ class UpdateMatchStatistics extends Command
         $this->info('Starting FootLive API-Football manager...');
 
         try {
-            if (!config('services.api_football.key')) {
-                $this->error('API-Football key is missing.');
+            // التأكد من وجود مفتاح واحد على الأقل.
+            if (
+                !config('services.api_football.key') &&
+                !config('services.api_football.secondary_key')
+            ) {
+                $this->error('API-Football keys are missing.');
 
-                Log::error('FootLive: API-Football key is missing.');
+                Log::error('FootLive: API-Football keys are missing.');
 
                 return self::FAILURE;
             }
 
-            // 1. Link matches created in FootLive Admin.
-            $linked = $this->linkMissingFixtures($api);
+            // 1. ربط مباريات Admin مع API-Football.
+            $linked = 0;
 
-            // 2. Synchronize today's and yesterday's results.
-            $synced = $this->syncFixtureResults($api);
+            if ($api->remainingRequests() > 0) {
+                $linked = $this->linkMissingFixtures($api);
+            }
 
-            $this->info(
-                "Matches with updated results/status: {$synced}"
-            );
+            // 2. مزامنة النتائج والحالات لمباريات اليوم والأمس.
+            $synced = 0;
 
-            // 3. Get linked live matches.
+            if ($api->remainingRequests() > 0) {
+                $synced = $this->syncFixtureResults($api);
+            }
+
+            $this->info("Newly linked Admin matches: {$linked}");
+            $this->info("Matches with updated results/status: {$synced}");
+
+            // 3. جلب المباريات المباشرة المرتبطة بالـ API.
             $liveMatches = MatchGame::where('status', 'live')
                 ->whereNotNull('api_fixture_id')
                 ->orderBy('starts_at')
@@ -47,101 +57,95 @@ class UpdateMatchStatistics extends Command
 
             $liveCount = $liveMatches->count();
 
+            // حساب مدة التحديث حسب عدد المباريات المباشرة.
+            $interval = $this->getLiveUpdateInterval($liveCount);
+
             $this->info("Live matches: {$liveCount}");
-            $this->info("Newly linked matches: {$linked}");
+            $this->info("Live update interval: {$interval} minutes");
 
-            // 4. Calculate estimated API cost.
-            if ($liveCount > 0) {
-                $remaining = $api->remainingRequests();
+            // 4. تحديث Statistics و Events.
+            foreach ($liveMatches as $match) {
+                $fixtureId = (int) $match->api_fixture_id;
 
-                $cycleCost = 0;
-
-                foreach ($liveMatches as $match) {
-                    $fixtureId = (int) $match->api_fixture_id;
-
-                    $lineupKey = "api_football_lineups_{$fixtureId}";
-
-                    // Statistics + events = 2 requests.
-                    $matchCost = 2;
-
-                    // Lineups need one extra request if not cached.
-                    if (!Cache::has($lineupKey)) {
-                        $matchCost++;
-                    }
-
-                    $cycleCost += $matchCost;
+                if ($fixtureId <= 0) {
+                    continue;
                 }
 
-                $cyclesPerDay = $cycleCost > 0
-                    ? intdiv($remaining, $cycleCost)
-                    : 0;
+                $statisticsKey = "api_football_statistics_{$fixtureId}";
+                $eventsKey = "api_football_events_{$fixtureId}";
 
-                $interval = $cyclesPerDay > 0
-                    ? max(15, (int) ceil(1440 / $cyclesPerDay))
-                    : 1440;
+                $lastRefreshKey =
+                    "api_football_live_last_refresh_{$fixtureId}";
 
-                $this->info(
-                    "Estimated requests per full cycle: {$cycleCost}"
-                );
+                // منع تحديث نفس المباراة قبل مرور المدة المحددة.
+                $lastRefresh = Cache::get($lastRefreshKey);
 
-                $this->info(
-                    "Dynamic update interval: {$interval} minutes"
-                );
+                if (
+                    $lastRefresh &&
+                    (now()->timestamp - (int) $lastRefresh) < ($interval * 60)
+                ) {
+                    continue;
+                }
 
-                if ($cyclesPerDay === 0) {
+                // حساب عدد الطلبات المطلوبة.
+                $requiredRequests = 0;
+
+                if (!Cache::has($statisticsKey)) {
+                    $requiredRequests++;
+                }
+
+                if (!Cache::has($eventsKey)) {
+                    $requiredRequests++;
+                }
+
+                // إذا كانت البيانات موجودة في Cache فلا داعي للطلب.
+                if ($requiredRequests === 0) {
+                    continue;
+                }
+
+                // احترام الحصة اليومية المتبقية.
+                if ($api->remainingRequests() < $requiredRequests) {
                     $this->warn(
-                        'Not enough remaining requests for a full live update cycle.'
+                        "Fixture {$fixtureId} skipped: needs " .
+                        "{$requiredRequests} requests, only " .
+                        "{$api->remainingRequests()} remaining."
+                    );
+
+                    continue;
+                }
+
+                $this->line(
+                    "Updating fixture {$fixtureId} " .
+                    "({$requiredRequests} requests)..."
+                );
+
+                // تحديث الإحصائيات والأحداث فقط، بدون التشكيلة.
+                $result = $api->refreshFixtureData(
+                    $fixtureId,
+                    false
+                );
+
+                // تسجيل وقت المحاولة لمنع تكرارها كل 5 دقائق.
+                Cache::put(
+                    $lastRefreshKey,
+                    now()->timestamp,
+                    now()->addHours(3)
+                );
+
+                if (!empty($result)) {
+                    $this->info(
+                        "Fixture {$fixtureId} update completed."
                     );
                 } else {
-                    foreach ($liveMatches as $match) {
-                        $fixtureId = (int) $match->api_fixture_id;
+                    $this->warn(
+                        "Fixture {$fixtureId}: no new data returned."
+                    );
+                }
 
-                        $lastKey = "footlive_last_api_update_{$fixtureId}";
-
-                        $lastUpdate = Cache::get($lastKey);
-
-                        if (
-                            $lastUpdate &&
-                            now()->diffInMinutes(
-                                Carbon::parse($lastUpdate)
-                            ) < $interval
-                        ) {
-                            continue;
-                        }
-
-                        $lineupKey = "api_football_lineups_{$fixtureId}";
-
-                        $includeLineups = !Cache::has($lineupKey);
-
-                        // Never start an update without enough quota.
-                        $requiredRequests = $includeLineups ? 3 : 2;
-
-                        if (
-                            $api->remainingRequests() < $requiredRequests
-                        ) {
-                            $this->warn(
-                                "Skipping fixture {$fixtureId}: insufficient API quota."
-                            );
-
-                            continue;
-                        }
-
-                        $this->line(
-                            "Updating fixture {$fixtureId}..."
-                        );
-
-                        $api->refreshFixtureData(
-                            $fixtureId,
-                            $includeLineups
-                        );
-
-                        // Throttle repeated attempts.
-                        Cache::put(
-                            $lastKey,
-                            now()->toDateTimeString(),
-                            now()->addDays(2)
-                        );
-                    }
+                // إذا سالات الحصة، نوقف التحديثات.
+                if ($api->remainingRequests() <= 0) {
+                    $this->warn('Daily API request quota exhausted.');
+                    break;
                 }
             }
 
@@ -171,24 +175,46 @@ class UpdateMatchStatistics extends Command
                 'FOOTLIVE UPDATE ERROR: ' . $e->getMessage()
             );
 
-            $this->error(
-                'FILE: ' . $e->getFile()
-            );
-
-            $this->error(
-                'LINE: ' . $e->getLine()
-            );
+            $this->error('FILE: ' . $e->getFile());
+            $this->error('LINE: ' . $e->getLine());
 
             return self::FAILURE;
         }
     }
 
     /**
-     * Link only matches already created in FootLive.
+     * حساب المدة بين تحديثات المباريات المباشرة.
+     *
+     * كل مباراة تحتاج جوج Requests:
+     * Statistics + Events.
      */
-    private function linkMissingFixtures(
-        ApiFootballService $api
-    ): int {
+    private function getLiveUpdateInterval(int $liveCount): int
+    {
+        if ($liveCount <= 0) {
+            return 15;
+        }
+
+        $requestsPerMatch = 2;
+        $matchDurationMinutes = 90;
+        $dailyRequestBudget = 200;
+
+        $interval = (int) ceil(
+            (
+                $matchDurationMinutes *
+                $liveCount *
+                $requestsPerMatch
+            ) / $dailyRequestBudget
+        );
+
+        // Cache ديال Statistics و Events مدته 15 دقيقة.
+        return max(15, $interval);
+    }
+
+    /**
+     * ربط مباريات Admin مع API-Football.
+     */
+    private function linkMissingFixtures(ApiFootballService $api): int
+    {
         $start = now('Africa/Casablanca')
             ->subDay()
             ->startOfDay()
@@ -200,10 +226,10 @@ class UpdateMatchStatistics extends Command
             ->utc();
 
         $matches = MatchGame::with([
-            'homeTeam',
-            'awayTeam',
-            'competition',
-        ])
+                'homeTeam',
+                'awayTeam',
+                'competition',
+            ])
             ->whereNull('api_fixture_id')
             ->whereIn('status', ['scheduled', 'live'])
             ->whereBetween('starts_at', [$start, $end])
@@ -213,10 +239,6 @@ class UpdateMatchStatistics extends Command
 
         foreach ($matches as $match) {
             if ($api->remainingRequests() <= 0) {
-                $this->warn(
-                    'No API requests remaining for fixture linking.'
-                );
-
                 break;
             }
 
@@ -228,8 +250,7 @@ class UpdateMatchStatistics extends Command
                 continue;
             }
 
-            $date = $match->starts_at
-                ->copy()
+            $date = $match->starts_at->copy()
                 ->timezone('Africa/Casablanca')
                 ->toDateString();
 
@@ -248,7 +269,7 @@ class UpdateMatchStatistics extends Command
                 $linked++;
 
                 $this->info(
-                    "Linked match {$match->id} => fixture {$fixtureId}"
+                    "Linked Admin match {$match->id} => fixture {$fixtureId}"
                 );
             }
         }
@@ -257,12 +278,10 @@ class UpdateMatchStatistics extends Command
     }
 
     /**
-     * Synchronize results and statuses.
-     * Never revert a finished match to live or scheduled.
+     * مزامنة نتائج وحالات مباريات اليوم والأمس.
      */
-    private function syncFixtureResults(
-        ApiFootballService $api
-    ): int {
+    private function syncFixtureResults(ApiFootballService $api): int
+    {
         $timezone = 'Africa/Casablanca';
 
         $today = now($timezone)->toDateString();
@@ -284,32 +303,33 @@ class UpdateMatchStatistics extends Command
             })
             ->get();
 
-        $matches = $matches->filter(function ($match) use (
-            $today,
-            $yesterday,
-            $timezone
-        ) {
-            if (!$match->starts_at) {
-                return false;
+        $matches = $matches->filter(
+            function ($match) use ($today, $yesterday, $timezone) {
+                if (!$match->starts_at) {
+                    return false;
+                }
+
+                $date = $match->starts_at->copy()
+                    ->timezone($timezone)
+                    ->toDateString();
+
+                return in_array(
+                    $date,
+                    [$today, $yesterday],
+                    true
+                );
             }
-
-            $date = $match->starts_at
-                ->copy()
-                ->timezone($timezone)
-                ->toDateString();
-
-            return in_array($date, [$today, $yesterday], true);
-        });
+        );
 
         $matchesByFixture = $matches->keyBy(
             fn ($match) => (int) $match->api_fixture_id
         );
 
         $dates = $matches
-            ->map(fn ($match) => $match->starts_at
-                ->copy()
-                ->timezone($timezone)
-                ->toDateString()
+            ->map(
+                fn ($match) => $match->starts_at->copy()
+                    ->timezone($timezone)
+                    ->toDateString()
             )
             ->unique()
             ->values();
@@ -329,20 +349,18 @@ class UpdateMatchStatistics extends Command
                     continue;
                 }
 
-                $match = $matchesByFixture->get(
-                    (int) $fixtureId
-                );
+                $match = $matchesByFixture->get((int) $fixtureId);
 
                 $apiStatus = $fixture['fixture']['status']['short'] ?? null;
 
-                // A finished match must never return to another status.
                 if ($match->status === 'finished') {
                     $newStatus = 'finished';
                 } else {
                     $newStatus = match ($apiStatus) {
                         'FT', 'AET', 'PEN' => 'finished',
 
-                        '1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE' => 'live',
+                        '1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE'
+                            => 'live',
 
                         'NS', 'TBD' => 'scheduled',
 
@@ -355,7 +373,6 @@ class UpdateMatchStatistics extends Command
 
                 $match->status = $newStatus;
 
-                // Save only real scores received from API.
                 if ($homeScore !== null) {
                     $match->home_score = $homeScore;
                 }

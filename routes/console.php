@@ -9,12 +9,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Import matches every 30 minutes
-Schedule::command('footlive:import-matches')
-    ->everyThirtyMinutes()
-    ->withoutOverlapping();
-
-// Smart API-Football statistics manager
+// API-Football manager every 5 minutes.
 Schedule::command('footlive:update-statistics')
-    ->everyFifteenMinutes()
+    ->everyFiveMinutes()
     ->withoutOverlapping();

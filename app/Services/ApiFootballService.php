@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -15,11 +17,43 @@ class ApiFootballService
     private int $dailyLimit = 100;
 
     /**
+     * المفاتيح المتوفرة بدون الفارغ أو المكرر.
+     */
+    private function configuredKeys(): array
+    {
+        $keys = [
+            'primary' => config('services.api_football.key'),
+            'secondary' => config('services.api_football.secondary_key'),
+        ];
+
+        $keys = array_filter($keys, fn ($key) => is_string($key) && trim($key) !== '');
+
+        return array_unique($keys);
+    }
+
+    /**
+     * تاريخ احتساب الطلبات حسب UTC.
+     */
+    private function quotaDate(): string
+    {
+        return now('UTC')->toDateString();
+    }
+
+    /**
      * عدد الطلبات المستعملة اليوم.
      */
     public function usedRequests(): int
     {
-        return (int) Cache::get($this->quotaKey(), 0);
+        $accounts = array_keys($this->configuredKeys());
+
+        if (empty($accounts)) {
+            return 0;
+        }
+
+        return (int) DB::table('api_football_daily_quotas')
+            ->whereIn('account', $accounts)
+            ->where('quota_date', $this->quotaDate())
+            ->sum('used_requests');
     }
 
     /**
@@ -27,15 +61,92 @@ class ApiFootballService
      */
     public function remainingRequests(): int
     {
-        return max(0, $this->dailyLimit - $this->usedRequests());
+        $keysCount = count($this->configuredKeys());
+
+        return max(
+            0,
+            ($keysCount * $this->dailyLimit) - $this->usedRequests()
+        );
     }
 
     /**
-     * مفتاح احتساب الطلبات حسب تاريخ UTC.
+     * حجز طلب واحد بشكل آمن باستعمال MySQL.
+     * كل حساب عنده 100 طلب يومياً.
      */
-    private function quotaKey(): string
+    private function reserveApiKey(): ?array
     {
-        return 'api_football_requests_' . now('UTC')->toDateString();
+        $keys = $this->configuredKeys();
+
+        if (empty($keys)) {
+            return null;
+        }
+
+        $accounts = array_keys($keys);
+        $date = $this->quotaDate();
+
+        $rotationKey = 'api_football_rotation_' . $date;
+
+        Cache::add($rotationKey, 0, now('UTC')->endOfDay());
+
+        $rotation = Cache::increment($rotationKey) - 1;
+
+        $count = count($accounts);
+
+        for ($i = 0; $i < $count; $i++) {
+            $index = ($rotation + $i) % $count;
+            $account = $accounts[$index];
+
+            try {
+                $reserved = DB::transaction(function () use (
+                    $account,
+                    $date,
+                    $keys
+                ) {
+                    DB::table('api_football_daily_quotas')->insertOrIgnore([
+                        'account' => $account,
+                        'quota_date' => $date,
+                        'used_requests' => 0,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+
+                    $quota = DB::table('api_football_daily_quotas')
+                        ->where('account', $account)
+                        ->where('quota_date', $date)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (!$quota || $quota->used_requests >= $this->dailyLimit) {
+                        return false;
+                    }
+
+                    DB::table('api_football_daily_quotas')
+                        ->where('id', $quota->id)
+                        ->update([
+                            'used_requests' => $quota->used_requests + 1,
+                            'updated_at' => now(),
+                        ]);
+
+                    return [
+                        'key' => $keys[$account],
+                        'account' => $account,
+                    ];
+                }, 5);
+
+                if ($reserved !== false) {
+                    return $reserved;
+                }
+            } catch (Throwable $e) {
+                Log::error('API-Football quota reservation failed', [
+                    'account' => $account,
+                    'message' => $e->getMessage(),
+                ]);
+
+                return null;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -45,39 +156,17 @@ class ApiFootballService
         string $endpoint,
         array $params = []
     ): ?array {
-        $apiKey = config('services.api_football.key');
+        $reserved = $this->reserveApiKey();
 
-        if (!$apiKey) {
-            Log::warning('API-Football API key is missing.');
-            return null;
-        }
+        if (!$reserved) {
+            Log::warning('API-Football quota exhausted or API keys missing.');
 
-        if ($this->remainingRequests() <= 0) {
-            Log::warning('API-Football daily quota exhausted.');
             return null;
         }
 
         try {
-            $key = $this->quotaKey();
-
-            Cache::add(
-                $key,
-                0,
-                now('UTC')->endOfDay()
-            );
-
-            $count = Cache::increment($key);
-
-            if ($count > $this->dailyLimit) {
-                Cache::decrement($key);
-
-                Log::warning('API-Football daily limit reached.');
-
-                return null;
-            }
-
             $response = Http::withHeaders([
-                'x-apisports-key' => $apiKey,
+                'x-apisports-key' => $reserved['key'],
             ])
                 ->timeout(20)
                 ->get($this->baseUrl . '/' . $endpoint, $params);
@@ -86,6 +175,7 @@ class ApiFootballService
                 Log::warning('API-Football HTTP error', [
                     'endpoint' => $endpoint,
                     'status' => $response->status(),
+                    'account' => $reserved['account'],
                 ]);
 
                 return null;
@@ -93,10 +183,20 @@ class ApiFootballService
 
             $json = $response->json();
 
+            if (!is_array($json)) {
+                Log::warning('API-Football invalid JSON response', [
+                    'endpoint' => $endpoint,
+                    'account' => $reserved['account'],
+                ]);
+
+                return null;
+            }
+
             if (!empty($json['errors'])) {
                 Log::warning('API-Football API error', [
                     'endpoint' => $endpoint,
                     'errors' => $json['errors'],
+                    'account' => $reserved['account'],
                 ]);
 
                 return null;
@@ -107,6 +207,7 @@ class ApiFootballService
         } catch (Throwable $e) {
             Log::error('API-Football request exception', [
                 'endpoint' => $endpoint,
+                'account' => $reserved['account'],
                 'message' => $e->getMessage(),
             ]);
 
@@ -128,28 +229,15 @@ class ApiFootballService
         }
 
         return [
-            'statistics' => $this->getEndpointData(
-                'statistics',
-                $fixtureId,
-                60
-            ),
-
-            'lineups' => $this->getEndpointData(
-                'lineups',
-                $fixtureId,
-                720
-            ),
-
-            'events' => $this->getEndpointData(
-                'events',
-                $fixtureId,
-                60
-            ),
+            'statistics' => $this->getEndpointData('statistics', $fixtureId, 15),
+            'lineups' => $this->getEndpointData('lineups', $fixtureId, 720),
+            'events' => $this->getEndpointData('events', $fixtureId, 15),
         ];
     }
 
     /**
      * جلب البيانات مع Cache.
+     * لا نخزن نتيجة الفشل.
      */
     private function getEndpointData(
         string $endpoint,
@@ -158,20 +246,26 @@ class ApiFootballService
     ): array {
         $key = "api_football_{$endpoint}_{$fixtureId}";
 
-        return Cache::remember(
-            $key,
-            now()->addMinutes($cacheMinutes),
-            function () use ($endpoint, $fixtureId) {
-                return $this->requestEndpoint(
-                    'fixtures/' . $endpoint,
-                    ['fixture' => $fixtureId]
-                ) ?? [];
-            }
+        if (Cache::has($key)) {
+            return Cache::get($key) ?? [];
+        }
+
+        $data = $this->requestEndpoint(
+            'fixtures/' . $endpoint,
+            ['fixture' => $fixtureId]
         );
+
+        if ($data !== null) {
+            Cache::put($key, $data, now()->addMinutes($cacheMinutes));
+
+            return $data;
+        }
+
+        return [];
     }
 
     /**
-     * تحديث إحصائيات وأحداث المباراة المباشرة.
+     * تحديث الإحصائيات والأحداث والتشكيلات.
      */
     public function refreshFixtureData(
         int $fixtureId,
@@ -184,8 +278,15 @@ class ApiFootballService
         $result = [];
 
         foreach (['statistics', 'events'] as $endpoint) {
+            $cacheKey = "api_football_{$endpoint}_{$fixtureId}";
+
+            if (Cache::has($cacheKey)) {
+                $result[$endpoint] = Cache::get($cacheKey) ?? [];
+                continue;
+            }
+
             if ($this->remainingRequests() <= 0) {
-                break;
+                continue;
             }
 
             $data = $this->requestEndpoint(
@@ -194,22 +295,21 @@ class ApiFootballService
             );
 
             if ($data !== null) {
-                Cache::put(
-                    "api_football_{$endpoint}_{$fixtureId}",
-                    $data,
-                    now()->addHour()
-                );
+                Cache::put($cacheKey, $data, now()->addMinutes(15));
 
                 $result[$endpoint] = $data;
             }
         }
 
-        // جلب التشكيلة مرة واحدة فقط.
+        // التشكيلة: تخزين لمدة 30 يوماً.
         $lineupKey = "api_football_lineups_{$fixtureId}";
 
-        if (
+        if (Cache::has($lineupKey)) {
+            if ($includeLineups) {
+                $result['lineups'] = Cache::get($lineupKey) ?? [];
+            }
+        } elseif (
             $includeLineups &&
-            !Cache::has($lineupKey) &&
             $this->remainingRequests() > 0
         ) {
             $lineups = $this->requestEndpoint(
@@ -218,11 +318,7 @@ class ApiFootballService
             );
 
             if ($lineups !== null) {
-                Cache::put(
-                    $lineupKey,
-                    $lineups,
-                    now()->addDays(30)
-                );
+                Cache::put($lineupKey, $lineups, now()->addDays(30));
 
                 $result['lineups'] = $lineups;
             }
@@ -239,10 +335,8 @@ class ApiFootballService
     {
         $key = 'api_football_fixtures_' . $date;
 
-        $cached = Cache::get($key);
-
-        if (is_array($cached)) {
-            return $cached;
+        if (Cache::has($key)) {
+            return Cache::get($key) ?? [];
         }
 
         $fixtures = $this->requestEndpoint('fixtures', [
@@ -251,11 +345,7 @@ class ApiFootballService
         ]);
 
         if ($fixtures !== null) {
-            Cache::put(
-                $key,
-                $fixtures,
-                now()->addHour()
-            );
+            Cache::put($key, $fixtures, now()->addHour());
 
             return $fixtures;
         }
@@ -265,25 +355,32 @@ class ApiFootballService
 
     /**
      * جلب نتائج اليوم أو الأمس بتحديث دوري.
+     * لا نخزن فشل API داخل Cache.
      */
     public function getFreshFixturesByDate(string $date): array
     {
         $key = 'api_football_fresh_fixtures_' . $date;
 
+        if (Cache::has($key)) {
+            return Cache::get($key) ?? [];
+        }
+
         $today = now('Africa/Casablanca')->toDateString();
 
         $cacheMinutes = $date === $today ? 30 : 60;
 
-        return Cache::remember(
-            $key,
-            now()->addMinutes($cacheMinutes),
-            function () use ($date) {
-                return $this->requestEndpoint('fixtures', [
-                    'date' => $date,
-                    'timezone' => 'Africa/Casablanca',
-                ]) ?? [];
-            }
-        );
+        $fixtures = $this->requestEndpoint('fixtures', [
+            'date' => $date,
+            'timezone' => 'Africa/Casablanca',
+        ]);
+
+        if ($fixtures !== null) {
+            Cache::put($key, $fixtures, now()->addMinutes($cacheMinutes));
+
+            return $fixtures;
+        }
+
+        return [];
     }
 
     /**
@@ -294,38 +391,29 @@ class ApiFootballService
         $name = Str::ascii($name);
         $name = strtolower(trim($name));
 
-        // إزالة الكلمات الشائعة في أسماء الأندية.
         $name = preg_replace(
             '/\b(football club|soccer club|fc|cf|sc|afc|cfc|sfc)\b/i',
             ' ',
             $name
         ) ?? '';
 
-        // حذف المسافات والرموز.
         $name = preg_replace('/[^a-z0-9]/', '', $name) ?? '';
 
-        // أسماء بديلة معروفة.
         $aliases = [
-
             // England
             'mancity' => 'manchestercity',
             'manchestercity' => 'manchestercity',
-
             'manutd' => 'manchesterunited',
             'manunited' => 'manchesterunited',
             'manchesterunited' => 'manchesterunited',
-
             'spurs' => 'tottenhamhotspur',
             'tottenham' => 'tottenhamhotspur',
             'tottenhamhotspur' => 'tottenhamhotspur',
-
             'wolves' => 'wolverhamptonwanderers',
             'wolverhampton' => 'wolverhamptonwanderers',
             'wolverhamptonwanderers' => 'wolverhamptonwanderers',
-
             'newcastle' => 'newcastleunited',
             'newcastleunited' => 'newcastleunited',
-
             'westham' => 'westhamunited',
             'westhamunited' => 'westhamunited',
 
@@ -333,10 +421,8 @@ class ApiFootballService
             'atletico' => 'atleticomadrid',
             'atleticodemadrid' => 'atleticomadrid',
             'atleticomadrid' => 'atleticomadrid',
-
             'realmadrid' => 'realmadrid',
             'barcelona' => 'barcelona',
-
             'athleticbilbao' => 'athleticclub',
             'athleticclub' => 'athleticclub',
 
@@ -348,7 +434,6 @@ class ApiFootballService
             // Germany
             'bayernmunchen' => 'bayernmunich',
             'bayernmunich' => 'bayernmunich',
-
             'dortmund' => 'borussiadortmund',
             'borussiadortmund' => 'borussiadortmund',
 
@@ -356,10 +441,8 @@ class ApiFootballService
             'inter' => 'inter',
             'internazionale' => 'inter',
             'intermilan' => 'inter',
-
             'acmilan' => 'acmilan',
             'milan' => 'acmilan',
-
             'juventus' => 'juventus',
 
             // Egypt
@@ -367,7 +450,6 @@ class ApiFootballService
             'alahlly' => 'alahly',
             'pyramids' => 'pyramids',
             'petrojet' => 'petrojet',
-
         ];
 
         return $aliases[$name] ?? $name;
@@ -418,7 +500,6 @@ class ApiFootballService
                 $fixture['teams']['away']['name'] ?? ''
             );
 
-            // خاص الفريق المستضيف والضيف يتطابقو بنفس الترتيب.
             if (
                 $apiHome === $homeName &&
                 $apiAway === $awayName
@@ -427,14 +508,12 @@ class ApiFootballService
             }
         }
 
-        // تطابق وحيد: نقدر نربط المباراة.
         if (count($candidates) === 1) {
             $fixtureId = $candidates[0]['fixture']['id'] ?? null;
 
             return $fixtureId ? (int) $fixtureId : null;
         }
 
-        // أكثر من مباراة بنفس الفريقين: نتحقق من البطولة.
         if (count($candidates) > 1 && $competitionName) {
             $wantedCompetition = $this->normalizeCompetitionName(
                 $competitionName
@@ -462,7 +541,6 @@ class ApiFootballService
             }
         }
 
-        // ما كاينش تطابق مؤكد، ما نربطوش المباراة.
         return null;
     }
 }
