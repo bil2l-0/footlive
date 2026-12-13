@@ -187,7 +187,6 @@ Route::post('/bot/save-stream', function (
             $match->starts_at->lte($now)
         ) {
             // A discovered stream + kickoff reached = LIVE.
-            // This also applies to API-linked matches.
             $match->status = 'live';
             $match->home_score ??= 0;
             $match->away_score ??= 0;
@@ -243,7 +242,27 @@ Route::post('/bot/update-match-statuses', function (
             continue;
         }
 
-        // API-linked matches keep their API status.
+        // A saved stream + kickoff reached = LIVE.
+        // This applies to API-linked matches too.
+        if (
+            !empty($match->stream_url) &&
+            $match->starts_at->lte($now)
+        ) {
+            $match->status = 'live';
+            $match->home_score ??= 0;
+            $match->away_score ??= 0;
+
+            if ($match->isDirty()) {
+                $match->save();
+                $updated++;
+            }
+
+            $live++;
+            continue;
+        }
+
+        // API-linked matches without a live stream
+        // keep their API status.
         if (!empty($match->api_fixture_id)) {
             continue;
         }
@@ -255,18 +274,12 @@ Route::post('/bot/update-match-statuses', function (
                 $match->save();
                 $updated++;
             }
+
             continue;
         }
 
-        // Matches with a stream become live at kickoff.
-        if ($match->starts_at->lte($now)) {
-            $match->status = 'live';
-            $match->home_score ??= 0;
-            $match->away_score ??= 0;
-            $live++;
-        } else {
-            $match->status = 'scheduled';
-        }
+        // Stream exists but kickoff has not arrived.
+        $match->status = 'scheduled';
 
         if ($match->isDirty()) {
             $match->save();
