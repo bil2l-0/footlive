@@ -639,11 +639,33 @@
     .mp-stat .val.away { grid-area: a; }
     .mp-stat .mp-track.home { grid-area: ht; }
     .mp-stat .mp-track.away { grid-area: at; display: flex; }
-    .player { border-radius: 14px; }
-    .player.is-embed { aspect-ratio: auto; height: min(78vw, 70vh); min-height: 300px; }
-    .player.is-embed .player-stage { aspect-ratio: auto; width: 100%; height: 100%; }
     .player-brand, .player:fullscreen .player-brand, .player:-webkit-full-screen .player-brand { display: none !important; }
     .oth .t { font-size: 13px; }
+
+    /* [تعديل] المشغل أكبر في التليفون: عرض الشاشة كامل + نسبة 16:9 بلا أشرطة سوداء */
+    .mp { overflow-x: clip; }
+    .player {
+        width: 100vw;
+        max-width: 100vw;
+        margin-inline: calc(50% - 50vw);
+        border-radius: 0;
+        border-inline: 0;
+    }
+    .player.is-embed {
+        aspect-ratio: 16 / 9;
+        height: auto;
+        min-height: 0;
+    }
+    .player.is-embed .player-stage { aspect-ratio: auto; width: 100%; height: 100%; }
+
+    /* ملء الشاشة يبقى كما كان */
+    .player:fullscreen, .player:-webkit-full-screen,
+    .player.is-embed:fullscreen, .player.is-embed:-webkit-full-screen {
+        width: 100%; max-width: none; height: 100%; margin: 0; aspect-ratio: auto;
+    }
+    .player.is-embed:fullscreen .player-stage, .player.is-embed:-webkit-full-screen .player-stage {
+        width: min(100vw, 177.7778vh); height: min(100vh, 56.25vw); aspect-ratio: 16 / 9;
+    }
 }
 </style>
 @endpush
