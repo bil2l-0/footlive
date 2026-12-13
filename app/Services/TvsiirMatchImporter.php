@@ -14,15 +14,13 @@ use Throwable;
 class TvsiirMatchImporter
 {
     private array $competitionTranslations = [
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂµÃ˜Â±Ã™Å ' => 'Egyptian Premier League',
         'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂµÃ˜Â±Ã™Å ' => 'Egyptian Premier League',
         'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â¥Ã™â€ Ã˜Â¬Ã™â€žÃ™Å Ã˜Â²Ã™Å ' => 'Premier League',
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™Å  Ã˜Â§Ã™â€žÃ˜Â¥Ã˜Â³Ã˜Â¨Ã˜Â§Ã™â€ Ã™Å ' => 'La Liga',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â¥Ã˜Â³Ã˜Â¨Ã˜Â§Ã™â€ Ã™Å ' => 'La Liga',
         'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â¥Ã™Å Ã˜Â·Ã˜Â§Ã™â€žÃ™Å ' => 'Serie A',
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™Å  Ã˜Â§Ã™â€žÃ˜Â£Ã™â€žÃ™â€¦Ã˜Â§Ã™â€ Ã™Å ' => 'Bundesliga',
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™ÂÃ˜Â±Ã™â€ Ã˜Â³Ã™Å ' => 'Ligue 1',
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™ÂÃ˜Â±Ã™â€ Ã˜Â³Ã™Å ' => 'Ligue 1',
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™Å  Ã˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã™Å ' => 'UEFA Europa League',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â£Ã™â€žÃ™â€¦Ã˜Â§Ã™â€ Ã™Å ' => 'Bundesliga',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™ÂÃ˜Â±Ã™â€ Ã˜Â³Ã™Å ' => 'Ligue 1',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã™Å ' => 'UEFA Europa League',
         'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â£Ã˜Â¨Ã˜Â·Ã˜Â§Ã™â€ž Ã˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã˜Â§' => 'UEFA Champions League',
         'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â£Ã˜Â¨Ã˜Â·Ã˜Â§Ã™â€ž Ã˜Â§Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã˜Â§' => 'UEFA Champions League',
         'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜Â¤Ã˜ÂªÃ™â€¦Ã˜Â± Ã˜Â§Ã™â€žÃ˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã™Å ' => 'UEFA Conference League',
@@ -30,7 +28,7 @@ class TvsiirMatchImporter
         'Ã™Æ’Ã˜Â£Ã˜Â³ Ã˜Â£Ã™â€¦Ã™â€¦ Ã˜Â£Ã™ÂÃ˜Â±Ã™Å Ã™â€šÃ™Å Ã˜Â§' => 'Africa Cup of Nations',
 
         // Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å 
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å ' => 'Botola Pro',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å ' => 'Botola Pro',
         'Ã˜Â§Ã™â€žÃ˜Â¨Ã˜Â·Ã™Ë†Ã™â€žÃ˜Â© Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â­Ã˜ÂªÃ˜Â±Ã˜Â§Ã™ÂÃ™Å Ã˜Â© Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å Ã˜Â©' => 'Botola Pro',
         'Ã˜Â§Ã™â€žÃ˜Â¨Ã˜Â·Ã™Ë†Ã™â€žÃ˜Â© Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â­Ã˜ÂªÃ˜Â±Ã˜Â§Ã™ÂÃ™Å Ã˜Â©' => 'Botola Pro',
     ];
@@ -42,7 +40,7 @@ class TvsiirMatchImporter
         'Ã˜Â³Ã™Å Ã™â€žÃ˜ÂªÃ˜Â§ Ã™ÂÃ™Å Ã˜Â¬Ã™Ë†' => 'Celta Vigo',
         'Ã™Å Ã˜Â§Ã˜ÂºÃ™Å Ã™Å Ã™â€žÃ™Ë†Ã™â€ Ã™Å Ã˜Â§ Ã˜Â¨Ã™Å Ã˜Â§Ã™Ë†Ã™Å Ã˜Â³Ã˜ÂªÃ™Ë†Ã™Æ’' => 'Jagiellonia',
         'Ã™Æ’Ã˜Â±Ã™Å Ã˜Â³Ã˜ÂªÃ˜Â§Ã™â€ž Ã˜Â¨Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â³' => 'Crystal Palace',
-        'Ã™â€¡Ã˜Â¨Ã™Ë†Ã˜Â¹Ã™Å Ã™â€ž Ã˜Â¨Ã™Â¦Ã˜Â± Ã˜Â³Ã˜Â¨Ã˜Â¹' => 'Hapoel Beer Sheva',
+        'Ã™â€¡Ã˜Â¨Ã™Ë†Ã˜Â¹Ã™Å Ã™â€ž Ã˜Â¨Ã˜Â¦Ã˜Â± Ã˜Â³Ã˜Â¨Ã˜Â¹' => 'Hapoel Beer Sheva',
         'Ã™Å Ã™Ë†Ã™ÂÃ™â€ Ã˜ÂªÃ™Ë†Ã˜Â³' => 'Juventus',
         'Ã˜ÂºÃ˜Â²Ã™â€ž Ã˜Â§Ã™â€žÃ™â€¦Ã˜Â­Ã™â€žÃ˜Â©' => 'Ghazl El Mehalla',
         'Ã˜Â§Ã™â€žÃ˜Â£Ã™â€¡Ã™â€žÃ™Å ' => 'Al Ahly SC',
@@ -98,8 +96,7 @@ class TvsiirMatchImporter
 
                 foreach ($cards as $card) {
                     $result['found']++;
-
-                    $externalId = '';
+                    dump('Checking: ' . $card->getAttribute('id') . ' | ' . $card->getAttribute('class') . ' | ' . $card->getAttribute('data-start'));
 
                     try {
                         $externalId = $card->getAttribute('id');
@@ -109,7 +106,15 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        // TEMP TEST: finished matches are temporarily allowed.
+                        $classes = ' ' . $card->getAttribute('class') . ' ';
+
+                        if (
+                            str_contains($classes, ' finished ') ||
+                            str_contains($classes, ' ended ')
+                        ) {
+                            $result['skipped']++;
+                            continue;
+                        }
 
                         $start = $card->getAttribute('data-start');
 
@@ -304,13 +309,8 @@ class TvsiirMatchImporter
 
         $slug = rawurldecode(basename(rtrim($path, '/')));
 
-        /*
-         * Correctly extract team names from URLs such as:
-         * team-one-vs-team-two-في-الدوري...
-         * team-one-vs-team-two-2026-12-13
-         */
         if (!preg_match(
-            '/^(.+?)-vs-(.+?)(?:-في-|-\d{4}-\d{2}-\d{2}|$)/u',
+            '/^(.+?)-vs-(.+?)(?:-Ã™ÂÃ™Å -|-\d{4}-\d{2}-\d{2}|$)/u',
             $slug,
             $matches
         )) {
@@ -324,7 +324,7 @@ class TvsiirMatchImporter
             return null;
         }
 
-        // Ã˜Â§Ã™â€žÃ˜ÂªÃ˜Â­Ã™â€šÃ™â€š Ã™â€¦Ã™â€  Ã˜Â£Ã˜Â³Ã™â€¦Ã˜Â§Ã˜Â¡ Ã˜Â§Ã™â€žÃ™ÂÃ˜Â±Ã™â€š Ã˜Â§Ã™â€žÃ˜Â¹Ã˜Â±Ã˜Â¨Ã™Å Ã˜Â© Ã˜Â§Ã™â€¦Ã˜Â¹Ã˜Â±Ã™Ë†Ã™ÂÃ˜Â©
+        // Ã˜Â§Ã™â€žÃ˜ÂªÃ˜Â­Ã™â€šÃ™â€š Ã™â€¦Ã™â€  Ã˜Â£Ã˜Â³Ã™â€¦Ã˜Â§Ã˜Â¡ Ã˜Â§Ã™â€žÃ™ÂÃ˜Â±Ã™â€š Ã˜Â§Ã™â€žÃ˜Â¹Ã˜Â±Ã˜Â¨Ã™Å Ã˜Â© Ã˜Â§Ã™â€žÃ™â€¦Ã˜Â¹Ã˜Â±Ã™Ë†Ã™ÂÃ˜Â©
         $knownHome = $this->knownTeamNames[$homeSourceName] ?? null;
         $knownAway = $this->knownTeamNames[$awaySourceName] ?? null;
 
@@ -374,7 +374,7 @@ class TvsiirMatchImporter
             return null;
         }
 
-        if (preg_match('/في دوري\s+(.+)$/u', $title, $matches)) {
+        if (preg_match('/Ã™ÂÃ™Å  Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å \s+(.+)$/u', $title, $matches)) {
             return trim($matches[1]);
         }
 
@@ -390,3 +390,4 @@ class TvsiirMatchImporter
         return $this->competitionTranslations[$name] ?? null;
     }
 }
+
