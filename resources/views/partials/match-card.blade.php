@@ -11,7 +11,20 @@
         $cLogo = asset(ltrim($cLogo, '/'));
     }
 
-    $isLiveOrFinished = in_array($match->status, ['live', 'finished']);
+    $isLive = $match->status === 'live';
+    $isFinished = $match->status === 'finished';
+    $isLiveOrFinished = $isLive || $isFinished;
+
+    if ($isLive) {
+        $midStyle = 'background:#052e24 !important; border:1px solid #22c55e !important; color:#4ade80 !important; box-shadow:0 0 12px rgba(34,197,94,.20) !important;';
+        $vsStyle = 'color:#4ade80 !important;';
+    } elseif ($isFinished) {
+        $midStyle = 'background:#172033 !important; border:1px solid #64748b !important; color:#cbd5e1 !important; box-shadow:none !important;';
+        $vsStyle = 'color:#cbd5e1 !important;';
+    } else {
+        $midStyle = 'background:#10243b !important; border:1px solid #3b82f6 !important; color:#93c5fd !important; box-shadow:none !important;';
+        $vsStyle = 'color:#93c5fd !important;';
+    }
 @endphp
 
 <a href="{{ route('match.watch', $match->id) }}" class="mc">
@@ -25,9 +38,9 @@
             <span>{{ $c->name ?? '' }}</span>
         </div>
 
-        @if($match->status === 'live')
+        @if($isLive)
             <span class="badge live">مباشر</span>
-        @elseif($match->status === 'finished')
+        @elseif($isFinished)
             <span class="badge">انتهت</span>
         @else
             <span class="badge">🕘 لم تبدأ بعد</span>
@@ -35,8 +48,8 @@
     </div>
 
     <div class="mc-body" style="direction:ltr;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;align-items:center;">
-        
-        {{-- الفريق المستضيف: اليسار --}}
+
+        {{-- الفريق المستضيف --}}
         <div class="t h" style="direction:rtl;">
             <span>{{ $h->name }}</span>
             @if($h->logo)
@@ -47,16 +60,16 @@
         </div>
 
         {{-- النتيجة أو التوقيت --}}
-        <div class="mid" style="direction:ltr;text-align:center;">
+        <div class="mid" style="direction:ltr;text-align:center;{{ $midStyle }}">
             @if($isLiveOrFinished)
                 {{ $match->home_score ?? '—' }} - {{ $match->away_score ?? '—' }}
             @else
-                {{ $match->starts_at->format('H:i') }}
-                <b>VS</b>
+                {{ $match->starts_at ? $match->starts_at->format('H:i') : '--:--' }}
+                <b style="{{ $vsStyle }}">VS</b>
             @endif
         </div>
 
-        {{-- الفريق الضيف: اليمين --}}
+        {{-- الفريق الضيف --}}
         <div class="t a" style="direction:rtl;">
             @if($a->logo)
                 <img src="{{ $a->logo }}" alt="{{ $a->name }}">
