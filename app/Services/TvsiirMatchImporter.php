@@ -14,44 +14,46 @@ use Throwable;
 class TvsiirMatchImporter
 {
     private array $competitionTranslations = [
-        'الدوري المصري' => 'Egyptian Premier League',
-        'الدوري الإنجليزي' => 'Premier League',
-        'الدوري الإسباني' => 'La Liga',
-        'الدوري الإيطالي' => 'Serie A',
-        'الدوري الألماني' => 'Bundesliga',
-        'الدوري الفرنسي' => 'Ligue 1',
-        'الدوري الأوروبي' => 'UEFA Europa League',
-        'دوري أبطال أوروبا' => 'UEFA Champions League',
-        'دوري أبطال اوروبا' => 'UEFA Champions League',
-        'دوري المؤتمر الأوروبي' => 'UEFA Conference League',
-        'كأس العالم' => 'FIFA World Cup',
-        'كأس أمم أفريقيا' => 'Africa Cup of Nations',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂµÃ˜Â±Ã™Å ' => 'Egyptian Premier League',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂµÃ˜Â±Ã™Å ' => 'Egyptian Premier League',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â¥Ã™â€ Ã˜Â¬Ã™â€žÃ™Å Ã˜Â²Ã™Å ' => 'Premier League',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™Å  Ã˜Â§Ã™â€žÃ˜Â¥Ã˜Â³Ã˜Â¨Ã˜Â§Ã™â€ Ã™Å ' => 'La Liga',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â¥Ã™Å Ã˜Â·Ã˜Â§Ã™â€žÃ™Å ' => 'Serie A',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™Å  Ã˜Â§Ã™â€žÃ˜Â£Ã™â€žÃ™â€¦Ã˜Â§Ã™â€ Ã™Å ' => 'Bundesliga',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™ÂÃ˜Â±Ã™â€ Ã˜Â³Ã™Å ' => 'Ligue 1',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™ÂÃ˜Â±Ã™â€ Ã˜Â³Ã™Å ' => 'Ligue 1',
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™Å  Ã˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã™Å ' => 'UEFA Europa League',
+        'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â£Ã˜Â¨Ã˜Â·Ã˜Â§Ã™â€ž Ã˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã˜Â§' => 'UEFA Champions League',
+        'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â£Ã˜Â¨Ã˜Â·Ã˜Â§Ã™â€ž Ã˜Â§Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã˜Â§' => 'UEFA Champions League',
+        'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜Â¤Ã˜ÂªÃ™â€¦Ã˜Â± Ã˜Â§Ã™â€žÃ˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã™Å ' => 'UEFA Conference League',
+        'Ã™Æ’Ã˜Â£Ã˜Â³ Ã˜Â§Ã™â€žÃ˜Â¹Ã˜Â§Ã™â€žÃ™â€¦' => 'FIFA World Cup',
+        'Ã™Æ’Ã˜Â£Ã˜Â³ Ã˜Â£Ã™â€¦Ã™â€¦ Ã˜Â£Ã™ÂÃ˜Â±Ã™Å Ã™â€šÃ™Å Ã˜Â§' => 'Africa Cup of Nations',
 
-        // الدوري المغربي
-        'الدوري المغربي' => 'Botola Pro',
-        'البطولة الاحترافية المغربية' => 'Botola Pro',
-        'البطولة الاحترافية' => 'Botola Pro',
+        // Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å 
+        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â± Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å ' => 'Botola Pro',
+        'Ã˜Â§Ã™â€žÃ˜Â¨Ã˜Â·Ã™Ë†Ã™â€žÃ˜Â© Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â­Ã˜ÂªÃ˜Â±Ã˜Â§Ã™ÂÃ™Å Ã˜Â© Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å Ã˜Â©' => 'Botola Pro',
+        'Ã˜Â§Ã™â€žÃ˜Â¨Ã˜Â·Ã™Ë†Ã™â€žÃ˜Â© Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â­Ã˜ÂªÃ˜Â±Ã˜Â§Ã™ÂÃ™Å Ã˜Â©' => 'Botola Pro',
     ];
 
     private array $knownTeamNames = [
-        'بتروجت' => 'Petrojet',
-        'بيراميدز' => 'Pyramids',
-        'أولمبيك مارسيليا' => 'Olympique de Marseille',
-        'سيلتا فيجو' => 'Celta Vigo',
-        'ياغييلونيا بياويستوك' => 'Jagiellonia',
-        'كريستال بالاس' => 'Crystal Palace',
-        'هبوعيل بئر سبع' => 'Hapoel Beer Sheva',
-        'يوفنتوس' => 'Juventus',
-        'غزل المحلة' => 'Ghazl El Mehalla',
-        'الأهلي' => 'Al Ahly SC',
-        'باير ليفركوزن' => 'Bayer Leverkusen',
-        'بشكتاش' => 'Besiktas',
-        'ميلان' => 'AC Milan',
-        'سندرلاند' => 'Sunderland',
-        'طرابزون سبور' => 'Trabzonspor',
-        'يابلونك' => 'Jablonec 97',
-        'برايتون' => 'Brighton',
-        'موناكو' => 'Monaco',
+        'Ã˜Â¨Ã˜ÂªÃ˜Â±Ã™Ë†Ã˜Â¬Ã˜Âª' => 'Petrojet',
+        'Ã˜Â¨Ã™Å Ã˜Â±Ã˜Â§Ã™â€¦Ã™Å Ã˜Â¯Ã˜Â²' => 'Pyramids',
+        'Ã˜Â£Ã™Ë†Ã™â€žÃ™â€¦Ã˜Â¨Ã™Å Ã™Æ’ Ã™â€¦Ã˜Â§Ã˜Â±Ã˜Â³Ã™Å Ã™â€žÃ™Å Ã˜Â§' => 'Olympique de Marseille',
+        'Ã˜Â³Ã™Å Ã™â€žÃ˜ÂªÃ˜Â§ Ã™ÂÃ™Å Ã˜Â¬Ã™Ë†' => 'Celta Vigo',
+        'Ã™Å Ã˜Â§Ã˜ÂºÃ™Å Ã™Å Ã™â€žÃ™Ë†Ã™â€ Ã™Å Ã˜Â§ Ã˜Â¨Ã™Å Ã˜Â§Ã™Ë†Ã™Å Ã˜Â³Ã˜ÂªÃ™Ë†Ã™Æ’' => 'Jagiellonia',
+        'Ã™Æ’Ã˜Â±Ã™Å Ã˜Â³Ã˜ÂªÃ˜Â§Ã™â€ž Ã˜Â¨Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â³' => 'Crystal Palace',
+        'Ã™â€¡Ã˜Â¨Ã™Ë†Ã˜Â¹Ã™Å Ã™â€ž Ã˜Â¨Ã™Â¦Ã˜Â± Ã˜Â³Ã˜Â¨Ã˜Â¹' => 'Hapoel Beer Sheva',
+        'Ã™Å Ã™Ë†Ã™ÂÃ™â€ Ã˜ÂªÃ™Ë†Ã˜Â³' => 'Juventus',
+        'Ã˜ÂºÃ˜Â²Ã™â€ž Ã˜Â§Ã™â€žÃ™â€¦Ã˜Â­Ã™â€žÃ˜Â©' => 'Ghazl El Mehalla',
+        'Ã˜Â§Ã™â€žÃ˜Â£Ã™â€¡Ã™â€žÃ™Å ' => 'Al Ahly SC',
+        'Ã˜Â¨Ã˜Â§Ã™Å Ã˜Â± Ã™â€žÃ™Å Ã™ÂÃ˜Â±Ã™Æ’Ã™Ë†Ã˜Â²Ã™â€ ' => 'Bayer Leverkusen',
+        'Ã˜Â¨Ã˜Â´Ã™Æ’Ã˜ÂªÃ˜Â§Ã˜Â´' => 'Besiktas',
+        'Ã™â€¦Ã™Å Ã™â€žÃ˜Â§Ã™â€ ' => 'AC Milan',
+        'Ã˜Â³Ã™â€ Ã˜Â¯Ã˜Â±Ã™â€žÃ˜Â§Ã™â€ Ã˜Â¯' => 'Sunderland',
+        'Ã˜Â·Ã˜Â±Ã˜Â§Ã˜Â¨Ã˜Â²Ã™Ë†Ã™â€  Ã˜Â³Ã˜Â¨Ã™Ë†Ã˜Â±' => 'Trabzonspor',
+        'Ã™Å Ã˜Â§Ã˜Â¨Ã™â€žÃ™Ë†Ã™â€ Ã™Æ’' => 'Jablonec 97',
+        'Ã˜Â¨Ã˜Â±Ã˜Â§Ã™Å Ã˜ÂªÃ™Ë†Ã™â€ ' => 'Brighton',
+        'Ã™â€¦Ã™Ë†Ã™â€ Ã˜Â§Ã™Æ’Ã™Ë†' => 'Monaco',
     ];
 
     public function import(): array
@@ -97,6 +99,8 @@ class TvsiirMatchImporter
                 foreach ($cards as $card) {
                     $result['found']++;
 
+                    $externalId = '';
+
                     try {
                         $externalId = $card->getAttribute('id');
 
@@ -105,15 +109,7 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        $classes = ' ' . $card->getAttribute('class') . ' ';
-
-                        if (
-                            str_contains($classes, ' finished ') ||
-                            str_contains($classes, ' ended ')
-                        ) {
-                            $result['skipped']++;
-                            continue;
-                        }
+                        // TEMP TEST: finished matches are temporarily allowed.
 
                         $start = $card->getAttribute('data-start');
 
@@ -308,6 +304,11 @@ class TvsiirMatchImporter
 
         $slug = rawurldecode(basename(rtrim($path, '/')));
 
+        /*
+         * Correctly extract team names from URLs such as:
+         * team-one-vs-team-two-في-الدوري...
+         * team-one-vs-team-two-2026-12-13
+         */
         if (!preg_match(
             '/^(.+?)-vs-(.+?)(?:-في-|-\d{4}-\d{2}-\d{2}|$)/u',
             $slug,
@@ -323,7 +324,7 @@ class TvsiirMatchImporter
             return null;
         }
 
-        // التحقق من أسماء الفرق العربية المعروفة
+        // Ã˜Â§Ã™â€žÃ˜ÂªÃ˜Â­Ã™â€šÃ™â€š Ã™â€¦Ã™â€  Ã˜Â£Ã˜Â³Ã™â€¦Ã˜Â§Ã˜Â¡ Ã˜Â§Ã™â€žÃ™ÂÃ˜Â±Ã™â€š Ã˜Â§Ã™â€žÃ˜Â¹Ã˜Â±Ã˜Â¨Ã™Å Ã˜Â© Ã˜Â§Ã™â€¦Ã˜Â¹Ã˜Â±Ã™Ë†Ã™ÂÃ˜Â©
         $knownHome = $this->knownTeamNames[$homeSourceName] ?? null;
         $knownAway = $this->knownTeamNames[$awaySourceName] ?? null;
 
