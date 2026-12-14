@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-
 use App\Models\PendingMatch;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Carbon;
@@ -27,7 +26,7 @@ class TvsiirMatchImporter
         'Ã™Æ’Ã˜Â£Ã˜Â³ Ã˜Â§Ã™â€žÃ˜Â¹Ã˜Â§Ã™â€žÃ™â€¦' => 'FIFA World Cup',
         'Ã™Æ’Ã˜Â£Ã˜Â³ Ã˜Â£Ã™â€¦Ã™â€¦ Ã˜Â£Ã™ÂÃ˜Â±Ã™Å Ã™â€šÃ™Å Ã˜Â§' => 'Africa Cup of Nations',
 
-        // Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å 
+        // Moroccan competitions
         'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å ' => 'Botola Pro',
         'Ã˜Â§Ã™â€žÃ˜Â¨Ã˜Â·Ã™Ë†Ã™â€žÃ˜Â© Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â­Ã˜ÂªÃ˜Â±Ã˜Â§Ã™ÂÃ™Å Ã˜Â© Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å Ã˜Â©' => 'Botola Pro',
         'Ã˜Â§Ã™â€žÃ˜Â¨Ã˜Â·Ã™Ë†Ã™â€žÃ˜Â© Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â­Ã˜ÂªÃ˜Â±Ã˜Â§Ã™ÂÃ™Å Ã˜Â©' => 'Botola Pro',
@@ -38,7 +37,7 @@ class TvsiirMatchImporter
         'Ã˜Â¨Ã™Å Ã˜Â±Ã˜Â§Ã™â€¦Ã™Å Ã˜Â¯Ã˜Â²' => 'Pyramids',
         'Ã˜Â£Ã™Ë†Ã™â€žÃ™â€¦Ã˜Â¨Ã™Å Ã™Æ’ Ã™â€¦Ã˜Â§Ã˜Â±Ã˜Â³Ã™Å Ã™â€žÃ™Å Ã˜Â§' => 'Olympique de Marseille',
         'Ã˜Â³Ã™Å Ã™â€žÃ˜ÂªÃ˜Â§ Ã™ÂÃ™Å Ã˜Â¬Ã™Ë†' => 'Celta Vigo',
-        'Ã™Å Ã˜Â§Ã˜ÂºÃ™Å Ã™Å Ã™â€žÃ™Ë†Ã™â€ Ã™Å Ã˜Â§ Ã˜Â¨Ã™Å Ã˜Â§Ã™Ë†Ã™Å Ã˜Â³Ã˜ÂªÃ™Ë†Ã™Æ’' => 'Jagiellonia',
+        'Ã™Å Ã˜Â§Ã˜ÂºÃ™Å Ã™Å Ã™â€žÃ™Ë†Ã™â€ Ã™Å Ã˜Â§ Ã˜Â¨Ã™Å Ã˜Â§Ã™Ë†Ã™Å Ã˜Â³Ã˜ÂªÃ™Ë’' => 'Jagiellonia',
         'Ã™Æ’Ã˜Â±Ã™Å Ã˜Â³Ã˜ÂªÃ˜Â§Ã™â€ž Ã˜Â¨Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â³' => 'Crystal Palace',
         'Ã™â€¡Ã˜Â¨Ã™Ë†Ã˜Â¹Ã™Å Ã™â€ž Ã˜Â¨Ã˜Â¦Ã˜Â± Ã˜Â³Ã˜Â¨Ã˜Â¹' => 'Hapoel Beer Sheva',
         'Ã™Å Ã™Ë†Ã™ÂÃ™â€ Ã˜ÂªÃ™Ë†Ã˜Â³' => 'Juventus',
@@ -86,7 +85,9 @@ class TvsiirMatchImporter
                 libxml_use_internal_errors(true);
 
                 $dom = new DOMDocument('1.0', 'UTF-8');
-                $dom->loadHTML('<?xml encoding="UTF-8">' . $response->body());
+                $dom->loadHTML(
+                    '<?xml encoding="UTF-8">' . $response->body()
+                );
 
                 $xpath = new DOMXPath($dom);
 
@@ -96,11 +97,10 @@ class TvsiirMatchImporter
 
                 foreach ($cards as $card) {
                     $result['found']++;
-                    dump('Checking: ' . $card->getAttribute('id') . ' | ' . $card->getAttribute('class') . ' | ' . $card->getAttribute('data-start'));
+
+                    $externalId = $card->getAttribute('id');
 
                     try {
-                        $externalId = $card->getAttribute('id');
-
                         if (!preg_match('/^m-\d+$/', $externalId)) {
                             $result['skipped']++;
                             continue;
@@ -149,7 +149,12 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        $sourceUrl = $link->getAttribute('href');
+                        $sourceUrl = trim($link->getAttribute('href'));
+
+                        if (!$sourceUrl) {
+                            $result['skipped']++;
+                            continue;
+                        }
 
                         if (!str_starts_with($sourceUrl, 'http')) {
                             $sourceUrl = 'https://tvsiir.co/' . ltrim($sourceUrl, '/');
@@ -163,6 +168,17 @@ class TvsiirMatchImporter
 
                         if (!$slugNames) {
                             $result['skipped']++;
+
+                            \Illuminate\Support\Facades\Log::warning(
+                                'Tvsiir match skipped: could not extract team names',
+                                [
+                                    'external_id' => $externalId,
+                                    'source_url' => $sourceUrl,
+                                    'home_source_name' => $homeSourceName,
+                                    'away_source_name' => $awaySourceName,
+                                ]
+                            );
+
                             continue;
                         }
 
@@ -180,7 +196,9 @@ class TvsiirMatchImporter
 
                         $sourceTitle = $link->getAttribute('title');
 
-                        $competitionSourceName = $this->getCompetitionSourceName($sourceTitle);
+                        $competitionSourceName = $this->getCompetitionSourceName(
+                            $sourceTitle
+                        );
 
                         $competitionName = $this->translateCompetition(
                             $competitionSourceName
@@ -236,7 +254,16 @@ class TvsiirMatchImporter
 
                     } catch (Throwable $e) {
                         $result['skipped']++;
+
                         $result['errors'][] = $externalId . ': ' . $e->getMessage();
+
+                        \Illuminate\Support\Facades\Log::error(
+                            'Tvsiir match import error',
+                            [
+                                'external_id' => $externalId,
+                                'message' => $e->getMessage(),
+                            ]
+                        );
                     }
                 }
 
@@ -309,30 +336,59 @@ class TvsiirMatchImporter
 
         $slug = rawurldecode(basename(rtrim($path, '/')));
 
-        if (!preg_match(
-            '/^(.+?)-vs-(.+?)(?:-Ã™ÂÃ™Å -|-\d{4}-\d{2}-\d{2}|$)/u',
-            $slug,
-            $matches
-        )) {
+        // رابط المباراة خاصو يحتوي على -vs-
+        $parts = explode('-vs-', $slug, 2);
+
+        if (count($parts) !== 2) {
             return null;
         }
 
-        $home = $this->formatEnglishName($matches[1]);
-        $away = $this->formatEnglishName($matches[2]);
+        $homeSlug = $parts[0];
+        $awaySlug = $parts[1];
+
+        // حذف التاريخ من نهاية اسم الفريق الثاني.
+        $awaySlug = preg_replace(
+            '/-\d{4}-\d{2}-\d{2}.*$/u',
+            '',
+            $awaySlug
+        ) ?? $awaySlug;
+
+        // حذف لاحقة "في" العربية أو النص المشوه القديم.
+        $suffixPatterns = [
+            '/-في-.*$/u',
+            '/-Ã™ÂÃ™Å -.*$/u',
+        ];
+
+        foreach ($suffixPatterns as $pattern) {
+            $awaySlug = preg_replace(
+                $pattern,
+                '',
+                $awaySlug
+            ) ?? $awaySlug;
+        }
+
+        $home = $this->formatEnglishName($homeSlug);
+        $away = $this->formatEnglishName($awaySlug);
 
         if (!$home || !$away) {
             return null;
         }
 
-        // Ã˜Â§Ã™â€žÃ˜ÂªÃ˜Â­Ã™â€šÃ™â€š Ã™â€¦Ã™â€  Ã˜Â£Ã˜Â³Ã™â€¦Ã˜Â§Ã˜Â¡ Ã˜Â§Ã™â€žÃ™ÂÃ˜Â±Ã™â€š Ã˜Â§Ã™â€žÃ˜Â¹Ã˜Â±Ã˜Â¨Ã™Å Ã˜Â© Ã˜Â§Ã™â€žÃ™â€¦Ã˜Â¹Ã˜Â±Ã™Ë†Ã™ÂÃ˜Â©
+        // التحقق من أسماء الفرق العربية المعروفة.
         $knownHome = $this->knownTeamNames[$homeSourceName] ?? null;
         $knownAway = $this->knownTeamNames[$awaySourceName] ?? null;
 
-        if ($knownHome && $this->normalizeName($knownHome) !== $this->normalizeName($home)) {
+        if (
+            $knownHome &&
+            $this->normalizeName($knownHome) !== $this->normalizeName($home)
+        ) {
             return null;
         }
 
-        if ($knownAway && $this->normalizeName($knownAway) !== $this->normalizeName($away)) {
+        if (
+            $knownAway &&
+            $this->normalizeName($knownAway) !== $this->normalizeName($away)
+        ) {
             return null;
         }
 
@@ -365,7 +421,9 @@ class TvsiirMatchImporter
 
     private function normalizeName(string $name): string
     {
-        return strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $name));
+        return strtolower(
+            preg_replace('/[^a-zA-Z0-9]/', '', $name) ?? ''
+        );
     }
 
     private function getCompetitionSourceName(?string $title): ?string
@@ -390,4 +448,3 @@ class TvsiirMatchImporter
         return $this->competitionTranslations[$name] ?? null;
     }
 }
-
