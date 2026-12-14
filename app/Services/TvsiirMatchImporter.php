@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+
 use App\Models\PendingMatch;
+use App\Models\MatchGame;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Carbon;
 use DOMDocument;
 use DOMXPath;
@@ -22,11 +26,10 @@ class TvsiirMatchImporter
         'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã™Å ' => 'UEFA Europa League',
         'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â£Ã˜Â¨Ã˜Â·Ã˜Â§Ã™â€ž Ã˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã˜Â§' => 'UEFA Champions League',
         'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â£Ã˜Â¨Ã˜Â·Ã˜Â§Ã™â€ž Ã˜Â§Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã˜Â§' => 'UEFA Champions League',
-        'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜Â¤Ã˜ÂªÃ™â€¦Ã˜Â± Ã˜Â§Ã™â€žÃ˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã™Å ' => 'UEFA Conference League',
+        'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€¦Ã˜Â¤Ã˜ÂªÃ™â€¦Ã˜Â± Ã˜Â§Ã™â€žÃ˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã™Å ' => 'UEFA Conference League',
         'Ã™Æ’Ã˜Â£Ã˜Â³ Ã˜Â§Ã™â€žÃ˜Â¹Ã˜Â§Ã™â€žÃ™â€¦' => 'FIFA World Cup',
         'Ã™Æ’Ã˜Â£Ã˜Â³ Ã˜Â£Ã™â€¦Ã™â€¦ Ã˜Â£Ã™ÂÃ˜Â±Ã™Å Ã™â€šÃ™Å Ã˜Â§' => 'Africa Cup of Nations',
 
-        // Moroccan competitions
         'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å ' => 'Botola Pro',
         'Ã˜Â§Ã™â€žÃ˜Â¨Ã˜Â·Ã™Ë†Ã™â€žÃ˜Â© Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â­Ã˜ÂªÃ˜Â±Ã˜Â§Ã™ÂÃ™Å Ã˜Â© Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å Ã˜Â©' => 'Botola Pro',
         'Ã˜Â§Ã™â€žÃ˜Â¨Ã˜Â·Ã™Ë†Ã™â€žÃ˜Â© Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â­Ã˜ÂªÃ˜Â±Ã˜Â§Ã™ÂÃ™Å Ã˜Â©' => 'Botola Pro',
@@ -39,9 +42,9 @@ class TvsiirMatchImporter
         'Ã˜Â³Ã™Å Ã™â€žÃ˜ÂªÃ˜Â§ Ã™ÂÃ™Å Ã˜Â¬Ã™Ë†' => 'Celta Vigo',
         'Ã™Å Ã˜Â§Ã˜ÂºÃ™Å Ã™Å Ã™â€žÃ™Ë†Ã™â€ Ã™Å Ã˜Â§ Ã˜Â¨Ã™Å Ã˜Â§Ã™Ë†Ã™Å Ã˜Â³Ã˜ÂªÃ™Ë’' => 'Jagiellonia',
         'Ã™Æ’Ã˜Â±Ã™Å Ã˜Â³Ã˜ÂªÃ˜Â§Ã™â€ž Ã˜Â¨Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â³' => 'Crystal Palace',
-        'Ã™â€¡Ã˜Â¨Ã™Ë†Ã˜Â¹Ã™Å Ã™â€ž Ã˜Â¨Ã˜Â¦Ã˜Â± Ã˜Â³Ã˜Â¨Ã˜Â¹' => 'Hapoel Beer Sheva',
+        'Ã™â€¡Ã˜Â¨Ã™Ë†Ã˜Â¹Ã™Å Ã™â€ž Ã˜Â¨Ã™Â¦Ã˜Â± Ã˜Â³Ã˜Â¨Ã˜Â¹' => 'Hapoel Beer Sheva',
         'Ã™Å Ã™Ë†Ã™ÂÃ™â€ Ã˜ÂªÃ™Ë†Ã˜Â³' => 'Juventus',
-        'Ã˜ÂºÃ˜Â²Ã™â€ž Ã˜Â§Ã™â€žÃ™â€¦Ã˜Â­Ã™â€žÃ˜Â©' => 'Ghazl El Mehalla',
+        'Ã˜ÂºÃ˜Â²Ã™â€ž Ã˜Â§Ã™â€¦Ã˜Â­Ã™â€žÃ˜Â©' => 'Ghazl El Mehalla',
         'Ã˜Â§Ã™â€žÃ˜Â£Ã™â€¡Ã™â€žÃ™Å ' => 'Al Ahly SC',
         'Ã˜Â¨Ã˜Â§Ã™Å Ã˜Â± Ã™â€žÃ™Å Ã™ÂÃ˜Â±Ã™Æ’Ã™Ë†Ã˜Â²Ã™â€ ' => 'Bayer Leverkusen',
         'Ã˜Â¨Ã˜Â´Ã™Æ’Ã˜ÂªÃ˜Â§Ã˜Â´' => 'Besiktas',
@@ -65,12 +68,18 @@ class TvsiirMatchImporter
             'imported' => 0,
             'updated' => 0,
             'skipped' => 0,
+            'deleted' => 0,
             'errors' => [],
         ];
 
+        $seenExternalIds = [];
+        $cleanupSafe = true;
+        $verifiedPages = 0;
+
         foreach ($pages as $day => $url) {
             try {
-                $response = Http::timeout(30)
+                $response = Http::retry(3, 1500)
+                 ->timeout(45)
                     ->withHeaders([
                         'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',
                         'Accept-Language' => 'ar,en;q=0.9',
@@ -78,16 +87,27 @@ class TvsiirMatchImporter
                     ->get($url);
 
                 if (!$response->successful()) {
-                    $result['errors'][] = "Could not fetch {$day} matches. HTTP {$response->status()}";
+                    $cleanupSafe = false;
+
+                    $result['errors'][] =
+                        "Could not fetch {$day} matches. HTTP {$response->status()}";
+
                     continue;
                 }
 
                 libxml_use_internal_errors(true);
 
                 $dom = new DOMDocument('1.0', 'UTF-8');
-                $dom->loadHTML(
+
+                $loaded = $dom->loadHTML(
                     '<?xml encoding="UTF-8">' . $response->body()
                 );
+
+                if (!$loaded) {
+                    $cleanupSafe = false;
+                    $result['errors'][] = "Could not parse {$day} page.";
+                    continue;
+                }
 
                 $xpath = new DOMXPath($dom);
 
@@ -95,19 +115,39 @@ class TvsiirMatchImporter
                     "//div[contains(concat(' ', normalize-space(@class), ' '), ' AY_Match ')]"
                 );
 
+                if (!$cards || $cards->length === 0) {
+                    $cleanupSafe = false;
+
+                    $result['errors'][] =
+                        "No match cards found on {$day} page. Deletion cancelled.";
+
+                    continue;
+                }
+
+                $verifiedPages++;
+
                 foreach ($cards as $card) {
                     $result['found']++;
 
-                    $externalId = $card->getAttribute('id');
+                    $externalId = trim($card->getAttribute('id'));
 
                     try {
                         if (!preg_match('/^m-\d+$/', $externalId)) {
+                            $cleanupSafe = false;
                             $result['skipped']++;
+
+                            $result['errors'][] =
+                                "Invalid match ID found on {$day} page.";
+
                             continue;
                         }
 
+                        // نسجل ID قبل أي معالجة أخرى.
+                        $seenExternalIds[] = $externalId;
+
                         $classes = ' ' . $card->getAttribute('class') . ' ';
 
+                        // المباريات المنتهية تبقى محفوظة.
                         if (
                             str_contains($classes, ' finished ') ||
                             str_contains($classes, ' ended ')
@@ -116,10 +156,15 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        $start = $card->getAttribute('data-start');
+                        $start = trim($card->getAttribute('data-start'));
 
                         if (!$start) {
+                            $cleanupSafe = false;
                             $result['skipped']++;
+
+                            $result['errors'][] =
+                                "{$externalId}: missing match date.";
+
                             continue;
                         }
 
@@ -138,49 +183,119 @@ class TvsiirMatchImporter
                         );
 
                         if (!$homeSourceName || !$awaySourceName) {
+                            $cleanupSafe = false;
                             $result['skipped']++;
+
+                            $result['errors'][] =
+                                "{$externalId}: missing team name.";
+
                             continue;
                         }
 
                         $link = $xpath->query(".//a[@href]", $card)->item(0);
 
                         if (!$link) {
+                            $cleanupSafe = false;
                             $result['skipped']++;
+
+                            $result['errors'][] =
+                                "{$externalId}: missing match link.";
+
                             continue;
                         }
 
                         $sourceUrl = trim($link->getAttribute('href'));
 
                         if (!$sourceUrl) {
+                            $cleanupSafe = false;
                             $result['skipped']++;
+
+                            $result['errors'][] =
+                                "{$externalId}: empty match link.";
+
                             continue;
                         }
 
-                        if (!str_starts_with($sourceUrl, 'http')) {
+                        if (str_starts_with($sourceUrl, '//')) {
+                            $sourceUrl = 'https:' . $sourceUrl;
+                        } elseif (!str_starts_with($sourceUrl, 'http')) {
                             $sourceUrl = 'https://tvsiir.co/' . ltrim($sourceUrl, '/');
                         }
 
-                        $slugNames = $this->getEnglishTeamNames(
-                            $sourceUrl,
-                            $homeSourceName,
-                            $awaySourceName
-                        );
+                        $host = strtolower(parse_url($sourceUrl, PHP_URL_HOST) ?? '');
 
-                        if (!$slugNames) {
-                            $result['skipped']++;
+                        $parsedUrl = parse_url($sourceUrl);
 
-                            \Illuminate\Support\Facades\Log::warning(
-                                'Tvsiir match skipped: could not extract team names',
-                                [
-                                    'external_id' => $externalId,
-                                    'source_url' => $sourceUrl,
-                                    'home_source_name' => $homeSourceName,
-                                    'away_source_name' => $awaySourceName,
-                                ]
+                        $host = strtolower($parsedUrl['host'] ?? '');
+                        $scheme = strtolower($parsedUrl['scheme'] ?? '');
+                        
+                        $allowedHosts = [
+                            'tvsiir.co',
+                            'www.tvsiir.co',
+                            'tvsiiir.co',
+                            'www.tvsiiir.co',
+                            'siiiir.kora-live.app',
+                        ];
+                        
+                        $isAllowedHost = in_array($host, $allowedHosts, true);
+                        $isHttps = $scheme === 'https';
+                        
+                        $isValidMatchPath =
+                            str_starts_with($parsedUrl['path'] ?? '', '/matches/')
+                            || (
+                                $host === 'siiiir.kora-live.app'
+                                && !empty($parsedUrl['query'])
+                                && preg_match('/(?:^|&)m=\d+(?:&|$)/', $parsedUrl['query'])
                             );
-
+                        
+                        if (!$isAllowedHost || !$isHttps || !$isValidMatchPath) {
+                            Log::warning('Tvsiir unexpected match URL', [
+                                'external_id' => $externalId,
+                                'source_url' => $sourceUrl,
+                                'host' => $host,
+                            ]);
+                        
+                            $cleanupSafe = false;
+                            $result['skipped']++;
+                        
+                            $result['errors'][] =
+                                "{$externalId}: unexpected source URL.";
+                        
                             continue;
                         }
+
+                        if ($host === 'siiiir.kora-live.app') {
+                       $slugNames = [
+                           'home' => $this->knownTeamNames[$homeSourceName]
+                               ?? $this->formatEnglishName($homeSourceName)
+                               ?? $homeSourceName,
+                   
+                           'away' => $this->knownTeamNames[$awaySourceName]
+                               ?? $this->formatEnglishName($awaySourceName)
+                               ?? $awaySourceName,
+                       ];
+                   } else {
+                       $slugNames = $this->getEnglishTeamNames(
+                           $sourceUrl,
+                           $homeSourceName,
+                           $awaySourceName
+                       );
+                   }
+                   
+                   if (!$slugNames) {
+                       $cleanupSafe = false;
+                       $result['skipped']++;
+                   
+                       Log::warning(
+                           'Tvsiir match skipped: could not extract team names',
+                           [
+                               'external_id' => $externalId,
+                               'source_url' => $sourceUrl,
+                           ]
+                       );
+                   
+                       continue;
+                   }
 
                         $homeLogo = $this->getLogo(
                             $xpath,
@@ -196,19 +311,18 @@ class TvsiirMatchImporter
 
                         $sourceTitle = $link->getAttribute('title');
 
-                        $competitionSourceName = $this->getCompetitionSourceName(
-                            $sourceTitle
-                        );
+                        $competitionSourceName =
+                            $this->getCompetitionSourceName($sourceTitle);
 
-                        $competitionName = $this->translateCompetition(
-                            $competitionSourceName
-                        );
+                        $competitionName =
+                            $this->translateCompetition($competitionSourceName);
 
                         $existing = PendingMatch::where(
                             'external_id',
                             $externalId
                         )->first();
 
+                        // المباريات المقبولة لا نعيد تعديل بياناتها.
                         if ($existing && $existing->review_status !== 'pending') {
                             $existing->update([
                                 'last_seen_at' => now(),
@@ -253,11 +367,13 @@ class TvsiirMatchImporter
                         }
 
                     } catch (Throwable $e) {
+                        $cleanupSafe = false;
                         $result['skipped']++;
 
-                        $result['errors'][] = $externalId . ': ' . $e->getMessage();
+                        $result['errors'][] =
+                            $externalId . ': ' . $e->getMessage();
 
-                        \Illuminate\Support\Facades\Log::error(
+                        Log::error(
                             'Tvsiir match import error',
                             [
                                 'external_id' => $externalId,
@@ -270,8 +386,100 @@ class TvsiirMatchImporter
                 libxml_clear_errors();
 
             } catch (Throwable $e) {
-                $result['errors'][] = $day . ': ' . $e->getMessage();
+                $cleanupSafe = false;
+
+                $result['errors'][] =
+                    $day . ': ' . $e->getMessage();
+
+                Log::error('Tvsiir page import error', [
+                    'day' => $day,
+                    'message' => $e->getMessage(),
+                ]);
             }
+        }
+
+        /*
+         * الحذف يتم فقط إذا تأكدنا من قراءة الصفحتين
+         * وجميع الكروت بدون أخطاء.
+         */
+        if ($cleanupSafe && $verifiedPages === count($pages)) {
+            try {
+                $seenExternalIds = array_values(
+                    array_unique($seenExternalIds)
+                );
+
+                $now = Carbon::now('UTC');
+
+                $todayStart = Carbon::today('UTC')->startOfDay();
+                $tomorrowEnd = Carbon::tomorrow('UTC')->endOfDay();
+
+                DB::transaction(function () use (
+                    $seenExternalIds,
+                    $now,
+                    $todayStart,
+                    $tomorrowEnd,
+                    &$result
+                ) {
+                     $missingMatches = PendingMatch::where(function ($query) {
+                    $query->where('source_url', 'like', '%tvsiir.co/%')
+                      ->orWhere('source_url', 'like', '%tvsiiir.co/%');
+                    })
+                    ->whereBetween('starts_at', [
+                        $todayStart,
+                        $tomorrowEnd,
+                    ])
+                    ->where('starts_at', '>', $now)
+                    ->whereNotIn('external_id', $seenExternalIds)
+                    ->lockForUpdate()
+                    ->get();
+
+                    foreach ($missingMatches as $pending) {
+                        $matchGameId = $pending->match_game_id;
+
+                        /*
+                         * حذف المباراة المرتبطة فقط إذا كانت
+                         * مربوطة بسجل PendingMatch ديال Tvsiir.
+                         */
+                        if ($matchGameId) {
+                            $matchGame = MatchGame::whereKey(
+                                $matchGameId
+                            )->lockForUpdate()->first();
+
+                            if ($matchGame) {
+                                $matchGame->delete();
+                            }
+                        }
+
+                        $externalId = $pending->external_id;
+
+                        $pending->delete();
+
+                        $result['deleted']++;
+
+                        Log::info(
+                            'Tvsiir upcoming missing match permanently deleted',
+                            [
+                                'external_id' => $externalId,
+                                'match_game_id' => $matchGameId,
+                            ]
+                        );
+                    }
+                });
+
+            } catch (Throwable $e) {
+                $result['errors'][] =
+                    'Deletion error: ' . $e->getMessage();
+
+                Log::error(
+                    'Tvsiir missing matches deletion failed',
+                    [
+                        'message' => $e->getMessage(),
+                    ]
+                );
+            }
+        } else {
+            $result['errors'][] =
+                'Deletion cancelled because source verification was incomplete.';
         }
 
         return $result;
@@ -336,7 +544,6 @@ class TvsiirMatchImporter
 
         $slug = rawurldecode(basename(rtrim($path, '/')));
 
-        // رابط المباراة خاصو يحتوي على -vs-
         $parts = explode('-vs-', $slug, 2);
 
         if (count($parts) !== 2) {
@@ -346,14 +553,12 @@ class TvsiirMatchImporter
         $homeSlug = $parts[0];
         $awaySlug = $parts[1];
 
-        // حذف التاريخ من نهاية اسم الفريق الثاني.
         $awaySlug = preg_replace(
             '/-\d{4}-\d{2}-\d{2}.*$/u',
             '',
             $awaySlug
         ) ?? $awaySlug;
 
-        // حذف لاحقة "في" العربية أو النص المشوه القديم.
         $suffixPatterns = [
             '/-في-.*$/u',
             '/-Ã™ÂÃ™Å -.*$/u',
@@ -374,7 +579,6 @@ class TvsiirMatchImporter
             return null;
         }
 
-        // التحقق من أسماء الفرق العربية المعروفة.
         $knownHome = $this->knownTeamNames[$homeSourceName] ?? null;
         $knownAway = $this->knownTeamNames[$awaySourceName] ?? null;
 

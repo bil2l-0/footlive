@@ -21,6 +21,7 @@ class ImportMatches extends Command
         $this->info('Imported: ' . $result['imported']);
         $this->info('Updated: ' . $result['updated']);
         $this->info('Skipped: ' . $result['skipped']);
+        $this->info('Deleted: ' . $result['deleted']);
 
         foreach ($result['errors'] as $error) {
             $this->error($error);
