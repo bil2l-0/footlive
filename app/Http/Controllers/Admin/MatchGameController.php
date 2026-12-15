@@ -105,7 +105,7 @@ class MatchGameController extends Controller
             $streamUrl = Storage::disk('public')->url($path);
         }
 
-        DB::transaction(function () use ($validated, $streamUrl) {
+        DB::transaction(function () use ($validated, $streamUrl, $competitionLogo, $homeTeamLogo, $awayTeamLogo) {
             $competition = null;
 
             if (!empty($validated['competition_name'])) {
@@ -241,7 +241,7 @@ class MatchGameController extends Controller
             $streamUrl = Storage::disk('public')->url($path);
         }
 
-        DB::transaction(function () use ($validated, $match, $streamUrl) {
+        DB::transaction(function () use ($validated, $match, $streamUrl, $competitionLogo, $homeTeamLogo, $awayTeamLogo) {
             $competition = null;
 
             if (!empty($validated['competition_name'])) {
