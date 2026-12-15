@@ -140,12 +140,12 @@
     @endif
 
     <div class="day-nav">
-        <a class="next" href="{{ route('admin.matches.index', ['day' => 'yesterday']) }}">← Next · البارح</a>
+        <a class="next" href="{{ route('admin.matches.index', ['date' => $date->copy()->subDay()->toDateString()]) }}">← Previous · اليوم السابق</a>
         <div class="day-title">
             <strong>{{ $dayLabel }}</strong>
             <small>{{ $date->format('Y-m-d') }}</small>
         </div>
-        <a class="previous" href="{{ route('admin.matches.index', ['day' => 'tomorrow']) }}">Previous · غدا →</a>
+        <a class="previous" href="{{ route('admin.matches.index', ['date' => $date->copy()->addDay()->toDateString()]) }}">Next · اليوم التالي →</a>
     </div>
 
     <div class="count">عدد المباريات: {{ $matches->count() }}</div>
