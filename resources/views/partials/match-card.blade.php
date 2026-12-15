@@ -11,13 +11,19 @@
         $cLogo = asset(ltrim($cLogo, '/'));
     }
 
-    $isLive = $match->status === 'live';
+    $hasStream = !empty($match->stream_url);
     $isFinished = $match->status === 'finished';
+    $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
+    $isLive = $match->status === 'live' || ($hasStream && $kickoffReached);
+    $isReady = $hasStream && !$kickoffReached && !$isFinished;
     $isLiveOrFinished = $isLive || $isFinished;
 
     if ($isLive) {
         $midStyle = 'background:#052e24 !important; border:1px solid #22c55e !important; color:#4ade80 !important; box-shadow:0 0 12px rgba(34,197,94,.20) !important;';
         $vsStyle = 'color:#4ade80 !important;';
+    } elseif ($isReady) {
+        $midStyle = 'background:#33230b !important; border:1px solid #f59e0b !important; color:#fbbf24 !important; box-shadow:0 0 12px rgba(245,158,11,.16) !important;';
+        $vsStyle = 'color:#fbbf24 !important;';
     } elseif ($isFinished) {
         $midStyle = 'background:#172033 !important; border:1px solid #64748b !important; color:#cbd5e1 !important; box-shadow:none !important;';
         $vsStyle = 'color:#cbd5e1 !important;';
@@ -43,6 +49,8 @@
 
         @if($isLive)
             <span class="badge live">مباشر</span>
+        @elseif($isReady)
+            <span class="badge" style="color:#fbbf24;border-color:#f59e0b;background:rgba(245,158,11,.10)">البث جاهز · تبدأ قريباً</span>
         @elseif($isFinished)
             <span class="badge">انتهت</span>
         @else
