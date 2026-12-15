@@ -63,7 +63,7 @@ class UpdateMatchStatistics extends Command
             $this->info("Live matches: {$liveCount}");
             $this->info("Live update interval: {$interval} minutes");
 
-            // 4. تحديث Statistics و Events.
+            // 4. تحديث Statistics فقط للمباريات المباشرة.
             foreach ($liveMatches as $match) {
                 $fixtureId = (int) $match->api_fixture_id;
 
@@ -172,15 +172,15 @@ class UpdateMatchStatistics extends Command
         $requestsPerMatch = 1;
         $matchDurationMinutes = 90;
         // نحتافظو بجزء من الحصة لربط المباريات ومزامنة النتائج.
-        $dailyRequestBudget = 70;
+        $dailyRequestBudget = 40;
 
         $interval = (int) ceil(
             ($matchDurationMinutes * $liveCount * $requestsPerMatch)
             / $dailyRequestBudget
         );
 
-        // من مباراة إلى 3 مباريات Live: كل 5 دقائق.
-        return max(5, $interval);
+        // Scheduler كيخدم كل 5 دقائق، لذلك كنقربو للفوق لمضاعفات 5.
+        return max(5, (int) (ceil($interval / 5) * 5));
     }
 
     /**
