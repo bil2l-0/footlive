@@ -1064,7 +1064,7 @@
 </div>
 @endsection
 
-{{-- TABS + AUTO REFRESH (كل 15 دقيقة، بدون المساس بالمشغل) --}}
+{{-- TABS + AUTO REFRESH (كل 5 دقائق، بدون المساس بالمشغل) --}}
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -1087,7 +1087,7 @@ document.addEventListener('DOMContentLoaded', function () {
         applyTab();
     });
 
-    const REFRESH_MS = 15 * 60 * 1000;
+    const REFRESH_MS = 5 * 60 * 1000;
 
     setInterval(function () {
         if (document.hidden) return;
