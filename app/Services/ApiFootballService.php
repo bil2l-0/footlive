@@ -467,15 +467,15 @@ class ApiFootballService
     }
 
     /**
-     * البحث عن Fixture ID بالتاريخ والفريقين.
-     * لا يرجع ID إلا عند وجود تطابق مؤكد.
+     * البحث عن Fixture كامل بالتاريخ والفريقين.
+     * لا يرجع بيانات البطولة إلا عند وجود تطابق مؤكد.
      */
-    public function findFixtureIdForTeamsOnDate(
+    public function findFixtureForTeamsOnDate(
         string $date,
         string $homeName,
         string $awayName,
         ?string $competitionName = null
-    ): ?int {
+    ): ?array {
         $fixtures = $this->getFixturesByDate($date);
 
         if (empty($fixtures)) {
@@ -500,25 +500,17 @@ class ApiFootballService
                 $fixture['teams']['away']['name'] ?? ''
             );
 
-            if (
-                $apiHome === $homeName &&
-                $apiAway === $awayName
-            ) {
+            if ($apiHome === $homeName && $apiAway === $awayName) {
                 $candidates[] = $fixture;
             }
         }
 
         if (count($candidates) === 1) {
-            $fixtureId = $candidates[0]['fixture']['id'] ?? null;
-
-            return $fixtureId ? (int) $fixtureId : null;
+            return $candidates[0];
         }
 
         if (count($candidates) > 1 && $competitionName) {
-            $wantedCompetition = $this->normalizeCompetitionName(
-                $competitionName
-            );
-
+            $wantedCompetition = $this->normalizeCompetitionName($competitionName);
             $matched = [];
 
             foreach ($candidates as $candidate) {
@@ -526,21 +518,38 @@ class ApiFootballService
                     $candidate['league']['name'] ?? ''
                 );
 
-                if (
-                    $wantedCompetition !== '' &&
-                    $apiCompetition === $wantedCompetition
-                ) {
+                if ($wantedCompetition !== '' && $apiCompetition === $wantedCompetition) {
                     $matched[] = $candidate;
                 }
             }
 
             if (count($matched) === 1) {
-                $fixtureId = $matched[0]['fixture']['id'] ?? null;
-
-                return $fixtureId ? (int) $fixtureId : null;
+                return $matched[0];
             }
         }
 
         return null;
+    }
+
+    /**
+     * البحث عن Fixture ID بالتاريخ والفريقين.
+     * نحافظ على هذه الدالة حتى لا يتغير استعمالها في بقية المشروع.
+     */
+    public function findFixtureIdForTeamsOnDate(
+        string $date,
+        string $homeName,
+        string $awayName,
+        ?string $competitionName = null
+    ): ?int {
+        $fixture = $this->findFixtureForTeamsOnDate(
+            $date,
+            $homeName,
+            $awayName,
+            $competitionName
+        );
+
+        $fixtureId = $fixture['fixture']['id'] ?? null;
+
+        return $fixtureId ? (int) $fixtureId : null;
     }
 }
