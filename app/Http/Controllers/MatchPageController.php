@@ -25,7 +25,8 @@ class MatchPageController extends Controller
         ];
 
         if ($match->api_fixture_id) {
-            $apiData = $apiFootball->getFixtureData(
+            // قراءة Cache فقط؛ زيارة الصفحة لا تستهلك API Requests.
+            $apiData = $apiFootball->getCachedFixtureData(
                 (int) $match->api_fixture_id
             );
         }
