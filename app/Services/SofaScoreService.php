@@ -11,7 +11,7 @@ use Throwable;
 
 class SofaScoreService
 {
-    private string $baseUrl = 'https://www.sofascore.com/api/v1';
+    private string $baseUrl = 'https://api.sofascore.com/api/v1';
 
     /**
      * جلب مباريات يوم كامل من SofaScore.
