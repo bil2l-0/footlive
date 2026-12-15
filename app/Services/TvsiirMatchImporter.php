@@ -36,7 +36,7 @@ class TvsiirMatchImporter
     ];
 
     public function __construct(
-        private CompetitionLogoService $competitionLogos
+        private ApiFootballService $apiFootball
     ) {
     }
 
@@ -338,20 +338,48 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        // نبحث عن اللوغو الرسمي للبطولة في Wikidata عند توفر اسمها.
-                        // النتيجة مخزنة 30 يوماً لتقليل الطلبات الخارجية.
+                        // SirTV ما كيعطيش البطولة؛ كنطابقو الفريقين والتاريخ
+                        // مع لائحة API-Football المخزنة ساعة فـ Cache.
+                        $apiFixture = null;
                         $competitionLogo = null;
-                        $competitionDiagnostic = [];
+                        $competitionCountry = null;
+                        $competitionFlag = null;
+                        $competitionDiagnostic = [
+                            'source' => 'api-football',
+                            'status' => 'not_matched',
+                        ];
 
-                        if ($competitionName) {
-                            $competitionLogo = $this->competitionLogos->findOfficialLogo(
-                                $competitionName,
-                                $competitionDiagnostic
-                            );
-                        } else {
+                        $fixtureDate = $startsAt
+                            ->copy()
+                            ->timezone('Africa/Casablanca')
+                            ->toDateString();
+
+                        $apiFixture = $this->apiFootball->findFixtureForTeamsOnDate(
+                            $fixtureDate,
+                            $slugNames['home'],
+                            $slugNames['away'],
+                            $competitionName
+                        );
+
+                        if ($apiFixture) {
+                            $league = $apiFixture['league'] ?? [];
+                            $apiCompetitionName = trim((string) ($league['name'] ?? ''));
+
+                            if ($apiCompetitionName !== '') {
+                                $competitionName = $apiCompetitionName;
+                                $competitionSourceName = $apiCompetitionName;
+                            }
+
+                            $competitionLogo = $league['logo'] ?? null;
+                            $competitionCountry = $league['country'] ?? null;
+                            $competitionFlag = $league['flag'] ?? null;
+
                             $competitionDiagnostic = [
-                                'source' => 'wikidata',
-                                'status' => 'missing_competition_name',
+                                'source' => 'api-football',
+                                'status' => 'matched',
+                                'fixture_id' => $apiFixture['fixture']['id'] ?? null,
+                                'competition' => $competitionName,
+                                'country' => $competitionCountry,
                             ];
                         }
 
@@ -378,6 +406,11 @@ class TvsiirMatchImporter
                                 'source' => 'tvsiir',
                                 'day_page' => $day,
                                 'source_title' => $sourceTitle,
+                                'api_competition' => [
+                                    'country' => $competitionCountry,
+                                    'flag' => $competitionFlag,
+                                    'fixture_id' => $apiFixture['fixture']['id'] ?? null,
+                                ],
                             ],
                         ];
 
