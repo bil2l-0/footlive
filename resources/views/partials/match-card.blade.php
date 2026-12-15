@@ -35,6 +35,9 @@
                     <img src="{{ $cLogo }}" alt="{{ $c->name }}" style="width:100%;height:100%;object-fit:contain;">
                 </span>
             @endif
+            @if($c?->country_flag)
+                <img src="{{ $c->country_flag }}" alt="{{ $c->country ?? 'Country' }}" title="{{ $c->country ?? '' }}" style="width:22px;height:15px;object-fit:cover;border-radius:2px;flex-shrink:0;">
+            @endif
             <span>{{ $c->name ?? '' }}</span>
         </div>
 
