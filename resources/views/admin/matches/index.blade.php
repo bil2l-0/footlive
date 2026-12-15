@@ -59,7 +59,7 @@
             font-size: 12px; font-weight: 700; white-space: nowrap;
         }
         .scheduled { background: #854d0e; color: #fff; }
-        .starting-soon { background: #92400e; color: #fff; }
+        .starting-soon { background: #991b1b; color: #fff; }
         .live { background: #991b1b; color: #fff; }
         .finished { background: #475569; color: #fff; }
         .match-name { font-weight: 700; line-height: 1.7; }
