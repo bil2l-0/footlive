@@ -78,16 +78,22 @@
     $liveStatuses = ['live', '1h', '2h', 'ht', 'et', 'bt', 'p', 'live (in play)'];
     $finishedStatuses = ['finished', 'ft', 'aet', 'pen', 'after extra time', 'after penalties'];
 
+    $hasStream = !empty($match->stream_url);
+    $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isScheduled = in_array($status, $scheduledStatuses, true);
-    $isLive = in_array($status, $liveStatuses, true);
     $isFinished = in_array($status, $finishedStatuses, true);
+    $isLive = in_array($status, $liveStatuses, true) || ($hasStream && $kickoffReached);
+    $isReady = $hasStream && !$kickoffReached && !$isFinished;
 
-    if ($isScheduled) {
+    if ($isReady) {
+        $statusText = 'البث جاهز · تبدأ قريباً';
+        $statusClass = 'is-ready';
+    } elseif ($isLive) {
+        $statusText = 'مباشرة الآن';
+        $statusClass = 'is-live';
+    } elseif ($isScheduled) {
         $statusText = 'لم تبدأ بعد';
         $statusClass = 'is-scheduled';
-    } elseif ($isLive) {
-        $statusText = 'جارية الآن';
-        $statusClass = 'is-live';
     } elseif ($isFinished) {
         $statusText = 'انتهت المباراة';
         $statusClass = 'is-finished';
@@ -314,6 +320,7 @@
     color: #04210f;
     background: linear-gradient(180deg, #19d66f, #0fb85a);
 }
+.mp-pill.is-ready { background: linear-gradient(180deg, #fbbf24, #d97706); color: #241500; }
 .mp-pill.is-live { background: linear-gradient(180deg, #ff4d5e, #e0283a); color: #fff; }
 .mp-pill.is-live::before {
     content: "";
@@ -722,7 +729,7 @@
     {{-- PLAYER: الحاوية موجودة دائماً، وتبقى مخفية حتى يتوفر رابط صالح --}}
     <div class="player" id="match-player" hidden
          data-stream-url="{{ $match->stream_url ?? '' }}"
-         data-match-status="{{ $match->status ?? '' }}"></div>
+         data-match-status="{{ $isLive ? 'live' : ($isReady ? 'ready' : $status) }}"></div>
 
     {{-- DATA: تبويبات الإحصائيات / التشكيلة / الأحداث + معلومات المباراة --}}
     <div id="mp-data">
@@ -1087,7 +1094,7 @@ document.addEventListener('DOMContentLoaded', function () {
         applyTab();
     });
 
-    const REFRESH_MS = 5 * 60 * 1000;
+    const REFRESH_MS = 60 * 1000;
 
     setInterval(function () {
         if (document.hidden) return;
@@ -1289,8 +1296,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const nextUrl = player.dataset.streamUrl || '';
         const matchStatus = String(player.dataset.matchStatus || '').toLowerCase();
 
-        // لا نظهر المشغل إلا عندما تكون المباراة LIVE فعلاً ويوجد رابط بث.
-        if (matchStatus !== 'live' || !nextUrl.trim()) {
+        // أظهر المشغل بمجرد حفظ الرابط؛ شارة المباشر لا تظهر إلا عند بلوغ وقت البداية.
+        if (!nextUrl.trim()) {
             if (activeUrl || !player.hidden) {
                 cleanup();
                 activeUrl = '';
@@ -1299,6 +1306,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         startStream(nextUrl);
+        if (!player.hidden) reveal();
     };
 
     window.footLiveSyncPlayer();
