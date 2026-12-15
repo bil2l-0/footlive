@@ -35,6 +35,11 @@ class TvsiirMatchImporter
         'Ã˜Â§Ã™â€žÃ˜Â¨Ã˜Â·Ã™Ë†Ã™â€žÃ˜Â© Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â­Ã˜ÂªÃ˜Â±Ã˜Â§Ã™ÂÃ™Å Ã˜Â©' => 'Botola Pro',
     ];
 
+    public function __construct(
+        private ApiFootballService $apiFootball
+    ) {
+    }
+
     private array $knownTeamNames = [
         'Ã˜Â¨Ã˜ÂªÃ˜Â±Ã™Ë†Ã˜Â¬Ã˜Âª' => 'Petrojet',
         'Ã˜Â¨Ã™Å Ã˜Â±Ã˜Â§Ã™â€¦Ã™Å Ã˜Â¯Ã˜Â²' => 'Pyramids',
@@ -332,6 +337,54 @@ class TvsiirMatchImporter
                             continue;
                         }
 
+                        // إثراء بيانات البطولة من API-Football دون تغيير مصدر المباريات.
+                        $competitionLogo = null;
+
+                        $fixtureDate = $startsAt
+                            ->copy()
+                            ->timezone('Africa/Casablanca')
+                            ->toDateString();
+
+                        $apiFixture = $this->apiFootball->findFixtureForTeamsOnDate(
+                            $fixtureDate,
+                            $slugNames['home'],
+                            $slugNames['away'],
+                            $competitionName
+                        );
+
+                        if ($apiFixture) {
+                            $apiCompetitionName = $apiFixture['league']['name'] ?? null;
+
+                            if (!$competitionName && $apiCompetitionName) {
+                                $competitionName = $apiCompetitionName;
+                            }
+
+                            if (!$competitionSourceName && $apiCompetitionName) {
+                                $competitionSourceName = $apiCompetitionName;
+                            }
+
+                            $leagueCountry = trim(
+                                (string) ($apiFixture['league']['country'] ?? '')
+                            );
+
+                            // البطولات المحلية تستعمل أعلام البلدان المعرفة في Controller.
+                            // البطولات القارية والدولية تستعمل شعار البطولة من API.
+                            if (
+                                $leagueCountry === '' ||
+                                in_array(strtolower($leagueCountry), ['world', 'europe', 'africa', 'asia'], true)
+                            ) {
+                                $competitionLogo = $apiFixture['league']['logo'] ?? null;
+                            }
+
+                            Log::info('Tvsiir competition identified from API-Football', [
+                                'external_id' => $externalId,
+                                'home' => $slugNames['home'],
+                                'away' => $slugNames['away'],
+                                'competition' => $competitionName,
+                                'country' => $leagueCountry,
+                            ]);
+                        }
+
                         $data = [
                             'home_team_name' => $slugNames['home'],
                             'away_team_name' => $slugNames['away'],
@@ -341,6 +394,7 @@ class TvsiirMatchImporter
                             'away_team_logo' => $awayLogo,
                             'competition_name' => $competitionName,
                             'competition_source_name' => $competitionSourceName,
+                            'competition_logo' => $competitionLogo,
                             'starts_at' => $startsAt,
                             'source_url' => $sourceUrl,
                             'last_seen_at' => now(),
