@@ -15,15 +15,41 @@ use Illuminate\Validation\Rule;
 
 class MatchGameController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $day = in_array($request->query('day'), ['yesterday', 'tomorrow'], true)
+            ? $request->query('day')
+            : 'today';
+
+        $date = match ($day) {
+            'yesterday' => now()->subDay(),
+            'tomorrow' => now()->addDay(),
+            default => now(),
+        };
+
         $matches = MatchGame::with([
             'competition',
             'homeTeam',
             'awayTeam'
-        ])->latest('starts_at')->paginate(10);
+        ])
+            ->whereDate('starts_at', $date)
+            ->orderByRaw("CASE
+                WHEN status = 'live' THEN 0
+                WHEN status = 'scheduled' THEN 1
+                WHEN status = 'starting_soon' THEN 2
+                WHEN status = 'finished' THEN 3
+                ELSE 4
+            END")
+            ->orderBy('starts_at')
+            ->get();
 
-        return view('admin.matches.index', compact('matches'));
+        $dayLabel = match ($day) {
+            'yesterday' => 'مباريات البارح',
+            'tomorrow' => 'مباريات غدا',
+            default => 'مباريات اليوم',
+        };
+
+        return view('admin.matches.index', compact('matches', 'day', 'dayLabel', 'date'));
     }
 
     public function create()
