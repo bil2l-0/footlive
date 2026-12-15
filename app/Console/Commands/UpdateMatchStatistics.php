@@ -61,10 +61,7 @@ class UpdateMatchStatistics extends Command
             // جلب المباريات المباشرة المرتبطة بالـ API فقط للتحديث.
             $liveMatches = MatchGame::where('status', 'live')
                 ->whereNotNull('api_fixture_id')
-                ->whereBetween('starts_at', [
-                    $dayStart->copy()->subHours(3),
-                    $dayEnd,
-                ])
+                ->whereBetween('starts_at', [$dayStart, $dayEnd])
                 ->orderBy('starts_at')
                 ->get();
 
@@ -84,8 +81,6 @@ class UpdateMatchStatistics extends Command
                 if ($fixtureId <= 0) {
                     continue;
                 }
-
-                $statisticsKey = "api_football_statistics_{$fixtureId}";
 
                 $lastRefreshKey =
                     "api_football_live_last_refresh_{$fixtureId}";
@@ -192,14 +187,19 @@ class UpdateMatchStatistics extends Command
 
         $statisticsBudget = 70;
         $expectedLiveMinutesPerMatch = 120;
+        $interval = 5;
 
-        $interval = (int) ceil(
-            ($expectedLiveMinutesPerMatch * $dailyMatchCount)
-            / $statisticsBudget
-        );
+        // نختارو أصغر فاصل 5 دقائق كيضمن عدم تجاوز 70 طلباً
+        // حتى إلا احتاجات كل مباراة 120 دقيقة من الإحصائيات.
+        while (
+            $dailyMatchCount *
+            (int) ceil($expectedLiveMinutesPerMatch / $interval)
+            > $statisticsBudget
+        ) {
+            $interval += 5;
+        }
 
-        // Scheduler كيخدم كل 5 دقائق، لذلك كنقربو للفوق لمضاعفات 5.
-        return max(5, (int) (ceil($interval / 5) * 5));
+        return $interval;
     }
 
     /**
