@@ -36,7 +36,7 @@ class TvsiirMatchImporter
     ];
 
     public function __construct(
-        private ApiFootballService $apiFootball
+        private SofaScoreService $sofaScore
     ) {
     }
 
@@ -337,54 +337,36 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        // إثراء بيانات البطولة من API-Football دون تغيير مصدر المباريات.
+                        // إذا لم يوفر Tvsiir اسم البطولة، نبحث عنها في SofaScore.
+                        // النتيجة اليومية مخزنة في Cache، ولا نستهلك API-Football.
                         $competitionLogo = null;
 
-                        $fixtureDate = $startsAt
-                            ->copy()
-                            ->timezone('Africa/Casablanca')
-                            ->toDateString();
+                        if (!$competitionName) {
+                            $fixtureDate = $startsAt
+                                ->copy()
+                                ->timezone('Africa/Casablanca')
+                                ->toDateString();
 
-                        $apiFixture = $this->apiFootball->findFixtureForTeamsOnDate(
-                            $fixtureDate,
-                            $slugNames['home'],
-                            $slugNames['away'],
-                            $competitionName
-                        );
-
-                        if ($apiFixture) {
-                            $apiCompetitionName = $apiFixture['league']['name'] ?? null;
-
-                            if (!$competitionName && $apiCompetitionName) {
-                                $competitionName = $apiCompetitionName;
-                            }
-
-                            if (!$competitionSourceName && $apiCompetitionName) {
-                                $competitionSourceName = $apiCompetitionName;
-                            }
-
-                            $leagueCountry = trim(
-                                (string) ($apiFixture['league']['country'] ?? '')
+                            $sofaFixture = $this->sofaScore->findCompetitionForTeamsOnDate(
+                                $fixtureDate,
+                                $slugNames['home'],
+                                $slugNames['away'],
+                                $startsAt
                             );
 
-                            // البطولات المحلية تستعمل أعلام البلدان المعرفة في Controller.
-                            // البطولات القارية والدولية تستعمل شعار البطولة من API.
-                            if (
-                                $leagueCountry === '' ||
-                                in_array(strtolower($leagueCountry), ['world', 'europe', 'africa', 'asia'], true)
-                            ) {
-                                $competitionLogo = $apiFixture['league']['logo'] ?? null;
+                            if ($sofaFixture) {
+                                $competitionName = $sofaFixture['competition_name'] ?? null;
+                                $competitionSourceName = $competitionSourceName ?: $competitionName;
+                                $competitionLogo = $sofaFixture['competition_logo'] ?? null;
+
+                                Log::info('Tvsiir competition identified from SofaScore', [
+                                    'external_id' => $externalId,
+                                    'home' => $slugNames['home'],
+                                    'away' => $slugNames['away'],
+                                    'competition' => $competitionName,
+                                ]);
                             }
-
-                            Log::info('Tvsiir competition identified from API-Football', [
-                                'external_id' => $externalId,
-                                'home' => $slugNames['home'],
-                                'away' => $slugNames['away'],
-                                'competition' => $competitionName,
-                                'country' => $leagueCountry,
-                            ]);
                         }
-
                         $data = [
                             'home_team_name' => $slugNames['home'],
                             'away_team_name' => $slugNames['away'],
