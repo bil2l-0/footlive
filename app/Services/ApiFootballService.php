@@ -374,24 +374,9 @@ class ApiFootballService
      */
     public function getFixturesByDate(string $date): array
     {
-        $key = 'api_football_fixtures_' . $date;
-
-        if (Cache::has($key)) {
-            return Cache::get($key) ?? [];
-        }
-
-        $fixtures = $this->requestEndpoint('fixtures', [
-            'date' => $date,
-            'timezone' => 'Africa/Casablanca',
-        ]);
-
-        if ($fixtures !== null) {
-            Cache::put($key, $fixtures, now()->addHour());
-
-            return $fixtures;
-        }
-
-        return [];
+        // نفس Cache ديال مزامنة النتائج، لتفادي طلب API مكرر
+        // لنفس التاريخ عند ربط المباريات وجلب بيانات البطولات.
+        return $this->getFreshFixturesByDate($date);
     }
 
     /**
