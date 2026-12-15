@@ -75,6 +75,7 @@ class TvsiirMatchImporter
             'skipped' => 0,
             'deleted' => 0,
             'errors' => [],
+            'competition_diagnostics' => [],
         ];
 
         $seenExternalIds = [];
@@ -356,6 +357,13 @@ class TvsiirMatchImporter
                                 $startsAt,
                                 $sofaDiagnostic
                             );
+
+                            $result['competition_diagnostics'][] = [
+                                'external_id' => $externalId,
+                                'home' => $slugNames['home'],
+                                'away' => $slugNames['away'],
+                                'diagnostic' => $sofaDiagnostic,
+                            ];
 
                             if ($sofaFixture) {
                                 $competitionName = $competitionName ?: ($sofaFixture['competition_name'] ?? null);
