@@ -34,13 +34,19 @@ class CompetitionLogoService
         $competitionName = trim((string) $competitionName);
 
         if ($competitionName === '') {
-            $diagnostics['status'] = 'missing_competition_name';
-            return null;
+            $details['status'] = 'missing_competition_name';
+            return ['logo' => null, 'diagnostics' => $details];
         }
 
         $cacheKey = 'wikidata_competition_logo_v1_' . sha1($this->normalize($competitionName));
 
-        return Cache::remember($cacheKey, now()->addDays(30), function () use ($competitionName, &$diagnostics) {
+        $cached = Cache::remember($cacheKey, now()->addDays(30), function () use ($competitionName) {
+            $details = [
+                'source' => 'wikidata',
+                'competition_name' => $competitionName,
+                'status' => 'not_found',
+                'entity_id' => null,
+            ];
             try {
                 $search = Http::timeout(12)
                     ->retry(1, 500)
@@ -59,7 +65,7 @@ class CompetitionLogoService
                     ]);
 
                 if (!$search->successful()) {
-                    $diagnostics['status'] = 'search_http_' . $search->status();
+                    $details['status'] = 'search_http_' . $search->status();
                     return null;
                 }
 
@@ -84,12 +90,12 @@ class CompetitionLogoService
                 }
 
                 if (!$candidate || empty($candidate['id'])) {
-                    $diagnostics['status'] = 'exact_football_competition_not_found';
+                    $details['status'] = 'exact_football_competition_not_found';
                     return null;
                 }
 
                 $entityId = $candidate['id'];
-                $diagnostics['entity_id'] = $entityId;
+                $details['entity_id'] = $entityId;
 
                 $entityResponse = Http::timeout(12)
                     ->retry(1, 500)
@@ -105,7 +111,7 @@ class CompetitionLogoService
                     ]);
 
                 if (!$entityResponse->successful()) {
-                    $diagnostics['status'] = 'entity_http_' . $entityResponse->status();
+                    $details['status'] = 'entity_http_' . $entityResponse->status();
                     return null;
                 }
 
@@ -113,18 +119,27 @@ class CompetitionLogoService
                 $logoFile = $claims['P154'][0]['mainsnak']['datavalue']['value'] ?? null;
 
                 if (!is_string($logoFile) || trim($logoFile) === '') {
-                    $diagnostics['status'] = 'official_logo_not_recorded';
+                    $details['status'] = 'official_logo_not_recorded';
                     return null;
                 }
 
-                $diagnostics['status'] = 'logo_found';
+                $details['status'] = 'logo_found';
 
-                return 'https://commons.wikimedia.org/wiki/Special:FilePath/' . rawurlencode($logoFile);
+                return ['logo' => 'https://commons.wikimedia.org/wiki/Special:FilePath/' . rawurlencode($logoFile), 'diagnostics' => $details];
             } catch (Throwable $e) {
-                $diagnostics['status'] = 'exception';
-                $diagnostics['error'] = $e->getMessage();
+                $details['status'] = 'exception';
+                $details['error'] = $e->getMessage();
                 return null;
             }
         });
+
+        $diagnostics = $cached['diagnostics'] ?? [
+            'source' => 'wikidata',
+            'competition_name' => $competitionName,
+            'status' => 'unexpected_cached_result',
+            'entity_id' => null,
+        ];
+
+        return $cached['logo'] ?? null;
     }
 }
