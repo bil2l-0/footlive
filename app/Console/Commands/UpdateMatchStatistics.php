@@ -54,9 +54,10 @@ class UpdateMatchStatistics extends Command
             $dayStart = now($timezone)->startOfDay()->utc();
             $dayEnd = now($timezone)->endOfDay()->utc();
 
-            $dailyMatchCount = MatchGame::whereIn('status', ['scheduled', 'live'])
-                ->whereBetween('starts_at', [$dayStart, $dayEnd])
-                ->count();
+            $dailyMatchCount = MatchGame::whereBetween(
+                'starts_at',
+                [$dayStart, $dayEnd]
+            )->count();
 
             // جلب المباريات المباشرة المرتبطة بالـ API فقط للتحديث.
             $liveMatches = MatchGame::where('status', 'live')
