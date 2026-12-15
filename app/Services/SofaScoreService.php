@@ -142,9 +142,22 @@ class SofaScoreService
                 ?? $tournament['unique_tournament_id']
                 ?? null;
 
+            $category = $tournament['category'] ?? [];
+            $categoryName = is_array($category)
+                ? ($category['name'] ?? '')
+                : (string) $category;
+
+            // البطولات المحلية: نترك الشعار فارغاً ليستعمل الموقع علم البلد.
+            // البطولات القارية والدولية: نستعمل شعار البطولة من SofaScore.
+            $isInternational = in_array(
+                Str::lower($categoryName),
+                ['world', 'europe', 'africa', 'asia', 'international'],
+                true
+            );
+
             $matches[] = [
                 'competition_name' => $competitionName,
-                'competition_logo' => $tournamentId
+                'competition_logo' => ($isInternational && $tournamentId)
                     ? $this->baseUrl . '/unique-tournament/' . (int) $tournamentId . '/image'
                     : null,
             ];
