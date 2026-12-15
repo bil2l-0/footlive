@@ -7,7 +7,7 @@
 <style>
 .cl{display:grid;grid-template-columns:110px 1fr 36px;direction:ltr;align-items:center;min-height:92px;margin-bottom:12px;padding:10px 20px;background:linear-gradient(110deg,transparent 60%,rgba(0,230,118,.07)),var(--card);border:1px solid var(--border);border-radius:16px;transition:.2s}
 .cl:hover{border-color:var(--green);box-shadow:0 0 22px rgba(0,230,118,.15)}
-.cl-logo{display:grid;place-items:center;height:68px}
+.cl-logo{display:grid;place-items:center;height:68px;position:relative}
 .cl-logo-box{display:flex;align-items:center;justify-content:center;width:76px;height:64px;padding:7px;background:#fff;border-radius:10px;flex-shrink:0}
 .cl-logo img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
 .cl-info{direction:rtl;text-align:center}
@@ -39,6 +39,9 @@
 
         <a href="{{ route('competition.show', $competition->id) }}" class="cl">
             <div class="cl-logo">
+                @if($competition->country_flag)
+                    <img src="{{ $competition->country_flag }}" alt="{{ $competition->country }}" style="width:22px;height:15px;object-fit:cover;border-radius:2px;position:absolute;transform:translate(-35px, 27px);">
+                @endif
                 @if($logo)
                     <span class="cl-logo-box">
                         <img src="{{ $logo }}" alt="{{ $competition->name }}"
