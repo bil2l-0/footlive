@@ -232,7 +232,8 @@ class ApiFootballService
     }
 
     /**
-     * تحديث إحصائيات مباراة واحدة فقط بطلب API واحد، مع Cache لمدة 5 دقائق.
+     * تحديث إحصائيات مباراة واحدة فقط بطلب API واحد.
+     * نحتافظو بآخر إحصائيات لمدة 3 ساعات حتى لا تختفي بين التحديثات المتباعدة.
      */
     public function refreshStatistics(int $fixtureId): ?array
     {
@@ -245,7 +246,11 @@ class ApiFootballService
         ]);
 
         if ($data !== null) {
-            Cache::put("api_football_statistics_{$fixtureId}", $data, now()->addMinutes(5));
+            Cache::put(
+                "api_football_statistics_{$fixtureId}",
+                $data,
+                now()->addHours(3)
+            );
         }
 
         return $data;
