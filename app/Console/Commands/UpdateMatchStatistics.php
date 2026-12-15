@@ -96,7 +96,7 @@ class UpdateMatchStatistics extends Command
                     continue;
                 }
 
-                // سقف الإحصائيات: 70 Request يومياً، ونحتافظو بـ30 للربط ومزامنة النتائج.
+                // سقف الإحصائيات: 40 Request يومياً، ونحتافظو بالباقي للنتائج والربط ومعلومات البطولات.
                 $statsBudgetKey = 'api_football_statistics_daily_' . now('UTC')->toDateString();
                 Cache::add($statsBudgetKey, 0, now('UTC')->endOfDay());
 
