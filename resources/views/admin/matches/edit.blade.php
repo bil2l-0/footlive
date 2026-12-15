@@ -224,7 +224,7 @@
             <label>لوغو البطولة (من ملفات الجهاز)</label>
             <input type="file" name="competition_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
             <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
-            <img class="preview file-preview" alt="معاينة لوغو البطولة" >awayTeam->logo }}" style="display:block">homeTeam->logo }}" style="display:block">competition?->logo }}" style="display:block">
+            <img class="preview file-preview" alt="معاينة لوغو البطولة">
         </div>
 
         <!-- المستضيف على اليسار والضيف على اليمين -->
