@@ -221,18 +221,10 @@
                 value="{{ old('competition_logo', $match->competition?->logo) }}">
 
             <img class="preview" alt="لوغو البطولة">
-            <label>لوغو الفريق الضيف (من ملفات الجهاز)</label>
-            <input type="file" name="away_team_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
-            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
-            <img class="preview file-preview" alt="معاينة لوغو الفريق الضيف" src="{{ $match->awayTeam->logo }}" style="display:block">
-            <label>لوغو الفريق المستضيف (من ملفات الجهاز)</label>
-            <input type="file" name="home_team_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
-            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
-            <img class="preview file-preview" alt="معاينة لوغو الفريق المستضيف" src="{{ $match->homeTeam->logo }}" style="display:block">
             <label>لوغو البطولة (من ملفات الجهاز)</label>
             <input type="file" name="competition_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
             <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
-            <img class="preview file-preview" alt="معاينة لوغو البطولة" src="{{ $match->competition?->logo }}" style="display:block">
+            <img class="preview file-preview" alt="معاينة لوغو البطولة" >awayTeam->logo }}" style="display:block">homeTeam->logo }}" style="display:block">competition?->logo }}" style="display:block">
         </div>
 
         <!-- المستضيف على اليسار والضيف على اليمين -->
@@ -260,6 +252,10 @@
                     value="{{ old('home_team_logo', $match->homeTeam->logo) }}">
 
                 <img class="preview" alt="لوغو الفريق المستضيف">
+            <label>لوغو الفريق المستضيف (من ملفات الجهاز)</label>
+            <input type="file" name="home_team_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
+            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
+            <img class="preview file-preview" alt="معاينة لوغو الفريق المستضيف" >
             </div>
 
             <div class="section team-section">
@@ -284,6 +280,10 @@
                     value="{{ old('away_team_logo', $match->awayTeam->logo) }}">
 
                 <img class="preview" alt="لوغو الفريق الضيف">
+            <label>لوغو الفريق الضيف (من ملفات الجهاز)</label>
+            <input type="file" name="away_team_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
+            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
+            <img class="preview file-preview" alt="معاينة لوغو الفريق الضيف" >
             </div>
 
         </div>
@@ -304,21 +304,27 @@
                 value="{{ old('starts_at', $match->starts_at->format('Y-m-d\TH:i')) }}"
                 required>
 
+            @php
+                $editStatus = old('status', (
+                    $match->stream_url && $match->starts_at && $match->starts_at->isFuture()
+                ) ? 'starting_soon' : $match->status);
+            @endphp
+
             <label>حالة المباراة</label>
             <select name="status" required>
-                <option value="scheduled" @selected(old('status', $match->status) == 'scheduled')>
+                <option value="scheduled" @selected($editStatus == 'scheduled')>
                     لم تبدأ
                 </option>
 
-                <option value="starting_soon" @selected(old('status', $match->status) == 'starting_soon')>
+                <option value="starting_soon" @selected($editStatus == 'starting_soon')>
                     تبدأ قريباً (قبل موعد المباراة عند توفر رابط البث)
                 </option>
 
-                <option value="live" @selected(old('status', $match->status) == 'live')>
+                <option value="live" @selected($editStatus == 'live')>
                     مباشرة
                 </option>
 
-                <option value="finished" @selected(old('status', $match->status) == 'finished')>
+                <option value="finished" @selected($editStatus == 'finished')>
                     انتهت
                 </option>
             </select>
