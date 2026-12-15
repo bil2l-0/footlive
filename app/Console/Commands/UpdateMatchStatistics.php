@@ -49,19 +49,33 @@ class UpdateMatchStatistics extends Command
             $this->info("Newly linked Admin matches: {$linked}");
             $this->info("Matches with updated results/status: {$synced}");
 
-            // 3. جلب المباريات المباشرة المرتبطة بالـ API.
+            // 3. حساب جميع مباريات اليوم (المبرمجة والمباشرة) لتوزيع الحصة عليها.
+            $timezone = 'Africa/Casablanca';
+            $dayStart = now($timezone)->startOfDay()->utc();
+            $dayEnd = now($timezone)->endOfDay()->utc();
+
+            $dailyMatchCount = MatchGame::whereIn('status', ['scheduled', 'live'])
+                ->whereBetween('starts_at', [$dayStart, $dayEnd])
+                ->count();
+
+            // جلب المباريات المباشرة المرتبطة بالـ API فقط للتحديث.
             $liveMatches = MatchGame::where('status', 'live')
                 ->whereNotNull('api_fixture_id')
+                ->whereBetween('starts_at', [
+                    $dayStart->copy()->subHours(3),
+                    $dayEnd,
+                ])
                 ->orderBy('starts_at')
                 ->get();
 
             $liveCount = $liveMatches->count();
 
-            // حساب مدة التحديث حسب عدد المباريات المباشرة.
-            $interval = $this->getLiveUpdateInterval($liveCount);
+            // التوزيع يعتمد على كل مباريات اليوم، وليس عدد المباريات Live حالياً.
+            $interval = $this->getDailyMatchUpdateInterval($dailyMatchCount);
 
-            $this->info("Live matches: {$liveCount}");
-            $this->info("Live update interval: {$interval} minutes");
+            $this->info("All matches today: {$dailyMatchCount}");
+            $this->info("Live matches with API fixture: {$liveCount}");
+            $this->info("Statistics update interval: {$interval} minutes");
 
             // 4. تحديث Statistics فقط للمباريات المباشرة.
             foreach ($liveMatches as $match) {
@@ -86,22 +100,29 @@ class UpdateMatchStatistics extends Command
                     continue;
                 }
 
-                // الإحصائيات فقط: Request واحد لكل مباراة Live.
-                if (Cache::has($statisticsKey)) {
-                    continue;
+                // سقف الإحصائيات: 70 Request يومياً، ونحتافظو بـ30 للربط ومزامنة النتائج.
+                $statsBudgetKey = 'api_football_statistics_daily_' . now('UTC')->toDateString();
+                Cache::add($statsBudgetKey, 0, now('UTC')->endOfDay());
+
+                if ((int) Cache::get($statsBudgetKey, 0) >= 70) {
+                    $this->warn('Daily statistics budget (70 requests) reached.');
+                    break;
                 }
 
-                // احترام الحصة اليومية المتبقية.
+                // احترام الحصة العامة المتبقية.
                 if ($api->remainingRequests() < 1) {
                     $this->warn("Fixture {$fixtureId} skipped: API quota exhausted.");
                     break;
                 }
 
+                // نحجز Request للإحصائيات قبل الإرسال حتى لا نتجاوز السقف اليومي.
+                Cache::increment($statsBudgetKey);
+
                 $this->line("Updating statistics for fixture {$fixtureId} (1 request)...");
 
                 $result = $api->refreshStatistics($fixtureId);
 
-                // تسجيل وقت المحاولة لمنع تكرارها كل 5 دقائق.
+                // تسجيل وقت المحاولة حتى لو فشل المصدر، لأن Request استُهلك بالفعل.
                 Cache::put(
                     $lastRefreshKey,
                     now()->timestamp,
@@ -159,24 +180,22 @@ class UpdateMatchStatistics extends Command
     }
 
     /**
-     * حساب المدة بين تحديثات المباريات المباشرة.
-     *
-     * كل مباراة تحتاج Request واحد للإحصائيات فقط.
+     * حساب الفاصل اعتماداً على جميع مباريات اليوم.
+     * نخصصو 70 Request للإحصائيات، ونحتافظو بـ30 للربط ومزامنة النتائج.
+     * كنحسبو 120 دقيقة تقريباً لكل مباراة (90 دقيقة + التوقفات).
      */
-    private function getLiveUpdateInterval(int $liveCount): int
+    private function getDailyMatchUpdateInterval(int $dailyMatchCount): int
     {
-        if ($liveCount <= 0) {
+        if ($dailyMatchCount <= 0) {
             return 5;
         }
 
-        $requestsPerMatch = 1;
-        $matchDurationMinutes = 90;
-        // نحتافظو بجزء من الحصة لربط المباريات ومزامنة النتائج.
-        $dailyRequestBudget = 40;
+        $statisticsBudget = 70;
+        $expectedLiveMinutesPerMatch = 120;
 
         $interval = (int) ceil(
-            ($matchDurationMinutes * $liveCount * $requestsPerMatch)
-            / $dailyRequestBudget
+            ($expectedLiveMinutesPerMatch * $dailyMatchCount)
+            / $statisticsBudget
         );
 
         // Scheduler كيخدم كل 5 دقائق، لذلك كنقربو للفوق لمضاعفات 5.
