@@ -119,7 +119,7 @@ class PendingMatchController extends Controller
     /**
      * البحث عن البطولة أو إنشاؤها.
      */
-    private function findOrCreateCompetition($name, $logo)
+    private function findOrCreateCompetition($name, $logo, $country = null, $countryFlag = null)
     {
         $normalized = $this->normalizeName($name);
 
@@ -177,7 +177,7 @@ class PendingMatchController extends Controller
 
         $details = $competitionDetails[$normalized] ?? null;
 
-        $country = $details['country'] ?? null;
+        $country = $country ?: ($details['country'] ?? null);
 
         $competitionLogo = $logo ?: ($details['logo'] ?? null);
 
@@ -190,8 +190,12 @@ class PendingMatchController extends Controller
                     $updates['logo'] = $competitionLogo;
                 }
 
-                if ($details && $competition->country !== $country) {
+                if ($country && !$competition->country) {
                     $updates['country'] = $country;
+                }
+
+                if ($countryFlag && !$competition->country_flag) {
+                    $updates['country_flag'] = $countryFlag;
                 }
 
                 if (!empty($updates)) {
@@ -205,6 +209,7 @@ class PendingMatchController extends Controller
         return Competition::create([
             'name' => $name,
             'country' => $country,
+            'country_flag' => $countryFlag,
             'logo' => $competitionLogo,
             'is_active' => true,
         ]);
@@ -224,15 +229,17 @@ class PendingMatchController extends Controller
             );
         }
 
-        // البحث عن Fixture ID خارج Transaction.
-        $apiFixtureId = $this->findApiFixtureId(
-            $pendingMatch,
-            $apiFootball
-        );
+        // نستعمل نتيجة المطابقة المحفوظة وقت الاستيراد لتفادي طلب API مكرر.
+        $apiCompetition = $pendingMatch->raw_data['api_competition'] ?? [];
+
+        $apiFixtureId = !empty($apiCompetition['fixture_id'])
+            ? (int) $apiCompetition['fixture_id']
+            : $this->findApiFixtureId($pendingMatch, $apiFootball);
 
         DB::transaction(function () use (
             $pendingMatch,
-            $apiFixtureId
+            $apiFixtureId,
+            $apiCompetition
         ) {
 
             $competition = null;
@@ -240,7 +247,9 @@ class PendingMatchController extends Controller
             if ($pendingMatch->competition_name) {
                 $competition = $this->findOrCreateCompetition(
                     $pendingMatch->competition_name,
-                    $pendingMatch->competition_logo
+                    $pendingMatch->competition_logo,
+                    $apiCompetition['country'] ?? null,
+                    $apiCompetition['flag'] ?? null
                 );
             }
 
