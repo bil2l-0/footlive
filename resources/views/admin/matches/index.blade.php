@@ -62,13 +62,34 @@
         .starting-soon { background: #991b1b; color: #fff; }
         .live { background: #991b1b; color: #fff; }
         .finished { background: #475569; color: #fff; }
-        .match-name { font-weight: 700; line-height: 1.7; }
-        .match-teams { display: flex; align-items: center; gap: 10px; min-width: 230px; }
-        .team-side { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-        .team-logo { width: 30px; height: 30px; object-fit: contain; flex: 0 0 30px; }
-        .team-logo-placeholder { width: 30px; height: 30px; flex: 0 0 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #26364e; font-size: 17px; }
-        .team-name { overflow-wrap: anywhere; }
-        .versus { color: #91a4bd; font-size: 11px; font-weight: 800; }
+        .match-name { font-weight: 700; line-height: 1.5; }
+        .match-teams {
+            display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+            align-items: center; gap: 8px; min-width: 0; width: 100%;
+        }
+        .team-side {
+            display: flex; align-items: center; justify-content: center;
+            gap: 7px; min-width: 0;
+        }
+        .team-logo, .team-logo-placeholder {
+            width: 34px; height: 34px; flex: 0 0 34px;
+            object-fit: contain;
+        }
+        .team-logo-placeholder {
+            display: inline-flex; align-items: center; justify-content: center;
+            border-radius: 50%; background: #26364e; font-size: 18px;
+        }
+        .team-name {
+            min-width: 0; overflow-wrap: anywhere;
+            line-height: 1.35; display: -webkit-box;
+            -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+            overflow: hidden;
+        }
+        .versus {
+            color: #91a4bd; font-size: 11px; font-weight: 800;
+            white-space: nowrap; padding: 3px 6px;
+            border-radius: 6px; background: #26364e;
+        }
         .score { font-weight: 800; direction: ltr; white-space: nowrap; }
         .actions { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
         .actions form { margin: 0; }
@@ -107,6 +128,21 @@
                 font-size: 11px; font-weight: 700;
             }
             tbody td:nth-last-child(1) { grid-column: 1 / -1; border-bottom: 0; }
+            tbody td[data-label="المباراة"] {
+                grid-column: 1 / -1; align-items: stretch;
+                padding: 12px 2px; border-bottom: 1px solid #2a3a50;
+            }
+            tbody td[data-label="المباراة"]::before { margin-bottom: 7px; }
+            .match-teams { gap: 5px; }
+            .team-side { flex-direction: column; gap: 5px; text-align: center; }
+            .team-logo, .team-logo-placeholder {
+                width: 38px; height: 38px; flex-basis: 38px;
+            }
+            .team-name {
+                width: 100%; font-size: 12px; text-align: center;
+                min-height: 30px; overflow-wrap: break-word;
+            }
+            .versus { font-size: 10px; padding: 3px 5px; }
             tbody td.empty { grid-column: 1 / -1; display: block; }
             tbody td.empty::before { content: none; }
             .actions { gap: 7px; }
