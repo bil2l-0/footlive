@@ -341,7 +341,7 @@ class TvsiirMatchImporter
                         // النتيجة اليومية مخزنة في Cache، ولا نستهلك API-Football.
                         $competitionLogo = null;
 
-                        if (!$competitionName) {
+                        if (!$competitionName || !$competitionLogo) {
                             $fixtureDate = $startsAt
                                 ->copy()
                                 ->timezone('Africa/Casablanca')
@@ -355,7 +355,7 @@ class TvsiirMatchImporter
                             );
 
                             if ($sofaFixture) {
-                                $competitionName = $sofaFixture['competition_name'] ?? null;
+                                $competitionName = $competitionName ?: ($sofaFixture['competition_name'] ?? null);
                                 $competitionSourceName = $competitionSourceName ?: $competitionName;
                                 $competitionLogo = $sofaFixture['competition_logo'] ?? null;
 
