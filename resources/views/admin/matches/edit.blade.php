@@ -221,6 +221,18 @@
                 value="{{ old('competition_logo', $match->competition?->logo) }}">
 
             <img class="preview" alt="لوغو البطولة">
+            <label>لوغو الفريق الضيف (من ملفات الجهاز)</label>
+            <input type="file" name="away_team_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
+            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
+            <img class="preview file-preview" alt="معاينة لوغو الفريق الضيف" src="{{ $match->awayTeam->logo }}" style="display:block">
+            <label>لوغو الفريق المستضيف (من ملفات الجهاز)</label>
+            <input type="file" name="home_team_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
+            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
+            <img class="preview file-preview" alt="معاينة لوغو الفريق المستضيف" src="{{ $match->homeTeam->logo }}" style="display:block">
+            <label>لوغو البطولة (من ملفات الجهاز)</label>
+            <input type="file" name="competition_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
+            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
+            <img class="preview file-preview" alt="معاينة لوغو البطولة" src="{{ $match->competition?->logo }}" style="display:block">
         </div>
 
         <!-- المستضيف على اليسار والضيف على اليمين -->
@@ -296,6 +308,10 @@
             <select name="status" required>
                 <option value="scheduled" @selected(old('status', $match->status) == 'scheduled')>
                     لم تبدأ
+                </option>
+
+                <option value="starting_soon" @selected(old('status', $match->status) == 'starting_soon')>
+                    تبدأ قريباً (قبل موعد المباراة عند توفر رابط البث)
                 </option>
 
                 <option value="live" @selected(old('status', $match->status) == 'live')>
@@ -400,6 +416,16 @@
         if (input.value.trim()) {
             updatePreview();
         }
+    });
+
+    document.querySelectorAll('.logo-file-input').forEach(input => {
+        const preview = input.nextElementSibling.nextElementSibling;
+        input.addEventListener('change', function () {
+            const file = this.files && this.files[0];
+            if (!file) return;
+            preview.src = URL.createObjectURL(file);
+            preview.style.display = 'block';
+        });
     });
 </script>
 
