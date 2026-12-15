@@ -100,8 +100,8 @@ class UpdateMatchStatistics extends Command
                 $statsBudgetKey = 'api_football_statistics_daily_' . now('UTC')->toDateString();
                 Cache::add($statsBudgetKey, 0, now('UTC')->endOfDay());
 
-                if ((int) Cache::get($statsBudgetKey, 0) >= 70) {
-                    $this->warn('Daily statistics budget (70 requests) reached.');
+                if ((int) Cache::get($statsBudgetKey, 0) >= 40) {
+                    $this->warn('Daily statistics budget (40 requests) reached.');
                     break;
                 }
 
@@ -177,7 +177,7 @@ class UpdateMatchStatistics extends Command
 
     /**
      * حساب الفاصل اعتماداً على جميع مباريات اليوم.
-     * نخصصو 70 Request للإحصائيات، ونحتافظو بـ30 للربط ومزامنة النتائج.
+     * نخصصو 40 Request للإحصائيات، ونحتافظو بـ60 للنتائج والربط ومعلومات البطولات.
      * كنحسبو 120 دقيقة تقريباً لكل مباراة (90 دقيقة + التوقفات).
      */
     private function getDailyMatchUpdateInterval(int $dailyMatchCount): int
@@ -186,7 +186,7 @@ class UpdateMatchStatistics extends Command
             return 5;
         }
 
-        $statisticsBudget = 70;
+        $statisticsBudget = 40;
         $expectedLiveMinutesPerMatch = 120;
         $interval = 5;
 
