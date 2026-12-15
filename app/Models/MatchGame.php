@@ -68,6 +68,6 @@ class MatchGame extends Model
             return 'مباشرة';
         }
 
-        return 'قريباً';
+        return 'تبدأ قريباً';
     }
 }
