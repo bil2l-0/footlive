@@ -86,30 +86,54 @@ class SofaScoreService
         string $date,
         string $homeName,
         string $awayName,
-        Carbon $matchStartsAt
+        Carbon $matchStartsAt,
+        ?array &$diagnostics = null
     ): ?array {
         $homeWanted = $this->normalizeTeamName($homeName);
         $awayWanted = $this->normalizeTeamName($awayName);
 
+        $diagnostics = [
+            'date' => $date,
+            'requested_home' => $homeName,
+            'requested_away' => $awayName,
+            'normalized_home' => $homeWanted,
+            'normalized_away' => $awayWanted,
+            'events_count' => 0,
+            'team_pair_matches' => 0,
+            'time_matches' => 0,
+            'competition_matches' => 0,
+            'candidate_teams' => [],
+            'reason' => null,
+        ];
+
         if ($homeWanted === '' || $awayWanted === '') {
+            $diagnostics['reason'] = 'empty_normalized_team_name';
             return null;
         }
 
         $events = $this->getEventsByDate($date);
+        $diagnostics['events_count'] = count($events);
         $matches = [];
 
         foreach ($events as $event) {
-            $home = $this->normalizeTeamName(
-                $event['homeTeam']['name'] ?? $event['home_team']['name'] ?? ''
-            );
-            $away = $this->normalizeTeamName(
-                $event['awayTeam']['name'] ?? $event['away_team']['name'] ?? ''
-            );
+            $rawHome = $event['homeTeam']['name'] ?? $event['home_team']['name'] ?? '';
+            $rawAway = $event['awayTeam']['name'] ?? $event['away_team']['name'] ?? '';
+
+            if (count($diagnostics['candidate_teams']) < 8) {
+                $diagnostics['candidate_teams'][] = [
+                    'home' => $rawHome,
+                    'away' => $rawAway,
+                ];
+            }
+
+            $home = $this->normalizeTeamName((string) $rawHome);
+            $away = $this->normalizeTeamName((string) $rawAway);
 
             if ($home !== $homeWanted || $away !== $awayWanted) {
                 continue;
             }
 
+            $diagnostics['team_pair_matches']++;
             $timestamp = $event['startTimestamp'] ?? $event['start_timestamp'] ?? null;
 
             if (!$timestamp) {
@@ -121,11 +145,11 @@ class SofaScoreService
                 continue;
             }
 
-            // حماية إضافية من مباراة أخرى بنفس الفريقين في نفس اليوم.
             if (abs($eventStart->timestamp - $matchStartsAt->timestamp) > 6 * 60 * 60) {
                 continue;
             }
 
+            $diagnostics['time_matches']++;
             $tournament = $event['tournament'] ?? [];
             $uniqueTournament = $tournament['uniqueTournament'] ?? [];
             $competitionName = $uniqueTournament['name']
@@ -137,6 +161,7 @@ class SofaScoreService
                 continue;
             }
 
+            $diagnostics['competition_matches']++;
             $tournamentId = $uniqueTournament['id']
                 ?? $tournament['uniqueTournamentId']
                 ?? $tournament['unique_tournament_id']
@@ -147,8 +172,6 @@ class SofaScoreService
                 ? ($category['name'] ?? '')
                 : (string) $category;
 
-            // البطولات المحلية: نترك الشعار فارغاً ليستعمل الموقع علم البلد.
-            // البطولات القارية والدولية: نستعمل شعار البطولة من SofaScore.
             $isInternational = in_array(
                 Str::lower($categoryName),
                 ['world', 'europe', 'africa', 'asia', 'international'],
@@ -163,11 +186,20 @@ class SofaScoreService
             ];
         }
 
-        // لا نخمن إذا كانت النتيجة غير موجودة أو غير فريدة.
         if (count($matches) !== 1) {
+            $diagnostics['reason'] = count($matches) > 1
+                ? 'multiple_matching_events'
+                : ($diagnostics['events_count'] === 0
+                    ? 'no_events_returned'
+                    : ($diagnostics['team_pair_matches'] === 0
+                        ? 'team_names_not_matched'
+                        : ($diagnostics['time_matches'] === 0
+                            ? 'kickoff_date_or_time_not_matched'
+                            : 'competition_name_missing')));
             return null;
         }
 
+        $diagnostics['reason'] = 'matched';
         return $matches[0];
     }
 }
