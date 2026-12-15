@@ -347,11 +347,14 @@ class TvsiirMatchImporter
                                 ->timezone('Africa/Casablanca')
                                 ->toDateString();
 
+                            $sofaDiagnostic = [];
+
                             $sofaFixture = $this->sofaScore->findCompetitionForTeamsOnDate(
                                 $fixtureDate,
                                 $slugNames['home'],
                                 $slugNames['away'],
-                                $startsAt
+                                $startsAt,
+                                $sofaDiagnostic
                             );
 
                             if ($sofaFixture) {
@@ -364,6 +367,12 @@ class TvsiirMatchImporter
                                     'home' => $slugNames['home'],
                                     'away' => $slugNames['away'],
                                     'competition' => $competitionName,
+                                    'diagnostic' => $sofaDiagnostic,
+                                ]);
+                            } else {
+                                Log::warning('Tvsiir competition not identified from SofaScore', [
+                                    'external_id' => $externalId,
+                                    'diagnostic' => $sofaDiagnostic,
                                 ]);
                             }
                         }
