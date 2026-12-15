@@ -8,6 +8,7 @@ class Competition extends Model
     protected $fillable = [
         'name',
         'country',
+        'country_flag',
         'logo',
         'is_active',
     ];
