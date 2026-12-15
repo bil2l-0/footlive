@@ -49,7 +49,13 @@ class UpdateMatchStatistics extends Command
             $this->info("Newly linked Admin matches: {$linked}");
             $this->info("Matches with updated results/status: {$synced}");
 
-            // 3. حساب جميع مباريات اليوم (المبرمجة والمباشرة) لتوزيع الحصة عليها.
+            // 3. إنهاء المباريات المباشرة غير المرتبطة بالـ API بعد مدة اللعب القصوى.
+            // هذا الفحص محلي ولا يستهلك أي API Requests.
+            $autoFinished = $this->finishUnlinkedOverdueMatches();
+
+            $this->info("Unlinked overdue live matches marked finished: {$autoFinished}");
+
+            // 4. حساب جميع مباريات اليوم (المبرمجة والمباشرة) لتوزيع الحصة عليها.
             $timezone = 'Africa/Casablanca';
             $dayStart = now($timezone)->startOfDay()->utc();
             $dayEnd = now($timezone)->endOfDay()->utc();
@@ -268,6 +274,28 @@ class UpdateMatchStatistics extends Command
         }
 
         return $linked;
+    }
+
+    /**
+     * إنهاء المباريات التي بقيت Live دون API fixture.
+     *
+     * نعتمد 145 دقيقة من وقت البداية كحد احتياطي لتغطية الوقت الأصلي
+     * والاستراحة والوقت الإضافي والتوقفات، دون استهلاك API Requests.
+     */
+    private function finishUnlinkedOverdueMatches(): int
+    {
+        $cutoff = now('Africa/Casablanca')
+            ->subMinutes(145)
+            ->utc();
+
+        return MatchGame::where('status', 'live')
+            ->whereNull('api_fixture_id')
+            ->whereNotNull('starts_at')
+            ->where('starts_at', '<=', $cutoff)
+            ->update([
+                'status' => 'finished',
+                'updated_at' => now(),
+            ]);
     }
 
     /**
