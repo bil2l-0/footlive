@@ -63,6 +63,12 @@
         .live { background: #991b1b; color: #fff; }
         .finished { background: #475569; color: #fff; }
         .match-name { font-weight: 700; line-height: 1.7; }
+        .match-teams { display: flex; align-items: center; gap: 10px; min-width: 230px; }
+        .team-side { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+        .team-logo { width: 30px; height: 30px; object-fit: contain; flex: 0 0 30px; }
+        .team-logo-placeholder { width: 30px; height: 30px; flex: 0 0 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #26364e; font-size: 17px; }
+        .team-name { overflow-wrap: anywhere; }
+        .versus { color: #91a4bd; font-size: 11px; font-weight: 800; }
         .score { font-weight: 800; direction: ltr; white-space: nowrap; }
         .actions { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
         .actions form { margin: 0; }
@@ -169,7 +175,25 @@
                         <td data-label="#"> {{ $match->id }} </td>
                         <td data-label="البطولة">{{ $match->competition?->name ?? 'بدون بطولة' }}</td>
                         <td data-label="المباراة" class="match-name">
-                            {{ $match->homeTeam?->name ?? 'غير محدد' }} VS {{ $match->awayTeam?->name ?? 'غير محدد' }}
+                            <div class="match-teams">
+                                <span class="team-side">
+                                    @if($match->homeTeam?->logo)
+                                        <img class="team-logo" src="{{ $match->homeTeam->logo }}" alt="{{ $match->homeTeam->name }}" loading="lazy">
+                                    @else
+                                        <span class="team-logo-placeholder">⚽</span>
+                                    @endif
+                                    <span class="team-name">{{ $match->homeTeam?->name ?? 'غير محدد' }}</span>
+                                </span>
+                                <span class="versus">VS</span>
+                                <span class="team-side">
+                                    @if($match->awayTeam?->logo)
+                                        <img class="team-logo" src="{{ $match->awayTeam->logo }}" alt="{{ $match->awayTeam->name }}" loading="lazy">
+                                    @else
+                                        <span class="team-logo-placeholder">⚽</span>
+                                    @endif
+                                    <span class="team-name">{{ $match->awayTeam?->name ?? 'غير محدد' }}</span>
+                                </span>
+                            </div>
                         </td>
                         <td data-label="التاريخ والوقت">{{ $match->starts_at?->format('Y-m-d H:i') ?? '-' }}</td>
                         <td data-label="الحالة"><span class="status {{ $statusClass }}">{{ $match->display_status }}</span></td>
