@@ -17,9 +17,10 @@ class SofaScoreService
      * جلب مباريات يوم كامل من SofaScore.
      * يتم تخزين النتيجة 30 دقيقة لتفادي تكرار الطلب لكل مباراة.
      */
-    private function getEventsByDate(string $date): array
+    private function getEventsByDate(string $date, ?array &$requestDiagnostics = null): array
     {
-        return Cache::remember('sofascore_football_events_' . $date, now()->addMinutes(30), function () use ($date) {
+        // استعمل مفتاحاً جديداً حتى لا نقرأ نتائج الكاش القديمة التي لا تحتوي على التشخيص.
+        $cached = Cache::remember('sofascore_football_events_v2_' . $date, now()->addMinutes(30), function () use ($date) {
             try {
                 $response = Http::timeout(20)
                     ->retry(2, 800)
@@ -30,27 +31,58 @@ class SofaScoreService
                     ])
                     ->get($this->baseUrl . '/sport/football/scheduled-events/' . $date);
 
+                $body = $response->body();
+                $events = $response->successful() ? $response->json('events') : null;
+                $events = is_array($events) ? $events : [];
+
+                $details = [
+                    'http_status' => $response->status(),
+                    'successful' => $response->successful(),
+                    'content_type' => $response->header('Content-Type'),
+                    'response_excerpt' => mb_substr(trim($body), 0, 300),
+                    'events_count' => count($events),
+                    'error' => $response->successful() && !is_array($response->json('events'))
+                        ? 'JSON response has no events array'
+                        : null,
+                ];
+
                 if (!$response->successful()) {
                     Log::warning('SofaScore scheduled events request failed', [
                         'date' => $date,
-                        'status' => $response->status(),
+                        ...$details,
                     ]);
-
-                    return [];
                 }
 
-                $events = $response->json('events');
-
-                return is_array($events) ? $events : [];
+                return ['events' => $events, 'diagnostics' => $details];
             } catch (Throwable $e) {
+                $details = [
+                    'http_status' => null,
+                    'successful' => false,
+                    'content_type' => null,
+                    'response_excerpt' => null,
+                    'events_count' => 0,
+                    'error' => get_class($e) . ': ' . $e->getMessage(),
+                ];
+
                 Log::warning('SofaScore scheduled events exception', [
                     'date' => $date,
-                    'message' => $e->getMessage(),
+                    ...$details,
                 ]);
 
-                return [];
+                return ['events' => [], 'diagnostics' => $details];
             }
         });
+
+        $requestDiagnostics = $cached['diagnostics'] ?? [
+            'http_status' => null,
+            'successful' => false,
+            'content_type' => null,
+            'response_excerpt' => null,
+            'events_count' => 0,
+            'error' => 'Unexpected cached response format',
+        ];
+
+        return $cached['events'] ?? [];
     }
 
     private function normalizeTeamName(string $name): string
@@ -111,7 +143,9 @@ class SofaScoreService
             return null;
         }
 
-        $events = $this->getEventsByDate($date);
+        $requestDiagnostics = [];
+        $events = $this->getEventsByDate($date, $requestDiagnostics);
+        $diagnostics['request'] = $requestDiagnostics;
         $diagnostics['events_count'] = count($events);
         $matches = [];
 
