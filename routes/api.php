@@ -164,6 +164,15 @@ Route::post('/bot/save-stream', function (
 
     $match = MatchGame::findOrFail($data['match_game_id']);
 
+    // A finished match must never receive a new player URL.
+    if ($match->status === 'finished') {
+        return response()->json([
+            'status' => 'finished',
+            'message' => 'Match has already finished; stream was not saved.',
+            'match_game_id' => $match->id,
+        ], 409);
+    }
+
     // Save URL only if no URL exists.
     // Keep the previously saved URL unchanged.
     if (empty($match->stream_url)) {
@@ -216,13 +225,16 @@ Route::post('/bot/update-match-statuses', function (
     }
 
     $now = now();
-    $finishedCutoff = $now->copy()->subHours(2);
+    // Fallback only for matches not linked to API-Football.
+    // 145 minutes allows normal time, stoppage time and extra time.
+    $finishedCutoff = $now->copy()->subMinutes(145);
 
     $matches = MatchGame::query()
         ->where(function ($query) {
             $query->whereNull('status')
                 ->orWhere('status', '!=', 'finished');
         })
+        ->whereNull('api_fixture_id')
         ->whereNotNull('starts_at')
         ->get();
 
@@ -235,6 +247,7 @@ Route::post('/bot/update-match-statuses', function (
         // Finish matches automatically after 2 hours.
         if ($match->starts_at->lte($finishedCutoff)) {
             $match->status = 'finished';
+            $match->stream_url = null;
             $match->save();
 
             $updated++;
