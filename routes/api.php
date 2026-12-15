@@ -184,11 +184,17 @@ Route::post('/bot/save-stream', function (
 
         $now = now();
 
-        // Automatically finish matches after 2 hours.
-        $finishedCutoff = $now->copy()->subHours(2);
+        // Fallback finish applies only to matches without an API fixture.
+        // Keep API-linked matches governed by the official fixture status.
+        $finishedCutoff = $now->copy()->subMinutes(145);
 
-        if ($match->starts_at && $match->starts_at->lte($finishedCutoff)) {
+        if (
+            empty($match->api_fixture_id) &&
+            $match->starts_at &&
+            $match->starts_at->lte($finishedCutoff)
+        ) {
             $match->status = 'finished';
+            $match->stream_url = null;
 
         } elseif (
             !empty($match->stream_url) &&
