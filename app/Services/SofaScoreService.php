@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use Illuminate\\Support\\Facades\\Cache;
-use Illuminate\\Support\\Facades\\Http;
-use Illuminate\\Support\\Facades\\Log;
-use Illuminate\\Support\\Carbon;
-use Illuminate\\Support\\Str;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Throwable;
 
 class SofaScoreService
@@ -56,7 +56,7 @@ class SofaScoreService
     private function normalizeTeamName(string $name): string
     {
         $name = Str::ascii(Str::lower(trim($name)));
-        $name = preg_replace('/\\b(fc|cf|sc|afc|cfc|sfc|football club)\\b/i', ' ', $name) ?? '';
+        $name = preg_replace('/\b(fc|cf|sc|afc|cfc|sfc|football club)\b/i', ' ', $name) ?? '';
         $name = preg_replace('/[^a-z0-9]/', '', $name) ?? '';
 
         $aliases = [
