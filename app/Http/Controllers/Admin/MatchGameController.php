@@ -17,22 +17,24 @@ class MatchGameController extends Controller
 {
     public function index(Request $request)
     {
-        $day = in_array($request->query('day'), ['yesterday', 'tomorrow'], true)
-            ? $request->query('day')
-            : 'today';
+        $validated = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
 
-        $date = match ($day) {
-            'yesterday' => now()->subDay(),
-            'tomorrow' => now()->addDay(),
-            default => now(),
-        };
+        // By default show every match scheduled for today.
+        // Previous/Next navigate through any calendar date, not only yesterday/tomorrow.
+        $date = isset($validated['date'])
+            ? \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $validated['date'])
+            : now();
+
+        $date = $date->startOfDay();
 
         $matches = MatchGame::with([
             'competition',
             'homeTeam',
             'awayTeam'
         ])
-            ->whereDate('starts_at', $date)
+            ->whereDate('starts_at', $date->toDateString())
             ->orderByRaw("CASE
                 WHEN status = 'live' THEN 0
                 WHEN status = 'scheduled' THEN 1
@@ -43,13 +45,11 @@ class MatchGameController extends Controller
             ->orderBy('starts_at')
             ->get();
 
-        $dayLabel = match ($day) {
-            'yesterday' => 'مباريات البارح',
-            'tomorrow' => 'مباريات غدا',
-            default => 'مباريات اليوم',
-        };
+        $dayLabel = $date->isToday()
+            ? 'مباريات اليوم'
+            : 'مباريات يوم ' . $date->format('Y-m-d');
 
-        return view('admin.matches.index', compact('matches', 'day', 'dayLabel', 'date'));
+        return view('admin.matches.index', compact('matches', 'dayLabel', 'date'));
     }
 
     public function create()
