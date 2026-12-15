@@ -66,10 +66,13 @@ class MatchGameController extends Controller
         $validated = $request->validate([
             'competition_name' => 'nullable|string|max:255',
             'competition_logo' => 'nullable|url|max:2048',
+            'competition_logo_file' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
             'home_team_name' => 'required|string|max:255',
             'home_team_logo' => 'nullable|url|max:2048',
+            'home_team_logo_file' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
             'away_team_name' => 'required|string|max:255|different:home_team_name',
             'away_team_logo' => 'nullable|url|max:2048',
+            'away_team_logo_file' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
             'starts_at' => 'required|date',
             'status' => ['required', Rule::in(['scheduled', 'starting_soon', 'live', 'finished'])],
             'home_score' => 'nullable|integer|min:0|max:65535',
@@ -77,6 +80,23 @@ class MatchGameController extends Controller
             'stream_url' => 'nullable|url|max:2048',
             'stream_file' => 'nullable|file|mimes:mp4,webm,mov|max:204800',
         ]);
+
+        $competitionLogo = $validated['competition_logo'] ?? null;
+        $homeTeamLogo = $validated['home_team_logo'] ?? null;
+        $awayTeamLogo = $validated['away_team_logo'] ?? null;
+
+        if ($request->hasFile('competition_logo_file')) {
+            $path = $request->file('competition_logo_file')->store('competition-logos', 'public');
+            $competitionLogo = Storage::disk('public')->url($path);
+        }
+        if ($request->hasFile('home_team_logo_file')) {
+            $path = $request->file('home_team_logo_file')->store('team-logos', 'public');
+            $homeTeamLogo = Storage::disk('public')->url($path);
+        }
+        if ($request->hasFile('away_team_logo_file')) {
+            $path = $request->file('away_team_logo_file')->store('team-logos', 'public');
+            $awayTeamLogo = Storage::disk('public')->url($path);
+        }
 
         $streamUrl = $validated['stream_url'] ?? null;
 
@@ -92,37 +112,37 @@ class MatchGameController extends Controller
                 $competition = Competition::firstOrCreate(
                     ['name' => trim($validated['competition_name'])],
                     [
-                        'logo' => $validated['competition_logo'] ?? null,
+                        'logo' => $competitionLogo ?? null,
                         'is_active' => true,
                     ]
                 );
 
-                if (!empty($validated['competition_logo'])) {
+                if (!empty($competitionLogo)) {
                     $competition->update([
-                        'logo' => $validated['competition_logo']
+                        'logo' => $competitionLogo
                     ]);
                 }
             }
 
             $homeTeam = Team::firstOrCreate(
                 ['name' => trim($validated['home_team_name'])],
-                ['logo' => $validated['home_team_logo'] ?? null]
+                ['logo' => $homeTeamLogo ?? null]
             );
 
-            if (!empty($validated['home_team_logo'])) {
+            if (!empty($homeTeamLogo)) {
                 $homeTeam->update([
-                    'logo' => $validated['home_team_logo']
+                    'logo' => $homeTeamLogo
                 ]);
             }
 
             $awayTeam = Team::firstOrCreate(
                 ['name' => trim($validated['away_team_name'])],
-                ['logo' => $validated['away_team_logo'] ?? null]
+                ['logo' => $awayTeamLogo ?? null]
             );
 
-            if (!empty($validated['away_team_logo'])) {
+            if (!empty($awayTeamLogo)) {
                 $awayTeam->update([
-                    'logo' => $validated['away_team_logo']
+                    'logo' => $awayTeamLogo
                 ]);
             }
 
@@ -182,17 +202,37 @@ class MatchGameController extends Controller
         $validated = $request->validate([
             'competition_name' => 'nullable|string|max:255',
             'competition_logo' => 'nullable|url|max:2048',
+            'competition_logo_file' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
             'home_team_name' => 'required|string|max:255',
             'home_team_logo' => 'nullable|url|max:2048',
+            'home_team_logo_file' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
             'away_team_name' => 'required|string|max:255|different:home_team_name',
             'away_team_logo' => 'nullable|url|max:2048',
+            'away_team_logo_file' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
             'starts_at' => 'required|date',
-            'status' => ['required', Rule::in(['scheduled', 'live', 'finished'])],
+            'status' => ['required', Rule::in(['scheduled', 'starting_soon', 'live', 'finished'])],
             'home_score' => 'nullable|integer|min:0|max:65535',
             'away_score' => 'nullable|integer|min:0|max:65535',
             'stream_url' => 'nullable|url|max:2048',
             'stream_file' => 'nullable|file|mimes:mp4,webm,mov|max:204800',
         ]);
+
+        $competitionLogo = $validated['competition_logo'] ?? null;
+        $homeTeamLogo = $validated['home_team_logo'] ?? null;
+        $awayTeamLogo = $validated['away_team_logo'] ?? null;
+
+        if ($request->hasFile('competition_logo_file')) {
+            $path = $request->file('competition_logo_file')->store('competition-logos', 'public');
+            $competitionLogo = Storage::disk('public')->url($path);
+        }
+        if ($request->hasFile('home_team_logo_file')) {
+            $path = $request->file('home_team_logo_file')->store('team-logos', 'public');
+            $homeTeamLogo = Storage::disk('public')->url($path);
+        }
+        if ($request->hasFile('away_team_logo_file')) {
+            $path = $request->file('away_team_logo_file')->store('team-logos', 'public');
+            $awayTeamLogo = Storage::disk('public')->url($path);
+        }
 
         $streamUrl = $validated['stream_url'] ?? null;
 
@@ -208,37 +248,37 @@ class MatchGameController extends Controller
                 $competition = Competition::firstOrCreate(
                     ['name' => trim($validated['competition_name'])],
                     [
-                        'logo' => $validated['competition_logo'] ?? null,
+                        'logo' => $competitionLogo ?? null,
                         'is_active' => true,
                     ]
                 );
 
-                if (!empty($validated['competition_logo'])) {
+                if (!empty($competitionLogo)) {
                     $competition->update([
-                        'logo' => $validated['competition_logo']
+                        'logo' => $competitionLogo
                     ]);
                 }
             }
 
             $homeTeam = Team::firstOrCreate(
                 ['name' => trim($validated['home_team_name'])],
-                ['logo' => $validated['home_team_logo'] ?? null]
+                ['logo' => $homeTeamLogo ?? null]
             );
 
-            if (!empty($validated['home_team_logo'])) {
+            if (!empty($homeTeamLogo)) {
                 $homeTeam->update([
-                    'logo' => $validated['home_team_logo']
+                    'logo' => $homeTeamLogo
                 ]);
             }
 
             $awayTeam = Team::firstOrCreate(
                 ['name' => trim($validated['away_team_name'])],
-                ['logo' => $validated['away_team_logo'] ?? null]
+                ['logo' => $awayTeamLogo ?? null]
             );
 
-            if (!empty($validated['away_team_logo'])) {
+            if (!empty($awayTeamLogo)) {
                 $awayTeam->update([
-                    'logo' => $validated['away_team_logo']
+                    'logo' => $awayTeamLogo
                 ]);
             }
 
