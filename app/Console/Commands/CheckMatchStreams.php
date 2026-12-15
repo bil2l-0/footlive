@@ -24,7 +24,8 @@ class CheckMatchStreams extends Command
         foreach ($matches as $pending) {
             $match = MatchGame::find($pending->match_game_id);
 
-            if (!$match || !empty($match->stream_url)) {
+            // Never search for or attach a stream to a finished match.
+            if (!$match || $match->status === 'finished' || !empty($match->stream_url)) {
                 continue;
             }
 
@@ -67,10 +68,17 @@ class CheckMatchStreams extends Command
                     continue;
                 }
 
-                // Save the stream to its linked match.
+                // Re-check the database state in case the match finished
+                // while the external stream lookup was running.
+                $match->refresh();
+
+                if ($match->status === 'finished' || !empty($match->stream_url)) {
+                    $this->warn('Match finished or stream already saved; ignoring result.');
+                    continue;
+                }
+
                 $match->stream_url = $url;
 
-                // Only mark as live once the scheduled start time has arrived.
                 if ($match->starts_at && $match->starts_at->lte(now())) {
                     $match->status = 'live';
                 }
