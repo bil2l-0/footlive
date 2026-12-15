@@ -394,6 +394,12 @@ class UpdateMatchStatistics extends Command
 
                 $match->status = $newStatus;
 
+                // Once API-Football confirms FT/AET/PEN, remove the player URL.
+                // This prevents a completed match from continuing to show Live.
+                if ($newStatus === 'finished') {
+                    $match->stream_url = null;
+                }
+
                 if ($homeScore !== null) {
                     $match->home_score = $homeScore;
                 }
