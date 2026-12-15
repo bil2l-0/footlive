@@ -72,7 +72,6 @@ class UpdateMatchStatistics extends Command
                 }
 
                 $statisticsKey = "api_football_statistics_{$fixtureId}";
-                $eventsKey = "api_football_events_{$fixtureId}";
 
                 $lastRefreshKey =
                     "api_football_live_last_refresh_{$fixtureId}";
@@ -87,43 +86,20 @@ class UpdateMatchStatistics extends Command
                     continue;
                 }
 
-                // حساب عدد الطلبات المطلوبة.
-                $requiredRequests = 0;
-
-                if (!Cache::has($statisticsKey)) {
-                    $requiredRequests++;
-                }
-
-                if (!Cache::has($eventsKey)) {
-                    $requiredRequests++;
-                }
-
-                // إذا كانت البيانات موجودة في Cache فلا داعي للطلب.
-                if ($requiredRequests === 0) {
+                // الإحصائيات فقط: Request واحد لكل مباراة Live.
+                if (Cache::has($statisticsKey)) {
                     continue;
                 }
 
                 // احترام الحصة اليومية المتبقية.
-                if ($api->remainingRequests() < $requiredRequests) {
-                    $this->warn(
-                        "Fixture {$fixtureId} skipped: needs " .
-                        "{$requiredRequests} requests, only " .
-                        "{$api->remainingRequests()} remaining."
-                    );
-
-                    continue;
+                if ($api->remainingRequests() < 1) {
+                    $this->warn("Fixture {$fixtureId} skipped: API quota exhausted.");
+                    break;
                 }
 
-                $this->line(
-                    "Updating fixture {$fixtureId} " .
-                    "({$requiredRequests} requests)..."
-                );
+                $this->line("Updating statistics for fixture {$fixtureId} (1 request)...");
 
-                // تحديث الإحصائيات والأحداث فقط، بدون التشكيلة.
-                $result = $api->refreshFixtureData(
-                    $fixtureId,
-                    false
-                );
+                $result = $api->refreshStatistics($fixtureId);
 
                 // تسجيل وقت المحاولة لمنع تكرارها كل 5 دقائق.
                 Cache::put(
@@ -185,29 +161,26 @@ class UpdateMatchStatistics extends Command
     /**
      * حساب المدة بين تحديثات المباريات المباشرة.
      *
-     * كل مباراة تحتاج جوج Requests:
-     * Statistics + Events.
+     * كل مباراة تحتاج Request واحد للإحصائيات فقط.
      */
     private function getLiveUpdateInterval(int $liveCount): int
     {
         if ($liveCount <= 0) {
-            return 15;
+            return 5;
         }
 
-        $requestsPerMatch = 2;
+        $requestsPerMatch = 1;
         $matchDurationMinutes = 90;
-        $dailyRequestBudget = 200;
+        // نحتافظو بجزء من الحصة لربط المباريات ومزامنة النتائج.
+        $dailyRequestBudget = 70;
 
         $interval = (int) ceil(
-            (
-                $matchDurationMinutes *
-                $liveCount *
-                $requestsPerMatch
-            ) / $dailyRequestBudget
+            ($matchDurationMinutes * $liveCount * $requestsPerMatch)
+            / $dailyRequestBudget
         );
 
-        // Cache ديال Statistics و Events مدته 15 دقيقة.
-        return max(15, $interval);
+        // من مباراة إلى 3 مباريات Live: كل 5 دقائق.
+        return max(5, $interval);
     }
 
     /**
