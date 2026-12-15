@@ -200,11 +200,8 @@
                 placeholder="https://example.com/team-logo.png"
                 value="{{ old('home_team_logo') }}">
 
-            <img class="preview" alt="معاينة لوغو الفريق">
-            <label>لوغو الفريق الضيف (من ملفات الجهاز)</label>
-            <input type="file" name="away_team_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
-            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
-            <img class="preview file-preview" alt="معاينة لوغو الفريق الضيف" >
+            <img class="preview" alt="معاينة لوغو الفريق المستضيف">
+
             <label>لوغو الفريق المستضيف (من ملفات الجهاز)</label>
             <input type="file" name="home_team_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
             <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
@@ -232,7 +229,11 @@
                 placeholder="https://example.com/team-logo.png"
                 value="{{ old('away_team_logo') }}">
 
-            <img class="preview" alt="معاينة لوغو الفريق">
+            <img class="preview" alt="معاينة لوغو الفريق الضيف">
+            <label>لوغو الفريق الضيف (من ملفات الجهاز)</label>
+            <input type="file" name="away_team_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
+            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
+            <img class="preview file-preview" alt="معاينة لوغو الفريق الضيف" >
         </div>
 
         <datalist id="teams-list">
