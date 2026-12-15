@@ -36,7 +36,7 @@ class TvsiirMatchImporter
     ];
 
     public function __construct(
-        private SofaScoreService $sofaScore
+        private CompetitionLogoService $competitionLogos
     ) {
     }
 
@@ -338,52 +338,29 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        // إذا لم يوفر Tvsiir اسم البطولة، نبحث عنها في SofaScore.
-                        // النتيجة اليومية مخزنة في Cache، ولا نستهلك API-Football.
+                        // نبحث عن اللوغو الرسمي للبطولة في Wikidata عند توفر اسمها.
+                        // النتيجة مخزنة 30 يوماً لتقليل الطلبات الخارجية.
                         $competitionLogo = null;
+                        $competitionDiagnostic = [];
 
-                        if (!$competitionName || !$competitionLogo) {
-                            $fixtureDate = $startsAt
-                                ->copy()
-                                ->timezone('Africa/Casablanca')
-                                ->toDateString();
-
-                            $sofaDiagnostic = [];
-
-                            $sofaFixture = $this->sofaScore->findCompetitionForTeamsOnDate(
-                                $fixtureDate,
-                                $slugNames['home'],
-                                $slugNames['away'],
-                                $startsAt,
-                                $sofaDiagnostic
+                        if ($competitionName) {
+                            $competitionLogo = $this->competitionLogos->findOfficialLogo(
+                                $competitionName,
+                                $competitionDiagnostic
                             );
-
-                            $result['competition_diagnostics'][] = [
-                                'external_id' => $externalId,
-                                'home' => $slugNames['home'],
-                                'away' => $slugNames['away'],
-                                'diagnostic' => $sofaDiagnostic,
+                        } else {
+                            $competitionDiagnostic = [
+                                'source' => 'wikidata',
+                                'status' => 'missing_competition_name',
                             ];
-
-                            if ($sofaFixture) {
-                                $competitionName = $competitionName ?: ($sofaFixture['competition_name'] ?? null);
-                                $competitionSourceName = $competitionSourceName ?: $competitionName;
-                                $competitionLogo = $sofaFixture['competition_logo'] ?? null;
-
-                                Log::info('Tvsiir competition identified from SofaScore', [
-                                    'external_id' => $externalId,
-                                    'home' => $slugNames['home'],
-                                    'away' => $slugNames['away'],
-                                    'competition' => $competitionName,
-                                    'diagnostic' => $sofaDiagnostic,
-                                ]);
-                            } else {
-                                Log::warning('Tvsiir competition not identified from SofaScore', [
-                                    'external_id' => $externalId,
-                                    'diagnostic' => $sofaDiagnostic,
-                                ]);
-                            }
                         }
+
+                        $result['competition_diagnostics'][] = [
+                            'external_id' => $externalId,
+                            'competition' => $competitionName,
+                            'diagnostic' => $competitionDiagnostic,
+                        ];
+
                         $data = [
                             'home_team_name' => $slugNames['home'],
                             'away_team_name' => $slugNames['away'],
