@@ -53,7 +53,11 @@ class UpdateMatchStatistics extends Command
             // هذا الفحص محلي ولا يستهلك أي API Requests.
             $autoFinished = $this->finishUnlinkedOverdueMatches();
 
+            // Clean up old finished matches that still have a saved player URL.
+            $clearedFinishedStreams = $this->clearFinishedMatchStreams();
+
             $this->info("Unlinked overdue live matches marked finished: {$autoFinished}");
+            $this->info("Finished-match stream URLs cleared: {$clearedFinishedStreams}");
 
             // 4. حساب جميع مباريات اليوم (المبرمجة والمباشرة) لتوزيع الحصة عليها.
             $timezone = 'Africa/Casablanca';
@@ -294,6 +298,19 @@ class UpdateMatchStatistics extends Command
             ->where('starts_at', '<=', $cutoff)
             ->update([
                 'status' => 'finished',
+                'updated_at' => now(),
+            ]);
+    }
+
+    /**
+     * إزالة روابط البث القديمة من جميع المباريات المنتهية.
+     */
+    private function clearFinishedMatchStreams(): int
+    {
+        return MatchGame::where('status', 'finished')
+            ->whereNotNull('stream_url')
+            ->update([
+                'stream_url' => null,
                 'updated_at' => now(),
             ]);
     }
