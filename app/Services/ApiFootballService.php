@@ -216,6 +216,42 @@ class ApiFootballService
     }
 
     /**
+     * قراءة بيانات المباراة من Cache فقط، دون استهلاك API Requests عند فتح الصفحة.
+     */
+    public function getCachedFixtureData(int $fixtureId): array
+    {
+        if ($fixtureId <= 0) {
+            return ['statistics' => [], 'lineups' => [], 'events' => []];
+        }
+
+        return [
+            'statistics' => Cache::get("api_football_statistics_{$fixtureId}", []),
+            'lineups' => Cache::get("api_football_lineups_{$fixtureId}", []),
+            'events' => Cache::get("api_football_events_{$fixtureId}", []),
+        ];
+    }
+
+    /**
+     * تحديث إحصائيات مباراة واحدة فقط بطلب API واحد، مع Cache لمدة 5 دقائق.
+     */
+    public function refreshStatistics(int $fixtureId): ?array
+    {
+        if ($fixtureId <= 0) {
+            return null;
+        }
+
+        $data = $this->requestEndpoint('fixtures/statistics', [
+            'fixture' => $fixtureId,
+        ]);
+
+        if ($data !== null) {
+            Cache::put("api_football_statistics_{$fixtureId}", $data, now()->addMinutes(5));
+        }
+
+        return $data;
+    }
+
+    /**
      * جلب الإحصائيات والتشكيلة والأحداث.
      */
     public function getFixtureData(int $fixtureId): array
