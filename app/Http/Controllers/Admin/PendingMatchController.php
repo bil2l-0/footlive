@@ -126,31 +126,31 @@ class PendingMatchController extends Controller
         $competitionDetails = [
             'botolapro' => [
                 'country' => 'morocco',
-                'logo' => 'storage/competitions/flag-morocco.svg',
+                'flag' => 'storage/competitions/flag-morocco.svg',
             ],
             'laliga' => [
                 'country' => 'spain',
-                'logo' => 'storage/competitions/flag-spain.svg',
+                'flag' => 'storage/competitions/flag-spain.svg',
             ],
             'premierleague' => [
                 'country' => 'england',
-                'logo' => 'storage/competitions/flag-england.svg',
+                'flag' => 'storage/competitions/flag-england.svg',
             ],
             'seriea' => [
                 'country' => 'italy',
-                'logo' => 'storage/competitions/flag-italy.svg',
+                'flag' => 'storage/competitions/flag-italy.svg',
             ],
             'bundesliga' => [
                 'country' => 'germany',
-                'logo' => 'storage/competitions/flag-germany.svg',
+                'flag' => 'storage/competitions/flag-germany.svg',
             ],
             'ligue1' => [
                 'country' => 'france',
-                'logo' => 'storage/competitions/flag-france.svg',
+                'flag' => 'storage/competitions/flag-france.svg',
             ],
             'egyptianpremierleague' => [
                 'country' => 'egypt',
-                'logo' => 'storage/competitions/flag-egypt.svg',
+                'flag' => 'storage/competitions/flag-egypt.svg',
             ],
 
             'uefachampionsleague' => [
@@ -179,7 +179,8 @@ class PendingMatchController extends Controller
 
         $country = $country ?: ($details['country'] ?? null);
 
-        $competitionLogo = $logo ?: ($details['logo'] ?? null);
+        $competitionLogo = $logo;
+        $countryFlag = $countryFlag ?: ($details['flag'] ?? null);
 
         foreach (Competition::all() as $competition) {
             if ($this->normalizeName($competition->name) === $normalized) {
