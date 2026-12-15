@@ -173,6 +173,18 @@
                 value="{{ old('competition_logo') }}">
 
             <img class="preview" alt="معاينة لوغو البطولة">
+            <label>لوغو الفريق الضيف (من ملفات الجهاز)</label>
+            <input type="file" name="away_team_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
+            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
+            <img class="preview file-preview" alt="معاينة لوغو الفريق الضيف" >
+            <label>لوغو الفريق المستضيف (من ملفات الجهاز)</label>
+            <input type="file" name="home_team_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
+            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
+            <img class="preview file-preview" alt="معاينة لوغو الفريق المستضيف" >
+            <label>لوغو البطولة (من ملفات الجهاز)</label>
+            <input type="file" name="competition_logo_file" class="logo-file-input" accept="image/png,image/jpeg,image/webp">
+            <p class="hint">الصيغ المقبولة: PNG أو JPG أو WEBP، الحجم الأقصى 5MB.</p>
+            <img class="preview file-preview" alt="معاينة لوغو البطولة" >
         </div>
 
         <div class="section">
@@ -343,6 +355,16 @@
         if (input.value.trim()) {
             updatePreview();
         }
+    });
+
+    document.querySelectorAll('.logo-file-input').forEach(input => {
+        const preview = input.nextElementSibling.nextElementSibling;
+        input.addEventListener('change', function () {
+            const file = this.files && this.files[0];
+            if (!file) return;
+            preview.src = URL.createObjectURL(file);
+            preview.style.display = 'block';
+        });
     });
 </script>
 
