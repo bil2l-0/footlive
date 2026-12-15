@@ -483,9 +483,10 @@ class TvsiirMatchImporter
                     $tomorrowEnd,
                     &$result
                 ) {
-                     $missingMatches = PendingMatch::where(function ($query) {
-                    $query->where('source_url', 'like', '%tvsiir.co/%')
-                      ->orWhere('source_url', 'like', '%tvsiiir.co/%');
+                    $missingMatches = PendingMatch::where(function ($query) {
+                        $query->where('source_url', 'like', '%tvsiir.co/%')
+                            ->orWhere('source_url', 'like', '%tvsiiir.co/%')
+                            ->orWhere('source_url', 'like', '%siiiir.kora-live.app/%');
                     })
                     ->whereBetween('starts_at', [
                         $todayStart,
