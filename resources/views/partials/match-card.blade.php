@@ -14,7 +14,7 @@
     $hasStream = !empty($match->stream_url);
     $isFinished = $match->status === 'finished';
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
-    $isLive = $match->status === 'live' || ($hasStream && $kickoffReached);
+    $isLive = !$isFinished && ($match->status === 'live' || ($hasStream && $kickoffReached));
     $isReady = $hasStream && !$kickoffReached && !$isFinished;
     $isLiveOrFinished = $isLive || $isFinished;
 
