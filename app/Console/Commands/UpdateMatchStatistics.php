@@ -159,7 +159,7 @@ class UpdateMatchStatistics extends Command
                 Cache::put(
                     "api_football_events_last_refresh_{$fixtureId}",
                     now()->timestamp,
-                    now()->addHours($events === null ? 1 : 24)
+                    now()->addMinutes($events === null ? 60 : 15)
                 );
 
                 if ($events === null) {
@@ -202,7 +202,7 @@ class UpdateMatchStatistics extends Command
                 Cache::put(
                     "api_football_lineups_last_refresh_{$fixtureId}",
                     now()->timestamp,
-                    now()->addHours($lineups === null ? 1 : 24)
+                    now()->addMinutes($lineups === null ? 60 : (empty($lineups) ? 15 : 1440))
                 );
 
                 if ($lineups === null) {
