@@ -236,13 +236,18 @@ function extractFixtureScore(fixtureText, match) {
 }
 
 function extractScore(text, match, fixtureText) {
+  // The fixture score shown while a shootout is underway is the penalty tally,
+  // not the regular-time score. The About paragraph can repeat that same
+  // misleading tally, so never save either as the match score.
+  if (/\b(Penalties|Penalty Shootout)\b/i.test(String(fixtureText || ""))) return null;
   return extractAboutScore(text, match) || extractFixtureScore(fixtureText, match);
 }
 
 function extractStatus(text, match, fixtureText) {
   const source = String(fixtureText || "").replace(/\s+/g, " ").trim();
+  // Check terminal states before the generic word "Penalties".
+  if (/\b(After Penalties|Ended|Just Ended|Finished|Full Time)\b/i.test(source)) return "finished";
   if (/\b(Penalties|Penalty Shootout|Extra Time|Live|In Play|\d{1,3}\s*['′’]|\d{1,3}:\d{2})\b/i.test(source)) return "live";
-  if (/\b(Ended|Just Ended|Finished|Full Time|After Penalties)\b/i.test(source)) return "finished";
   if (/\b(Postponed)\b/i.test(source)) return "postponed";
   if (/\b(Suspended)\b/i.test(source)) return "suspended";
   if (/\b(Cancelled|Canceled)\b/i.test(source)) return "cancelled";
