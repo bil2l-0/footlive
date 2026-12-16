@@ -63,7 +63,7 @@ class SyncKoraLiveMatches extends Command
                 }
 
                 $alreadyLinked = MatchGame::where('koralive_match_id', (string) $link['id'])
-                    ->whereKeyNot($match->id)
+                    ->where('id', '!=', $match->id)
                     ->exists();
                 if ($alreadyLinked) {
                     continue;
