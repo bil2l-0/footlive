@@ -91,9 +91,19 @@ function extractScore(text) {
 }
 
 function extractStatus(text) {
+  const explicit = text.match(/(?:^|\n)\s*(?:Match\s+)?Status\s*:?\s*(Live|In Play|1st Half|2nd Half|Half Time|HT|Extra Time|Ended|Finished|Full Time|Not started|Scheduled|Upcoming|Postponed|Suspended|Cancelled|Canceled)\b/i);
+  if (explicit) {
+    const value = explicit[1].toLowerCase();
+    if (["ended", "finished", "full time"].includes(value)) return "finished";
+    if (["live", "in play", "1st half", "2nd half", "half time", "ht", "extra time"].includes(value)) return "live";
+    if (["not started", "scheduled", "upcoming"].includes(value)) return "scheduled";
+    if (value === "postponed") return "postponed";
+    if (value === "suspended") return "suspended";
+    return "cancelled";
+  }
   if (/\b(Full Time|Match Finished|Ended|Finished)\b/i.test(text)) return "finished";
-  if (/\b(Live|In Play|1st Half|2nd Half|Half Time|HT|Extra Time)\b/i.test(text)) return "live";
-  if (/\b(Not started|Not Started|Scheduled|Upcoming)\b/i.test(text)) return "scheduled";
+  if (/\b(In Play|1st Half|2nd Half|Half Time|Extra Time)\b/i.test(text) || /(?:^|\n)\s*Live\s*(?:\n|$)/i.test(text)) return "live";
+  if (/\b(Not started|Scheduled|Upcoming)\b/i.test(text)) return "scheduled";
   if (/\b(Postponed)\b/i.test(text)) return "postponed";
   if (/\b(Suspended)\b/i.test(text)) return "suspended";
   if (/\b(Cancelled|Canceled)\b/i.test(text)) return "cancelled";
