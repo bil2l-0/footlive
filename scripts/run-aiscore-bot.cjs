@@ -160,28 +160,24 @@ function firstLabel(text, label) {
 }
 
 function extractScore(text) {
-  const scoreSection = section(text, ["Score"], ["Venue", "Stadium", "Referee", "Status", "Lineups", "Stats", "Statistics", "Live"]);
-  const m = (scoreSection || text.slice(0, 1800)).match(/\b(\d{1,2})\s*[-:]\s*(\d{1,2})\b/);
-  return m ? { home: Number(m[1]), away: Number(m[2]) } : null;
+  // The score belongs to the match header, not H2H/news scores lower on the page.
+  const header = text.slice(0, 1100);
+  const match = header.match(/(?:^|\\n)\\s*(\\d{1,2})\\s*\\n\\s*[-–]\\s*\\n\\s*(\\d{1,2})\\s*(?:\\n|$)/);
+  if (match) return { home: Number(match[1]), away: Number(match[2]) };
+  const inline = header.match(/\\b(\\d{1,2})\\s*[-–:]\\s*(\\d{1,2})\\b/);
+  return inline ? { home: Number(inline[1]), away: Number(inline[2]) } : null;
 }
 
 function extractStatus(text) {
-  const explicit = text.match(/(?:^|\n)\s*(?:Match\s+)?Status\s*:?\s*(Live|In Play|1st Half|2nd Half|Half Time|HT|Extra Time|Ended|Finished|Full Time|Not started|Scheduled|Upcoming|Postponed|Suspended|Cancelled|Canceled)\b/i);
-  if (explicit) {
-    const value = explicit[1].toLowerCase();
-    if (["ended", "finished", "full time"].includes(value)) return "finished";
-    if (["live", "in play", "1st half", "2nd half", "half time", "ht", "extra time"].includes(value)) return "live";
-    if (["not started", "scheduled", "upcoming"].includes(value)) return "scheduled";
-    if (value === "postponed") return "postponed";
-    if (value === "suspended") return "suspended";
-    return "cancelled";
-  }
-  if (/\b(Full Time|Match Finished|Ended|Finished)\b/i.test(text)) return "finished";
-  if (/\b(In Play|1st Half|2nd Half|Half Time|Extra Time)\b/i.test(text) || /(?:^|\n)\s*Live\s*(?:\n|$)/i.test(text)) return "live";
-  if (/\b(Not started|Scheduled|Upcoming)\b/i.test(text)) return "scheduled";
-  if (/\b(Postponed)\b/i.test(text)) return "postponed";
-  if (/\b(Suspended)\b/i.test(text)) return "suspended";
-  if (/\b(Cancelled|Canceled)\b/i.test(text)) return "cancelled";
+  // Only inspect the match header. Searching the whole page picked up old
+  // H2H/news fixture statuses and incorrectly changed LIVE matches to FINISHED.
+  const header = text.slice(0, 1100);
+  if (/\\b(Ended|Finished|Full Time|FT)\\b/i.test(header)) return "finished";
+  if (/\\b(Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\\b/i.test(header)) return "live";
+  if (/\\b(Postponed)\\b/i.test(header)) return "postponed";
+  if (/\\b(Suspended)\\b/i.test(header)) return "suspended";
+  if (/\\b(Cancelled|Canceled)\\b/i.test(header)) return "cancelled";
+  if (/\\b(Not started|Scheduled|Upcoming|Tomorrow|Today)\\b/i.test(header)) return "scheduled";
   return null;
 }
 
@@ -192,33 +188,44 @@ function extractMinute(text) {
 
 function extractStatistics(text) {
   const stats = {};
+  // Use the actual match Stats panel, not Key Players or Shot Map summaries.
+  const marker = "\\nStats\\n";
+  const start = text.lastIndexOf(marker);
+  const raw = start >= 0 ? text.slice(start + marker.length) : text;
+  const endMarkers = ["\\nShot Map\\n", "\\nPredictions\\n", "\\nMatch Info\\n", "\\nHead to Head\\n"];
+  let end = raw.length;
+  for (const markerText of endMarkers) {
+    const at = raw.indexOf(markerText);
+    if (at >= 0 && at < end) end = at;
+  }
+  const lines = raw.slice(0, end).replace(/\\u00a0/g, " ").split(/\\n+/).map(x => x.trim()).filter(Boolean);
   const labels = {
-    possession: /(?:ball\s*)?possession/i,
-    shots: /(?:total\s*)?shots(?!\s+on\s+(?:target|goal))/i,
-    shots_on_target: /(?:shots?\s+on\s+(?:target|goal)|on\s+target)/i,
-    corners: /(?:corner\s+kicks|corners)/i,
-    fouls: /fouls/i,
-    yellow_cards: /yellow\s+cards?/i,
-    red_cards: /red\s+cards?/i,
-    offsides: /offsides?/i,
-    saves: /saves?/i,
-    expected_goals: /expected\s+goals|\bxg\b/i,
+    possession: /^(?:ball )?possession$/i,
+    shots: /^(?:total )?shots$/i,
+    shots_on_target: /^(?:shots on target|shots on goal)$/i,
+    shots_off_target: /^(?:shots off target|shots off goal)$/i,
+    blocked_shots: /^blocked shots$/i,
+    corners: /^(?:corner kicks|corners)$/i,
+    fouls: /^fouls$/i,
+    yellow_cards: /^yellow cards?$/i,
+    red_cards: /^red cards?$/i,
+    offsides: /^offsides?$/i,
+    saves: /^saves?$/i,
+    expected_goals: /^(?:expected goals|xg)$/i,
   };
-  const lines = text.replace(/\u00a0/g, " ").split(/\n+/).map((line) => line.trim()).filter(Boolean);
   const numeric = (line) => {
-    const m = String(line || "").match(/^([0-9]+(?:\.[0-9]+)?)(\s*%)?$/);
+    const m = String(line || "").match(/^([0-9]+(?:\\.[0-9]+)?)(\\s*%)?$/);
     return m ? { value: m[1], percent: !!m[2] } : null;
   };
   for (const [key, label] of Object.entries(labels)) {
     for (let i = 0; i < lines.length; i++) {
       if (!label.test(lines[i])) continue;
-      // 365Scores places home and away values on separate lines around the label.
       let before = null, after = null;
-      for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
+      for (let j = i - 1; j >= Math.max(0, i - 2); j--) {
         before = numeric(lines[j]);
         if (before) break;
       }
-      for (let j = i + 1; j <= Math.min(lines.length - 1, i + 4); j++) {
+      for (let j = i + 1; j <= Math.min(lines.length - 1, i + 2); j++) {
         after = numeric(lines[j]);
         if (after) break;
       }
@@ -235,84 +242,91 @@ function extractStatistics(text) {
 }
 
 function extractLineups(text, homeName, awayName) {
-  const raw = section(text, ["Expected lineups", "Lineups", "Line-up"], ["Match statistics", "Statistics", "Live text", "Match insights", "Stadium", "Referee"]);
-  if (!raw) return [];
-  const lines = raw.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  // Restrict parsing to the Lineups panel. The previous broad section included
+  // commentary, key players and unrelated page text as fake player names.
+  const lines = text.replace(/\\u00a0/g, " ").split(/\\n+/).map(x => x.trim()).filter(Boolean);
+  const navIndex = lines.findIndex((x, i) => /^Lineups$/i.test(x) && i < 45);
+  if (navIndex < 0) return [];
+  let start = navIndex + 1;
+  // Skip the tab navigation and find the actual team heading.
+  while (start < lines.length && !teamMatches(lines[start], homeName) && !teamMatches(lines[start], awayName)) start++;
+  if (start >= lines.length) return [];
   const result = [];
   let current = null;
-  for (const line of lines) {
-    const clean = line.replace(/\s+/g, " ").trim();
-    const n = normalize(clean);
-    const isHome = n.includes(normalize(homeName));
-    const isAway = n.includes(normalize(awayName));
+  for (let i = start; i < lines.length; i++) {
+    const clean = lines[i].replace(/\\s+/g, " ").trim();
+    if (/^(Stats|Trends|News|Head to Head|Commentary|Match Events|Key Players|Match Info)$/i.test(clean)) break;
+    const isHome = teamMatches(clean, homeName) && clean.length < 80;
+    const isAway = teamMatches(clean, awayName) && clean.length < 80;
     if (isHome || isAway) {
-      current = { team: isHome ? homeName : awayName, formation: null, starters: [], substitutes: [] };
+      const teamName = isHome ? homeName : awayName;
+      if (result.some(x => x.team === teamName)) continue;
+      current = { team: teamName, formation: null, starters: [], substitutes: [] };
       result.push(current);
       continue;
     }
     if (!current) continue;
-    const formation = clean.match(/\b(4-\d-\d(?:-\d)?|3-\d-\d(?:-\d)?|5-\d-\d(?:-\d)?)\b/);
-    if (formation) current.formation = formation[1];
-    if (/substitutes|bench|reserve/i.test(clean)) {
-      current._subs = true;
+    const formation = clean.match(/\\b(4-\\d-\\d(?:-\\d)?|3-\\d-\\d(?:-\\d)?|5-\\d-\\d(?:-\\d)?)\\b/);
+    if (formation) { current.formation = formation[1]; continue; }
+    if (/^(substitutes|bench|reserves|starting xi|starting lineup|formation)$/i.test(clean)) {
+      if (/substitutes|bench|reserves/i.test(clean)) current._subs = true;
       continue;
     }
-    if (/expected lineups|lineups|starting xi|starting lineup|formation/i.test(clean)) continue;
-    if (clean.length > 1 && clean.length < 90 && !/^\d{1,2}:\d{2}$/.test(clean)) {
+    // Only accept plausible player-name rows, never stats, minutes or labels.
+    if (
+      clean.length >= 3 && clean.length <= 55 &&
+      !/^\\d+(?:\\.\\d+)?%?$/.test(clean) &&
+      !/^\\d{1,2}:\\d{2}$/.test(clean) &&
+      !/^(goalkeeper|defender|midfielder|attacker|coach|captain|lineups?)$/i.test(clean) &&
+      !/^(substitutes|bench|reserves|starting xi|starting lineup)$/i.test(clean)
+    ) {
       (current._subs ? current.substitutes : current.starters).push(clean);
     }
   }
-  return result.slice(0, 2).map(({ _subs, ...team }) => team);
+  return result.length === 2 ? result.map(({ _subs, ...team }) => team) : [];
 }
 
 function extractEvents(text, homeName, awayName) {
-  const raw = section(text, ["Live text", "Match events", "Events"], ["Match insights", "Last updated", "Statistics", "Lineups"]);
-  if (!raw) return [];
+  const lines = text.replace(/\\u00a0/g, " ").split(/\\n+/).map(x => x.trim()).filter(Boolean);
   const events = [];
-  for (const line of raw.split(/\n+/).map((x) => x.trim()).filter(Boolean)) {
-    const minuteMatch = line.match(/^(\d{1,3})\s*(?:'|′|’)\s*(.*)$/);
-    if (!minuteMatch) continue;
-    const detail = minuteMatch[2].trim();
-    if (!detail) continue;
+  const seen = new Set();
+  const isMinute = (line) => {
+    const m = line.match(/^(?:\\+\\s*)?(\\d{1,3})\\s*(?:'|′|’)(?:\\s*\\+\\s*\\d+)?$/);
+    return m ? Number(m[1]) : null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const minute = isMinute(lines[i]);
+    if (minute === null || minute > 150) continue;
+    const following = [];
+    for (let j = i + 1; j < Math.min(lines.length, i + 5); j++) {
+      if (isMinute(lines[j]) !== null) break;
+      if (/^(?:Commentary|Live|All|Top|Halftime|Match Events|Key Players|See All)$/i.test(lines[j])) continue;
+      if (/^\\d{1,3}$/.test(lines[j])) continue;
+      following.push(lines[j]);
+    }
+    const detail = following.find(x => /\\b(goal|scor|foul|card|substitut|penalt|offside|corner|save|miss|var|kick|assist|yellow|red)\\b/i.test(x))
+      || following.slice(0, 2).join(" / ");
+    if (!detail || detail.length < 3) continue;
+    const key = minute + "|" + detail.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
     const lower = detail.toLowerCase();
     let type = "Other";
-    if (/\b(goal|scored|scores|penalty goal|own goal)\b/.test(lower)) type = "Goal";
-    else if (/\b(yellow card|red card|booked)\b/.test(lower)) type = "Card";
-    else if (/\b(substitution|substituted|replaced)\b/.test(lower)) type = "subst";
-    else if (/\b(var|video assistant)\b/.test(lower)) type = "Var";
-    const ownGoal = /\b(own goal|og)\b/.test(lower);
-    const penalty = /\b(penalty|pen\.)\b/.test(lower);
-    const missedPenalty = penalty && /\b(missed|saved|miss)\b/.test(lower);
-    let scorerText = detail;
-    for (const teamName of [homeName, awayName]) {
-      if (teamName) {
-        const teamIndex = scorerText.toLowerCase().indexOf(teamName.toLowerCase());
-        if (teamIndex >= 0) {
-          scorerText = scorerText.slice(0, teamIndex) + " " + scorerText.slice(teamIndex + teamName.length);
-        }
-      }
-    }
-    scorerText = scorerText
-      .replace(/^(?:goal!?|penalty goal|own goal|scored)\s*[:\-!]?\s*/i, "")
-      .replace(/^[\s:—–-]+/, "")
-      .replace(/\b(?:penalty|own goal|og|goal)\b/ig, " ")
-      .trim();
-    const playerMatch =
-      scorerText.match(/^([A-Za-z][A-Za-z .'-]{1,50}?)(?:\s*[-–—,(]|$)/) ||
-      detail.match(/^([A-Za-z][A-Za-z .'-]{1,50})\s+(?:scores|scored)\b/i);
-    const normalizedLine = normalize(line);
-    const teamName = normalizedLine.includes(normalize(homeName)) ? homeName :
-      (normalizedLine.includes(normalize(awayName)) ? awayName : null);
+    if (/\\b(goal|scored|scores|own goal)\\b/.test(lower)) type = "Goal";
+    else if (/\\b(yellow card|red card|booked)\\b/.test(lower)) type = "Card";
+    else if (/\\b(substitution|substituted|replaced)\\b/.test(lower)) type = "subst";
+    else if (/\\b(var|video assistant)\\b/.test(lower)) type = "Var";
+    const teamName = teamMatches(detail, homeName) ? homeName : (teamMatches(detail, awayName) ? awayName : null);
     events.push({
-      time: { elapsed: Number(minuteMatch[1]), extra: null },
+      time: { elapsed: minute, extra: null },
       type,
       detail,
-      player: { name: playerMatch ? playerMatch[1].trim() : null },
+      player: { name: null },
       team: { name: teamName },
-      comments: ownGoal ? "هدف عكسي" : (missedPenalty ? "ضربة جزاء ضائعة" : (penalty ? "ضربة جزاء" : null)),
-      own_goal: ownGoal,
-      penalty,
-      missed_penalty: missedPenalty,
+      comments: null,
+      own_goal: /\\bown goal\\b/i.test(detail),
+      penalty: /\\bpenalt\\b/i.test(detail),
+      missed_penalty: /\\b(penalty|pen\\.)\\b.*\\b(missed|saved|miss)\\b/i.test(detail),
     });
   }
   return events;
@@ -328,7 +342,7 @@ function parseMatch(text, url, id, match) {
     status: extractStatus(normalizedText),
     score: extractScore(normalizedText),
     minute: extractMinute(normalizedText),
-    stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium"),
+    stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const i = normalizedText.indexOf("\\nReferee\\n"); return i >= 0 ? (normalizedText.slice(i + 9).split("\\n").find(x => x.trim() && !/^Capacity:/i.test(x)) || null) : null; })(),
     referee: firstLabel(normalizedText, "Referee"),
     statistics: extractStatistics(normalizedText),
     lineups: extractLineups(normalizedText, match.home_team_name, match.away_team_name),
