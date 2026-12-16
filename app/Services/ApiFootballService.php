@@ -259,7 +259,7 @@ class ApiFootballService
     /**
      * تحديث أحداث المباراة فقط. تُحفظ مؤقتاً حتى لا تتكرر الطلبات عند كل دورة.
      */
-    public function refreshEvents(int $fixtureId): ?array
+    public function refreshEvents(int $fixtureId, int $cacheMinutes = 15): ?array
     {
         if ($fixtureId <= 0) {
             return null;
@@ -273,7 +273,7 @@ class ApiFootballService
             Cache::put(
                 "api_football_events_{$fixtureId}",
                 $data,
-                now()->addMinutes(15)
+                now()->addMinutes(max(1, $cacheMinutes))
             );
         }
 
