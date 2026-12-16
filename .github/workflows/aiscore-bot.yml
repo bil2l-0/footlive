@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/run-aiscore-bot.cjs'
+      - 'routes/api.php'
       - '.github/workflows/aiscore-bot.yml'
 
 concurrency:
