@@ -192,21 +192,40 @@ function extractStatistics(text) {
     fouls: /fouls/i,
     yellow_cards: /yellow\s+cards?/i,
     red_cards: /red\s+cards?/i,
+    offsides: /offsides?/i,
+    saves: /saves?/i,
+    expected_goals: /expected\s+goals|\bxg\b/i,
   };
   const lines = text.replace(/\u00a0/g, " ").split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const numeric = (line) => {
+    const m = String(line || "").match(/^([0-9]+(?:\.[0-9]+)?)(\s*%)?$/);
+    return m ? { value: m[1], percent: !!m[2] } : null;
+  };
   for (const [key, label] of Object.entries(labels)) {
     for (let i = 0; i < lines.length; i++) {
       if (!label.test(lines[i])) continue;
-      const sample = lines.slice(i, Math.min(lines.length, i + 4)).join(" ");
-      const pair = sample.match(/(?:^|[^\d])(\d{1,3})(\s*%?)\s*(?:[-–—:|]\s*|\s+)(\d{1,3})(\s*%?)(?:$|[^\d])/);
-      if (!pair) continue;
-      const percent = key === "possession" || /%/.test(pair[2] + pair[4]);
-      stats[key] = { home: percent ? pair[1] + "%" : Number(pair[1]), away: percent ? pair[3] + "%" : Number(pair[3]) };
+      // 365Scores places home and away values on separate lines around the label.
+      let before = null, after = null;
+      for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
+        before = numeric(lines[j]);
+        if (before) break;
+      }
+      for (let j = i + 1; j <= Math.min(lines.length - 1, i + 4); j++) {
+        after = numeric(lines[j]);
+        if (after) break;
+      }
+      if (!before || !after) continue;
+      const percent = key === "possession" || before.percent || after.percent;
+      stats[key] = {
+        home: percent ? before.value + "%" : Number(before.value),
+        away: percent ? after.value + "%" : Number(after.value),
+      };
       break;
     }
   }
   return stats;
 }
+
 function extractLineups(text, homeName, awayName) {
   const raw = section(text, ["Expected lineups", "Lineups", "Line-up"], ["Match statistics", "Statistics", "Live text", "Match insights", "Stadium", "Referee"]);
   if (!raw) return [];
