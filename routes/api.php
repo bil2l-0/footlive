@@ -404,9 +404,14 @@ Route::post('/bot/save-koralive-data', function (Request $request) use ($authent
 
     // Never regress a finished match and never touch stream_url.
     $sourceStatus = $source['status'] ?? null;
-    if ($match->status !== 'finished' && in_array($sourceStatus, [
-        'scheduled', 'live', 'finished', 'postponed', 'cancelled', 'suspended',
-    ], true)) {
+    $mustNotRegressLive = $match->status === 'live' && $sourceStatus === 'scheduled';
+    if (
+        $match->status !== 'finished'
+        && !$mustNotRegressLive
+        && in_array($sourceStatus, [
+            'scheduled', 'live', 'finished', 'postponed', 'cancelled', 'suspended',
+        ], true)
+    ) {
         $match->status = $sourceStatus;
     }
 
