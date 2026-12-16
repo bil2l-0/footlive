@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use Illuminate\\Support\\Facades\\Http;
-use Illuminate\\Support\\Str;
-use Illuminate\\Support\\Facades\\Log;
+use Illuminate\Support\\Facades\\Http;
+use Illuminate\Support\\Str;
+use Illuminate\Support\\Facades\\Log;
 use Throwable;
 
 class KoraLiveService
@@ -19,17 +19,17 @@ class KoraLiveService
         ])->timeout(25)->get($this->baseUrl . '/en');
 
         if (!$response->successful()) {
-            throw new \\RuntimeException('KoraLive homepage HTTP ' . $response->status());
+            throw new \RuntimeException('KoraLive homepage HTTP ' . $response->status());
         }
 
         $html = $response->body();
-        $dom = new \\DOMDocument();
+        $dom = new \DOMDocument();
 
         libxml_use_internal_errors(true);
         $dom->loadHTML('<?xml encoding="UTF-8">' . $html);
         libxml_clear_errors();
 
-        $xpath = new \\DOMXPath($dom);
+        $xpath = new \DOMXPath($dom);
         $links = [];
 
         foreach ($xpath->query('//a[@href]') as $anchor) {
@@ -76,7 +76,7 @@ class KoraLiveService
             // Keep block boundaries so labels, events and statistic snapshots remain parseable.
             $html = preg_replace('~<br[^>]*>~i', "\\n", $html) ?? $html;
             $html = preg_replace('~</(p|div|li|h[1-6]|section|article|tr)>~i', "\\n", $html) ?? $html;
-            $dom = new \\DOMDocument();
+            $dom = new \DOMDocument();
 
             libxml_use_internal_errors(true);
             $dom->loadHTML('<?xml encoding="UTF-8">' . $html);
