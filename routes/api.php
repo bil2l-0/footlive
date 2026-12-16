@@ -179,37 +179,8 @@ Route::post('/bot/save-stream', function (
         $match->stream_url = $url;
     }
 
-    // Update status even when the stream URL was already saved.
-    if ($match->status !== 'finished') {
-
-        $now = now();
-
-        // Fallback finish applies only to matches without an API fixture.
-        // Keep API-linked matches governed by the official fixture status.
-        $finishedCutoff = $now->copy()->subMinutes(145);
-
-        if (
-            empty($match->api_fixture_id) &&
-            $match->starts_at &&
-            $match->starts_at->lte($finishedCutoff)
-        ) {
-            $match->status = 'finished';
-            $match->stream_url = null;
-
-        } elseif (
-            !empty($match->stream_url) &&
-            $match->starts_at &&
-            $match->starts_at->lte($now)
-        ) {
-            // A discovered stream + kickoff reached = LIVE.
-            $match->status = 'live';
-            $match->home_score ??= 0;
-            $match->away_score ??= 0;
-
-        } elseif (empty($match->api_fixture_id)) {
-            $match->status = 'scheduled';
-        }
-    }
+    // Flashscore is the sole owner of match status and score.
+    // SirTV may save the player URL, but must never change core match data.
 
     $match->save();
 
@@ -230,88 +201,13 @@ Route::post('/bot/update-match-statuses', function (
         return response()->json(['message' => 'Unauthorized'], 401);
     }
 
-    $now = now();
-    // Fallback only for matches not linked to API-Football.
-    // 145 minutes allows normal time, stoppage time and extra time.
-    $finishedCutoff = $now->copy()->subMinutes(145);
-
-    $matches = MatchGame::query()
-        ->where(function ($query) {
-            $query->whereNull('status')
-                ->orWhere('status', '!=', 'finished');
-        })
-        ->whereNull('api_fixture_id')
-        ->whereNotNull('starts_at')
-        ->get();
-
-    $updated = 0;
-    $autoFinished = 0;
-    $live = 0;
-
-    foreach ($matches as $match) {
-
-        // Finish matches automatically after 2 hours.
-        if ($match->starts_at->lte($finishedCutoff)) {
-            $match->status = 'finished';
-            $match->stream_url = null;
-            $match->save();
-
-            $updated++;
-            $autoFinished++;
-            continue;
-        }
-
-        // A saved stream + kickoff reached = LIVE.
-        // This applies to API-linked matches too.
-        if (
-            !empty($match->stream_url) &&
-            $match->starts_at->lte($now)
-        ) {
-            $match->status = 'live';
-            $match->home_score ??= 0;
-            $match->away_score ??= 0;
-
-            if ($match->isDirty()) {
-                $match->save();
-                $updated++;
-            }
-
-            $live++;
-            continue;
-        }
-
-        // API-linked matches without a live stream
-        // keep their API status.
-        if (!empty($match->api_fixture_id)) {
-            continue;
-        }
-
-        // Matches without a stream remain scheduled.
-        if (empty($match->stream_url)) {
-            if ($match->status !== 'scheduled') {
-                $match->status = 'scheduled';
-                $match->save();
-                $updated++;
-            }
-
-            continue;
-        }
-
-        // Stream exists but kickoff has not arrived.
-        $match->status = 'scheduled';
-
-        if ($match->isDirty()) {
-            $match->save();
-            $updated++;
-        }
-    }
-
+    // Keep this endpoint for compatibility with existing SirTV bot versions.
+    // Match status is exclusively synchronized by Flashscore.
     return response()->json([
         'status' => 'success',
-        'updated' => $updated,
-        'auto_finished_after_two_hours' => $autoFinished,
-        'live_matches_without_api' => $live,
-        'checked_at' => $now->toIso8601String(),
+        'updated' => 0,
+        'message' => 'Automatic status updates are disabled; Flashscore is authoritative.',
+        'checked_at' => now()->toIso8601String(),
     ]);
 });
 
