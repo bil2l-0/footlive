@@ -107,7 +107,8 @@
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isScheduled = in_array($status, $scheduledStatuses, true);
     $isFinished = in_array($status, $finishedStatuses, true);
-    $isLive = in_array($status, $liveStatuses, true) || ($hasStream && $kickoffReached);
+    // Only Flashscore's stored status can mark a match as live.
+    $isLive = in_array($status, $liveStatuses, true);
     $isReady = $hasStream && !$kickoffReached && !$isFinished;
 
     if ($isReady) {
