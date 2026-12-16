@@ -62,6 +62,13 @@ class SyncKoraLiveMatches extends Command
                     continue;
                 }
 
+                $alreadyLinked = MatchGame::where('koralive_match_id', (string) $link['id'])
+                    ->whereKeyNot($match->id)
+                    ->exists();
+                if ($alreadyLinked) {
+                    continue;
+                }
+
                 $data = $kora->fetchMatch((string) $link['id'], $link['url']);
                 $checked++;
 
