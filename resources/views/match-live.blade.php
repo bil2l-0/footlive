@@ -82,11 +82,11 @@
         return [
             'team' => ['name' => $team['team'] ?? 'الفريق'],
             'formation' => $team['formation'] ?? null,
-            'startXI' => collect($team['starters'] ?? [])->map(fn ($name) => [
-                'player' => ['name' => $name],
+            'startXI' => collect($team['starters'] ?? [])->map(fn ($player) => [
+                'player' => is_array($player) ? $player : ['name' => $player],
             ])->all(),
-            'substitutes' => collect($team['substitutes'] ?? [])->map(fn ($name) => [
-                'player' => ['name' => $name],
+            'substitutes' => collect($team['substitutes'] ?? [])->map(fn ($player) => [
+                'player' => is_array($player) ? $player : ['name' => $player],
             ])->all(),
         ];
     });
