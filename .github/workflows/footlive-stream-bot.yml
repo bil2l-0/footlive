@@ -38,6 +38,7 @@ jobs:
         run: npx puppeteer browsers install chrome
 
       - name: Update match statuses
+        continue-on-error: true
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: |
@@ -49,6 +50,7 @@ jobs:
             https://footlive.ethiodeploy.xyz/api/bot/update-match-statuses
 
       - name: Run Laravel Scheduler
+        continue-on-error: true
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: |
