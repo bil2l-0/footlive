@@ -142,6 +142,13 @@ class UpdateMatchStatistics extends Command
                 }
             }
 
+            // Flashscore controls match status. Once it marks a match finished,
+            // remove its saved SirTV player URL without making any API request.
+            $clearedStreams = $this->clearFinishedMatchStreams();
+            if ($clearedStreams > 0) {
+                $this->info("Removed {$clearedStreams} finished-match stream URL(s).");
+            }
+
             $this->newLine();
 
             $this->info(
