@@ -454,15 +454,16 @@ function parseMatch(text, url, id, match) {
 
         for (const name of tabNames) {
           try {
-            if (page.url() !== expectedMatchUrl) {
+            if (new URL(page.url()).pathname !== new URL(expectedMatchUrl).pathname) {
               await page.goto(expectedMatchUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
               await sleep(1800);
             }
-            const clicked = await clickMatchTab(page, name, expectedMatchUrl);
-            if (!clicked) {
-              console.log("Match-page tab not found (skipped):", name, "URL:", page.url());
+            const clickResult = await clickMatchTab(page, name, expectedMatchUrl);
+            if (!clickResult?.clicked) {
+              console.log("Match-page tab not found (skipped):", name, "URL:", page.url(), "candidates:", clickResult?.candidates ?? 0);
               continue;
             }
+            console.log("Clicked match-page tab:", name, "candidates:", clickResult.candidates, "class:", clickResult.className);
             await sleep(1200);
             const actualPath = new URL(page.url()).pathname;
             const expectedPath = new URL(expectedMatchUrl).pathname;
