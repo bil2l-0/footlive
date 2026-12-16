@@ -69,7 +69,10 @@ Route::get('/bot/stream-candidates', function (
             now()->subHours(3),
             now()->addMinutes(30),
         ])
-        ->whereIn('status', ['scheduled', 'live'])
+        ->where(function ($query) {
+            $query->whereNull('status')
+                ->orWhere('status', '!=', 'finished');
+        })
         ->orderBy('starts_at')
         ->get();
 
@@ -176,20 +179,43 @@ Route::post('/bot/save-stream', function (
         $match->stream_url = $url;
     }
 
-    // Before kickoff, keep the match scheduled; the UI displays
-    // "تبدأ قريباً" while a stream is ready. At kickoff, SirTV's
-    // status checker changes it to live.
-    if ($match->starts_at && $match->starts_at->isFuture() && $match->status !== 'finished') {
-        $match->status = 'scheduled';
-    } elseif ($match->starts_at && !$match->starts_at->isFuture() && $match->status !== 'finished') {
-        $match->status = 'live';
+    // Update status even when the stream URL was already saved.
+    if ($match->status !== 'finished') {
+
+        $now = now();
+
+        // Fallback finish applies only to matches without an API fixture.
+        // Keep API-linked matches governed by the official fixture status.
+        $finishedCutoff = $now->copy()->subMinutes(145);
+
+        if (
+            empty($match->api_fixture_id) &&
+            $match->starts_at &&
+            $match->starts_at->lte($finishedCutoff)
+        ) {
+            $match->status = 'finished';
+            $match->stream_url = null;
+
+        } elseif (
+            !empty($match->stream_url) &&
+            $match->starts_at &&
+            $match->starts_at->lte($now)
+        ) {
+            // A discovered stream + kickoff reached = LIVE.
+            $match->status = 'live';
+            $match->home_score ??= 0;
+            $match->away_score ??= 0;
+
+        } elseif (empty($match->api_fixture_id)) {
+            $match->status = 'scheduled';
+        }
     }
 
     $match->save();
 
     return response()->json([
         'status' => 'success',
-        'message' => 'Stream URL saved. Match status remains controlled by Flashscore.',
+        'message' => 'Stream checked and match status updated.',
         'match_game_id' => $match->id,
         'match_status' => $match->status,
         'stream_saved' => !empty($match->stream_url),
@@ -204,23 +230,88 @@ Route::post('/bot/update-match-statuses', function (
         return response()->json(['message' => 'Unauthorized'], 401);
     }
 
-    // SirTV controls the transition for matches with a discovered stream:
-    // they become live only when their scheduled kickoff time has arrived.
-    $updated = MatchGame::query()
-        ->whereNotNull('stream_url')
+    $now = now();
+    // Fallback only for matches not linked to API-Football.
+    // 145 minutes allows normal time, stoppage time and extra time.
+    $finishedCutoff = $now->copy()->subMinutes(145);
+
+    $matches = MatchGame::query()
+        ->where(function ($query) {
+            $query->whereNull('status')
+                ->orWhere('status', '!=', 'finished');
+        })
+        ->whereNull('api_fixture_id')
         ->whereNotNull('starts_at')
-        ->where('starts_at', '<=', now())
-        ->whereIn('status', ['scheduled', 'live'])
-        ->update([
-            'status' => 'live',
-            'updated_at' => now(),
-        ]);
+        ->get();
+
+    $updated = 0;
+    $autoFinished = 0;
+    $live = 0;
+
+    foreach ($matches as $match) {
+
+        // Finish matches automatically after 2 hours.
+        if ($match->starts_at->lte($finishedCutoff)) {
+            $match->status = 'finished';
+            $match->stream_url = null;
+            $match->save();
+
+            $updated++;
+            $autoFinished++;
+            continue;
+        }
+
+        // A saved stream + kickoff reached = LIVE.
+        // This applies to API-linked matches too.
+        if (
+            !empty($match->stream_url) &&
+            $match->starts_at->lte($now)
+        ) {
+            $match->status = 'live';
+            $match->home_score ??= 0;
+            $match->away_score ??= 0;
+
+            if ($match->isDirty()) {
+                $match->save();
+                $updated++;
+            }
+
+            $live++;
+            continue;
+        }
+
+        // API-linked matches without a live stream
+        // keep their API status.
+        if (!empty($match->api_fixture_id)) {
+            continue;
+        }
+
+        // Matches without a stream remain scheduled.
+        if (empty($match->stream_url)) {
+            if ($match->status !== 'scheduled') {
+                $match->status = 'scheduled';
+                $match->save();
+                $updated++;
+            }
+
+            continue;
+        }
+
+        // Stream exists but kickoff has not arrived.
+        $match->status = 'scheduled';
+
+        if ($match->isDirty()) {
+            $match->save();
+            $updated++;
+        }
+    }
 
     return response()->json([
         'status' => 'success',
         'updated' => $updated,
-        'message' => 'Stream-ready matches become live at kickoff.',
-        'checked_at' => now()->toIso8601String(),
+        'auto_finished_after_two_hours' => $autoFinished,
+        'live_matches_without_api' => $live,
+        'checked_at' => $now->toIso8601String(),
     ]);
 });
 
