@@ -1,0 +1,54 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('match_games', function (Blueprint $table) {
+            if (!Schema::hasColumn('match_games', 'flashscore_match_id')) {
+                $table->string('flashscore_match_id')->nullable()->unique();
+            }
+            if (!Schema::hasColumn('match_games', 'referee')) {
+                $table->string('referee')->nullable();
+            }
+            if (!Schema::hasColumn('match_games', 'venue')) {
+                $table->string('venue')->nullable();
+            }
+            if (!Schema::hasColumn('match_games', 'flashscore_updated_at')) {
+                $table->timestamp('flashscore_updated_at')->nullable();
+            }
+        });
+
+        Schema::table('teams', function (Blueprint $table) {
+            if (!Schema::hasColumn('teams', 'flashscore_team_id')) {
+                $table->string('flashscore_team_id')->nullable()->index();
+            }
+        });
+
+        Schema::table('competitions', function (Blueprint $table) {
+            if (!Schema::hasColumn('competitions', 'flashscore_competition_id')) {
+                $table->string('flashscore_competition_id')->nullable()->index();
+            }
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('match_games', function (Blueprint $table) {
+            $table->dropUnique(['flashscore_match_id']);
+            $table->dropColumn(['flashscore_match_id', 'referee', 'venue', 'flashscore_updated_at']);
+        });
+
+        Schema::table('teams', function (Blueprint $table) {
+            $table->dropColumn('flashscore_team_id');
+        });
+
+        Schema::table('competitions', function (Blueprint $table) {
+            $table->dropColumn('flashscore_competition_id');
+        });
+    }
+};
