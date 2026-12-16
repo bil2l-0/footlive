@@ -548,6 +548,13 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                   };
                   const norm = (value) => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
                   const nodes = [...document.querySelectorAll('[class*="field-formation_player_name_container"]')].filter(visible);
+                  const cardDiagnostics = nodes.map((e) => ({
+                    name: (e.innerText || e.textContent || "").trim(),
+                    parentText: (e.parentElement?.innerText || "").trim().slice(0, 180),
+                    parentClass: String(e.parentElement?.className || "").slice(0, 160),
+                    grandparentText: (e.parentElement?.parentElement?.innerText || "").trim().slice(0, 220),
+                    grandparentClass: String(e.parentElement?.parentElement?.className || "").slice(0, 160),
+                  }));
                   const points = names.map((name) => {
                     const wanted = norm(name);
                     const matches = nodes.filter((e) => norm(e.innerText || e.textContent || "") === wanted);
@@ -577,7 +584,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                       grid[player.name] = (rowIndex + 1) + ":" + (columnIndex + 1);
                     });
                   });
-                  return { grid, found: points.length, missing, rows: rows.map((row) => row.players.length) };
+                  return { grid, found: points.length, missing, rows: rows.map((row) => row.players.length), cardDiagnostics };
                 }, parsedTeam.starters.map((player) => player.name));
                 teamLayouts[teamName] = layout.grid;
                 console.log("365Scores confirmed team lineup:", JSON.stringify({
@@ -588,6 +595,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                   positioned: layout.found,
                   pitchRows: layout.rows,
                   missingPositions: layout.missing,
+                  cardDiagnostics: layout.cardDiagnostics,
                 }));
               }
               if (Object.keys(teamPanels).length) panels.Lineups = teamPanels;
