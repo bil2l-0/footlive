@@ -73,6 +73,9 @@ class TvsiirMatchImporter
             'imported' => 0,
             'updated' => 0,
             'skipped' => 0,
+            'skipped_finished' => 0,
+            'skipped_reviewed' => 0,
+            'fallback_team_names' => 0,
             'deleted' => 0,
             'errors' => [],
             'competition_diagnostics' => [],
@@ -159,6 +162,7 @@ class TvsiirMatchImporter
                             str_contains($classes, ' ended ')
                         ) {
                             $result['skipped']++;
+                            $result['skipped_finished']++;
                             continue;
                         }
 
@@ -289,18 +293,24 @@ class TvsiirMatchImporter
                    }
                    
                    if (!$slugNames) {
-                       $cleanupSafe = false;
-                       $result['skipped']++;
-                   
+                       // Keep the fixture in Pending Matches even when the source
+                       // URL no longer contains English team slugs. The source
+                       // team labels are still valid names for manual review.
+                       $slugNames = [
+                           'home' => $homeSourceName,
+                           'away' => $awaySourceName,
+                       ];
+                       $result['fallback_team_names']++;
+
                        Log::warning(
-                           'Tvsiir match skipped: could not extract team names',
+                           'Tvsiir team-name slug unavailable; using source labels',
                            [
                                'external_id' => $externalId,
                                'source_url' => $sourceUrl,
+                               'home' => $homeSourceName,
+                               'away' => $awaySourceName,
                            ]
                        );
-                   
-                       continue;
                    }
 
                         $homeLogo = $this->getLogo(
@@ -335,6 +345,7 @@ class TvsiirMatchImporter
                             ]);
 
                             $result['skipped']++;
+                            $result['skipped_reviewed']++;
                             continue;
                         }
 
