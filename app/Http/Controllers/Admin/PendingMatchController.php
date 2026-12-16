@@ -123,64 +123,11 @@ class PendingMatchController extends Controller
     {
         $normalized = $this->normalizeName($name);
 
-        $competitionDetails = [
-            'botolapro' => [
-                'country' => 'morocco',
-                'flag' => 'storage/competitions/flag-morocco.svg',
-            ],
-            'laliga' => [
-                'country' => 'spain',
-                'flag' => 'storage/competitions/flag-spain.svg',
-            ],
-            'premierleague' => [
-                'country' => 'england',
-                'flag' => 'storage/competitions/flag-england.svg',
-            ],
-            'seriea' => [
-                'country' => 'italy',
-                'flag' => 'storage/competitions/flag-italy.svg',
-            ],
-            'bundesliga' => [
-                'country' => 'germany',
-                'flag' => 'storage/competitions/flag-germany.svg',
-            ],
-            'ligue1' => [
-                'country' => 'france',
-                'flag' => 'storage/competitions/flag-france.svg',
-            ],
-            'egyptianpremierleague' => [
-                'country' => 'egypt',
-                'flag' => 'storage/competitions/flag-egypt.svg',
-            ],
-
-            'uefachampionsleague' => [
-                'country' => null,
-                'logo' => null,
-            ],
-            'uefaeuropaleague' => [
-                'country' => null,
-                'logo' => null,
-            ],
-            'uefaconferenceleague' => [
-                'country' => null,
-                'logo' => null,
-            ],
-            'fifaworldcup' => [
-                'country' => null,
-                'logo' => null,
-            ],
-            'africacupofnations' => [
-                'country' => null,
-                'logo' => null,
-            ],
-        ];
-
-        $details = $competitionDetails[$normalized] ?? null;
-
-        $country = $country ?: ($details['country'] ?? null);
-
+        // Pending SirTV data is only a review candidate. Flashscore supplies
+        // the authoritative competition country, flag and logo after sync.
+        $country = $country ?: null;
         $competitionLogo = $logo;
-        $countryFlag = $countryFlag ?: ($details['flag'] ?? null);
+        $countryFlag = $countryFlag;
 
         foreach (Competition::all() as $competition) {
             if ($this->normalizeName($competition->name) === $normalized) {
@@ -253,7 +200,7 @@ class PendingMatchController extends Controller
             if ($pendingMatch->competition_name) {
                 $competition = $this->findOrCreateCompetition(
                     $pendingMatch->competition_name,
-                    $pendingMatch->competition_logo,
+                    null,
                     null,
                     null
                 );
@@ -261,12 +208,12 @@ class PendingMatchController extends Controller
 
             $homeTeam = $this->findOrCreateTeam(
                 $pendingMatch->home_team_name,
-                $pendingMatch->home_team_logo
+                null
             );
 
             $awayTeam = $this->findOrCreateTeam(
                 $pendingMatch->away_team_name,
-                $pendingMatch->away_team_logo
+                null
             );
 
             $match = MatchGame::firstOrCreate(
