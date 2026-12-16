@@ -258,7 +258,17 @@ function parseMatch(text, url, id, match) {
     await page.setUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36");
     await page.setViewport({ width: 1440, height: 1000 });
     await page.goto(KORA_HOME, { waitUntil: "domcontentloaded", timeout: 60000 });
-    await sleep(3500);
+    // Allow the site's ordinary browser verification to finish; do not bypass it.
+    await page.waitForFunction(
+      () => !/Just a moment|Performing security verification/i.test(document.title + " " + (document.body?.innerText || "").slice(0, 500)),
+      { timeout: 20000 }
+    ).catch(() => null);
+    await sleep(1500);
+
+    const challengeText = await page.evaluate(() => document.body?.innerText || "");
+    if (/Performing security verification|verify you are not a bot/i.test(challengeText)) {
+      throw new Error("KoraLive is still showing its Cloudflare security challenge; scraping was stopped without bypassing it.");
+    }
 
     const pageDiagnostics = await page.evaluate(() => ({
       title: document.title,
