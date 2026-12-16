@@ -427,6 +427,14 @@ function parseMatch(text, url, id, match) {
     const candidateResponse = await api("/api/bot/aiscore-candidates");
     const matches = candidateResponse.matches || [];
     console.log("FootLive candidate matches:", matches.length);
+    console.log("FootLive candidates detail:", JSON.stringify(matches.map((m) => ({
+      id: m.match_game_id,
+      home: m.home_team_name,
+      away: m.away_team_name,
+      starts_at: m.starts_at,
+      status: m.status,
+      stored_365_id: m.aiscore_match_id,
+    }))));
 
     for (const match of matches) {
       const link = matchLink(uniqueLinks, match);
