@@ -297,7 +297,8 @@ function parseMatch(text, url, id, match) {
 
     const pageDiagnostics = await page.evaluate(() => ({
       title: document.title,
-      bodyText: (document.body?.innerText || "").slice(0, 5000),\n      scrollHeight: document.documentElement.scrollHeight,
+      bodyText: (document.body?.innerText || "").slice(0, 5000),
+      scrollHeight: document.documentElement.scrollHeight,
       links: Array.from(document.querySelectorAll("a[href]"))
         .map((a) => ({ href: a.href, text: (a.innerText || a.textContent || "").trim().slice(0, 160) }))
         .filter((x) => /match|game|soccer|football/i.test(x.href + " " + x.text))
