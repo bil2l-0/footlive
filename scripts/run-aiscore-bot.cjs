@@ -4,20 +4,35 @@ const AISCORE_HOME = "https://www.365scores.com/match-fixtures";
 // Use Puppeteer as a normal browser: open pages, click visible tabs, and read rendered on-screen text.
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function clickLineupTeam(page, teamName) {
-  return page.evaluate((name) => {
-    const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";};
-    const exact=e=>(e.innerText||e.textContent||"").trim().replace(/\s+/g," ")===name;
-    const nav=[...document.querySelectorAll("*")].find(e=>visible(e)&&exact(e)&&String(e.className||"").includes("navigation-tabs"));
-    const y=nav?nav.getBoundingClientRect().top:0;
-    const candidates=[...document.querySelectorAll("button,[role=tab],[tabindex],a,div,span")].filter(e=>visible(e)&&exact(e)&&e.getBoundingClientRect().top>=y);
-    candidates.sort((a,b)=>a.getBoundingClientRect().width*a.getBoundingClientRect().height-b.getBoundingClientRect().width*b.getBoundingClientRect().height);
-    if(!candidates.length)return {clicked:false,reason:"team selector not found"};
-    let target=candidates.find(e=>e.tagName==="BUTTON"||e.getAttribute("role")==="tab"||e.hasAttribute("tabindex"))||candidates[0];
-    for(let i=0;i<3&&target.parentElement;i++){const p=target.parentElement;if(p.tagName==="BUTTON"||p.getAttribute("role")==="tab"||getComputedStyle(p).cursor==="pointer"){target=p;break;}}
-    target.click();target.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,view:window}));
-    return {clicked:true,tag:target.tagName,className:String(target.className||"")};
-  },teamName);
+async function clickLineupTeam(page, teamName, expectedPath) {
+  const before = new URL(page.url()).pathname;
+  if (before !== expectedPath) return { clicked: false, reason: "not on the expected match page" };
+  const result = await page.evaluate((name) => {
+    const visible = (e) => {
+      const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
+    };
+    const exact = (e) => (e.innerText || e.textContent || "").trim().replace(/\\s+/g, " ") === name;
+    // Team selectors must be real controls. Never click team/player links:
+    // those navigate away from the match and were the cause of empty lineups.
+    const candidates = [...document.querySelectorAll('button,[role="tab"],[aria-pressed="true"],[aria-selected="true"]')]
+      .filter(e => visible(e) && exact(e));
+    const target = candidates.find(e => {
+      const r = e.getBoundingClientRect();
+      return r.top > 0 && r.top < window.innerHeight * 2;
+    });
+    if (!target) return { clicked: false, reason: "no exact team tab/button found" };
+    target.scrollIntoView({ block: "center", inline: "center" });
+    target.click();
+    return { clicked: true, tag: target.tagName, role: target.getAttribute("role"), className: String(target.className || "") };
+  }, teamName);
+  if (!result.clicked) return result;
+  await sleep(700);
+  const after = new URL(page.url()).pathname;
+  if (after !== expectedPath) {
+    return { clicked: false, reason: "team control navigated away from match page", after };
+  }
+  return result;
 }
 
 async function clickMatchTab(page, label) {
@@ -25,27 +40,27 @@ async function clickMatchTab(page, label) {
   const key = ids[label];
   if (!key) return { clicked: false, reason: "unsupported match tab" };
   return page.evaluate((tabKey, tabLabel) => {
-    let el = document.getElementById("navigation-tabs_game-center_" + tabKey);
-    if (!el) {
-      const candidates = [...document.querySelectorAll('[class*="navigation-tabs_button"],[role="tab"],button')]
-        .filter(node => {
-          const r = node.getBoundingClientRect();
-          return (node.innerText || node.textContent || "").trim().toLowerCase() === tabLabel.toLowerCase()
-            && r.width > 0 && r.height > 0;
-        });
-      el = candidates[0] || null;
+    const visible = (e) => {
+      const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
+    };
+    const exact = (e) => (e.innerText || e.textContent || "").trim().replace(/\\s+/g, " ").toLowerCase() === tabLabel.toLowerCase();
+    const root = document.getElementById("navigation-tabs_game-center_" + tabKey);
+    let target = null;
+    if (root) {
+      if (visible(root) && exact(root) && root.matches('button,[role="tab"],a,[tabindex]')) target = root;
+      if (!target) target = [...root.querySelectorAll('button,[role="tab"],a,[tabindex],[class*="button"]')].find(e => visible(e) && exact(e)) || null;
+      if (!target && visible(root) && exact(root)) target = root;
     }
-    if (!el) return { clicked: false, reason: "match tab not found" };
-    const rect = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
-    if (!rect.width || !rect.height || style.display === "none" || style.visibility === "hidden") {
-      return { clicked: false, reason: "match tab not visible" };
+    if (!target) {
+      target = [...document.querySelectorAll('[class*="navigation-tabs_button"],[role="tab"],button,a')]
+        .find(e => visible(e) && exact(e)) || null;
     }
-    el.scrollIntoView({ block: "center", inline: "center" });
-    const target = el.closest('[role="tab"],button') || el.parentElement || el;
-    target.click();
-    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
-    return { clicked: true, id: el.id, className: String(el.className || ""), targetTag: target.tagName, targetClass: String(target.className || ""), x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    if (!target) return { clicked: false, reason: "exact match tab control not found" };
+    const clickable = target.closest('[role="tab"],button,a') || target;
+    clickable.scrollIntoView({ block: "center", inline: "center" });
+    clickable.click();
+    return { clicked: true, tag: clickable.tagName, role: clickable.getAttribute("role"), className: String(clickable.className || "") };
   }, key, label);
 }
 
@@ -513,9 +528,11 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
             visibleSections.push(visibleText);
             panels[name] = visibleText;
             if (name === "Lineups") {
+              console.log("365Scores Lineups visible text sample:", visibleText.slice(0, 9000));
               const teamPanels = {};
+              const matchPath = new URL(expectedMatchUrl).pathname;
               for (const teamName of [match.home_team_name, match.away_team_name]) {
-                const switched = await clickLineupTeam(page, teamName);
+                const switched = await clickLineupTeam(page, teamName, matchPath);
                 console.log("365Scores lineup selector:", teamName, JSON.stringify(switched));
                 if (switched.clicked) {
                   await sleep(1000);
@@ -524,6 +541,11 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                 }
               }
               if (Object.keys(teamPanels).length) panels.Lineups = teamPanels;
+              if (new URL(page.url()).pathname !== matchPath) {
+                console.log("Rejected lineup capture after leaving match page:", page.url());
+                await page.goto(expectedMatchUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+                await sleep(1200);
+              }
             }
             console.log("Captured match-page tab:", name, "characters:", visibleText.length, "URL:", page.url());
             if (name === "Stats" || name === "Lineups" || name === "Commentary") {
