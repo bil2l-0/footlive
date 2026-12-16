@@ -230,17 +230,17 @@ class PendingMatchController extends Controller
             );
         }
 
-        // نستعمل نتيجة المطابقة المحفوظة وقت الاستيراد لتفادي طلب API مكرر.
-        $apiCompetition = $pendingMatch->raw_data['api_competition'] ?? [];
+        // Reuse the fixture ID only. Competition names, logos and country
+        // are owned by Flashscore and are never copied from API-Football.
+        $apiFixtureLink = $pendingMatch->raw_data['api_fixture_link'] ?? [];
 
-        $apiFixtureId = !empty($apiCompetition['fixture_id'])
-            ? (int) $apiCompetition['fixture_id']
+        $apiFixtureId = !empty($apiFixtureLink['fixture_id'])
+            ? (int) $apiFixtureLink['fixture_id']
             : $this->findApiFixtureId($pendingMatch, $apiFootball);
 
         DB::transaction(function () use (
             $pendingMatch,
-            $apiFixtureId,
-            $apiCompetition
+            $apiFixtureId
         ) {
 
             $competition = null;
@@ -249,8 +249,8 @@ class PendingMatchController extends Controller
                 $competition = $this->findOrCreateCompetition(
                     $pendingMatch->competition_name,
                     $pendingMatch->competition_logo,
-                    $apiCompetition['country'] ?? null,
-                    $apiCompetition['flag'] ?? null
+                    null,
+                    null
                 );
             }
 
