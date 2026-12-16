@@ -1,0 +1,33 @@
+name: FootLive PHP Syntax Check
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  php-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: none
+
+      - name: Lint changed integration files
+        run: |
+          php -l app/Services/FlashscoreService.php
+          php -l app/Console/Commands/SyncFlashscoreMatches.php
+          php -l app/Console/Commands/UpdateMatchStatistics.php
+          php -l app/Services/ApiFootballService.php
+          php -l app/Services/TvsiirMatchImporter.php
+          php -l app/Http/Controllers/Admin/PendingMatchController.php
+          php -l app/Console/Commands/CheckMatchStreams.php
+          php -l routes/console.php
+          php -l routes/api.php
+          php -l database/migrations/2026_12_16_150000_add_flashscore_source_fields.php
