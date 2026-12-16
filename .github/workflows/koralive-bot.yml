@@ -1,8 +1,10 @@
 name: FootLive KoraLive Scraper
 
 on:
-  # Keep the KoraLive trial available for manual runs only until access
-  # to its pages and the FootLive host connection are restored.
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/run-koralive-bot.cjs'
   workflow_dispatch:
 
 concurrency:
