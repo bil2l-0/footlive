@@ -225,7 +225,9 @@ class FlashscoreService
 
             return 1;
         } catch (Throwable $e) {
-            Cache::forget($cacheKey);
+            // Avoid hammering a match whose details feed is temporarily empty
+            // or blocked; retry it after a short cooldown.
+            Cache::put($cacheKey, true, now()->addMinutes(30));
             Log::notice('Flashscore match info fetch failed', [
                 'match_id' => $matchId,
                 'message' => $e->getMessage(),
