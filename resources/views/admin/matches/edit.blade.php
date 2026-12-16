@@ -109,7 +109,8 @@
             height: 65px;
             object-fit: contain;
             margin-top: 10px;
-            background: white;
+            background: #0f172a;
+            border: 1px solid #64748b;
             border-radius: 8px;
             padding: 5px;
         }
@@ -425,12 +426,36 @@
     });
 
     document.querySelectorAll('.logo-file-input').forEach(input => {
-        const preview = input.nextElementSibling.nextElementSibling;
+        const preview = input.parentElement.querySelector('.file-preview');
+
         input.addEventListener('change', function () {
             const file = this.files && this.files[0];
-            if (!file) return;
-            preview.src = URL.createObjectURL(file);
-            preview.style.display = 'block';
+            if (!file) {
+                preview.style.display = 'none';
+                preview.removeAttribute('src');
+                return;
+            }
+
+            if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+                preview.style.display = 'none';
+                preview.removeAttribute('src');
+                alert('اختار صورة PNG أو JPG أو WEBP صالحة.');
+                this.value = '';
+                return;
+            }
+
+            const objectUrl = URL.createObjectURL(file);
+            preview.onload = () => {
+                preview.style.display = 'block';
+                URL.revokeObjectURL(objectUrl);
+            };
+            preview.onerror = () => {
+                preview.style.display = 'none';
+                preview.removeAttribute('src');
+                URL.revokeObjectURL(objectUrl);
+                alert('تعذر فتح الصورة. جرّب حفظها بصيغة PNG أو JPG ثم أعد اختيارها.');
+            };
+            preview.src = objectUrl;
         });
     });
 </script>
