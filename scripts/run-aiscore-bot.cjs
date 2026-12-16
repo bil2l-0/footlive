@@ -184,7 +184,8 @@ function extractMatchHeader(_pageText, match, fixtureText) {
 function extractScore(_pageText, match, fixtureText) {
   const header = extractFixtureHeader(fixtureText, match);
   if (!header || /\bpenalt(?:y|ies)\b/i.test(header)) return null;
-  const pair = header.match(/(?:^|\s)(\d{1,2})\s*[-–:]\s*(\d{1,2})(?:\s|$)/);
+  const scoreText = header.replace(/\s+/g, " ").replace(/(\d)\s*[-–:]\s*(\d)/g, "$1-$2");
+  const pair = scoreText.match(/(?:^|\s)(\d{1,2})-(\d{1,2})(?:\s|$)/);
   if (!pair) return null;
   const homeAt = normalize(header).indexOf(normalize(match.home_team_name));
   const awayAt = normalize(header).indexOf(normalize(match.away_team_name));
@@ -472,6 +473,14 @@ function parseMatch(text, url, id, match, fixtureText) {
         // matching used to click league/player "Stats" and unrelated "Live" links.
         const visibleSections = [];
         const expectedMatchUrl = link.url;
+        const matchNavDiagnostics = await page.evaluate(() => Array.from(document.querySelectorAll("[class*=navigation-tabs], [role=tablist]"))
+          .slice(0, 20).map((el) => ({
+            tag: el.tagName,
+            className: String(el.className || "").slice(0, 180),
+            text: (el.innerText || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 400),
+            html: el.outerHTML.slice(0, 1200)
+          })));
+        console.log("MATCH NAV DIAGNOSTICS:", JSON.stringify(matchNavDiagnostics));
         const tabNames = ["Stats", "Lineups", "Live", "More"];
 
         for (const name of tabNames) {
