@@ -69,10 +69,7 @@ Route::get('/bot/stream-candidates', function (
             now()->subHours(3),
             now()->addMinutes(30),
         ])
-        ->where(function ($query) {
-            $query->whereNull('status')
-                ->orWhere('status', '!=', 'finished');
-        })
+        ->whereIn('status', ['scheduled', 'live'])
         ->orderBy('starts_at')
         ->get();
 
