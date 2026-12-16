@@ -278,6 +278,7 @@ class FlashscoreService
                 'match_id' => $matchId,
                 'starts_at' => Carbon::createFromTimestampUTC($timestamp),
                 'status' => $this->mapStatus($record['AB'] ?? null, $record['AC'] ?? null),
+                'round' => $this->clean($record['ER'] ?? null),
                 'home_score' => $this->toInt($record['AG'] ?? null),
                 'away_score' => $this->toInt($record['AH'] ?? null),
                 'home' => [
@@ -349,6 +350,7 @@ class FlashscoreService
             'away_team_id' => $away->id,
             'starts_at' => $row['starts_at'],
             'status' => $row['status'],
+            'round' => $row['round'],
             'flashscore_match_id' => $row['match_id'],
             'flashscore_updated_at' => now(),
         ];
