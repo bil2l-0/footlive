@@ -16,7 +16,7 @@
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     // A SirTV stream URL never changes the authoritative Flashscore status.
     $isLive = $match->status === 'live';
-    $isReady = $hasStream && !$kickoffReached && !$isFinished;
+    $isReady = $hasStream && $match->status === 'scheduled' && !$kickoffReached;
     $isLiveOrFinished = $isLive || $isFinished;
 
     if ($isLive) {
