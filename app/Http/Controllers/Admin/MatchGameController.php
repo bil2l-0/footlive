@@ -68,8 +68,18 @@ class MatchGameController extends Controller
         $startsAt,
         string $requestedStatus
     ): string {
-        // Admin/SirTV may prepare a fixture or save a stream, but only
-        // Flashscore synchronization is allowed to set live/finished.
+        if ($requestedStatus === 'finished') {
+            return 'finished';
+        }
+
+        if (empty($streamUrl)) {
+            return 'scheduled';
+        }
+
+        if ($startsAt && now()->greaterThanOrEqualTo($startsAt)) {
+            return 'live';
+        }
+
         return 'scheduled';
     }
 
