@@ -349,14 +349,12 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        // SirTV ما كيعطيش البطولة؛ كنطابقو الفريقين والتاريخ
-                        // مع لائحة API-Football المخزنة ساعة فـ Cache.
+                        // API-Football is used here only to identify its fixture ID
+                        // for later events/lineups/statistics. Flashscore remains the
+                        // only source allowed to populate competition names and logos.
                         $apiFixture = null;
-                        $competitionLogo = null;
-                        $competitionCountry = null;
-                        $competitionFlag = null;
                         $competitionDiagnostic = [
-                            'source' => 'api-football',
+                            'source' => 'api-football-fixture-link-only',
                             'status' => 'not_matched',
                         ];
 
@@ -373,24 +371,10 @@ class TvsiirMatchImporter
                         );
 
                         if ($apiFixture) {
-                            $league = $apiFixture['league'] ?? [];
-                            $apiCompetitionName = trim((string) ($league['name'] ?? ''));
-
-                            if ($apiCompetitionName !== '') {
-                                $competitionName = $apiCompetitionName;
-                                $competitionSourceName = $apiCompetitionName;
-                            }
-
-                            $competitionLogo = $league['logo'] ?? null;
-                            $competitionCountry = $league['country'] ?? null;
-                            $competitionFlag = $league['flag'] ?? null;
-
                             $competitionDiagnostic = [
-                                'source' => 'api-football',
+                                'source' => 'api-football-fixture-link-only',
                                 'status' => 'matched',
                                 'fixture_id' => $apiFixture['fixture']['id'] ?? null,
-                                'competition' => $competitionName,
-                                'country' => $competitionCountry,
                             ];
                         }
 
@@ -409,7 +393,7 @@ class TvsiirMatchImporter
                             'away_team_logo' => $awayLogo,
                             'competition_name' => $competitionName,
                             'competition_source_name' => $competitionSourceName,
-                            'competition_logo' => $competitionLogo,
+                            'competition_logo' => null,
                             'starts_at' => $startsAt,
                             'source_url' => $sourceUrl,
                             'last_seen_at' => now(),
@@ -417,9 +401,7 @@ class TvsiirMatchImporter
                                 'source' => 'tvsiir',
                                 'day_page' => $day,
                                 'source_title' => $sourceTitle,
-                                'api_competition' => [
-                                    'country' => $competitionCountry,
-                                    'flag' => $competitionFlag,
+                                'api_fixture_link' => [
                                     'fixture_id' => $apiFixture['fixture']['id'] ?? null,
                                 ],
                             ],
