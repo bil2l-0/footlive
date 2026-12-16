@@ -109,7 +109,7 @@
     $isFinished = in_array($status, $finishedStatuses, true);
     // Only Flashscore's stored status can mark a match as live.
     $isLive = in_array($status, $liveStatuses, true);
-    $isReady = $hasStream && !$kickoffReached && !$isFinished;
+    $isReady = $hasStream && $isScheduled && !$kickoffReached;
 
     if ($isReady) {
         $statusText = 'البث جاهز · تبدأ قريباً';
