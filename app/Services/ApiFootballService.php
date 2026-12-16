@@ -257,61 +257,6 @@ class ApiFootballService
     }
 
     /**
-     * تحديث أحداث المباراة فقط. تُحفظ مؤقتاً حتى لا تتكرر الطلبات عند كل دورة.
-     */
-    public function refreshEvents(int $fixtureId, int $cacheMinutes = 15): ?array
-    {
-        if ($fixtureId <= 0) {
-            return null;
-        }
-
-        $data = $this->requestEndpoint('fixtures/events', [
-            'fixture' => $fixtureId,
-        ]);
-
-        if ($data !== null) {
-            Cache::put(
-                "api_football_events_{$fixtureId}",
-                $data,
-                now()->addMinutes(max(1, $cacheMinutes))
-            );
-        }
-
-        return $data;
-    }
-
-    /**
-     * تحديث التشكيلة. إذا لم تُنشر بعد، نعيد المحاولة بعد 15 دقيقة.
-     * التشكيلة غير الفارغة تبقى مخزنة 30 يوماً.
-     */
-    public function refreshLineups(int $fixtureId): ?array
-    {
-        if ($fixtureId <= 0) {
-            return null;
-        }
-
-        $key = "api_football_lineups_{$fixtureId}";
-
-        if (Cache::has($key)) {
-            return Cache::get($key) ?? [];
-        }
-
-        $data = $this->requestEndpoint('fixtures/lineups', [
-            'fixture' => $fixtureId,
-        ]);
-
-        if ($data !== null) {
-            Cache::put(
-                $key,
-                $data,
-                empty($data) ? now()->addMinutes(15) : now()->addDays(30)
-            );
-        }
-
-        return $data;
-    }
-
-    /**
      * جلب الإحصائيات والتشكيلة والأحداث.
      */
     public function getFixtureData(int $fixtureId): array
