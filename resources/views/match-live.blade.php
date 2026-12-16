@@ -51,8 +51,8 @@
     $homeStats = collect($homeStatistics['statistics'] ?? [])->keyBy('type');
     $awayStats = collect($awayStatistics['statistics'] ?? [])->keyBy('type');
 
-    // API-Football remains the primary source; KoraLive is a fallback only.
-    $koraStats = $match->koralive_data['statistics'] ?? [];
+    // API-Football remains the primary source; AiScore is a fallback only.
+    $koraStats = $match->aiscore_data['statistics'] ?? [];
     if ($homeStats->isEmpty() && $awayStats->isEmpty() && !empty($koraStats)) {
         $koraStatMap = [
             'Ball Possession' => 'possession',
@@ -74,10 +74,10 @@
 
     $hasStats = $homeStats->isNotEmpty() || $awayStats->isNotEmpty();
 
-    // Prefer API-Football lineups; use stored KoraLive lineups if API has none.
+    // Prefer API-Football lineups; use stored AiScore lineups if API has none.
     $lineups = collect($apiData['lineups'] ?? []);
     if ($lineups->isEmpty()) {
-        $lineups = collect($match->koralive_data['lineups'] ?? [])->map(function ($team) {
+        $lineups = collect($match->aiscore_data['lineups'] ?? [])->map(function ($team) {
             return [
                 'team' => ['name' => $team['team'] ?? 'الفريق'],
                 'formation' => $team['formation'] ?? null,
@@ -91,10 +91,10 @@
         });
     }
 
-    // Prefer API-Football events; use structured or legacy KoraLive events as fallback.
+    // Prefer API-Football events; use structured or legacy AiScore events as fallback.
     $events = collect($apiData['events'] ?? []);
     if ($events->isEmpty()) {
-        $events = collect($match->koralive_data['events'] ?? [])->map(function ($event) {
+        $events = collect($match->aiscore_data['events'] ?? [])->map(function ($event) {
             if (is_array($event)) {
                 return $event;
             }
@@ -108,7 +108,7 @@
 
             return [
                 'time' => ['elapsed' => $minute],
-                'type' => 'KoraLive',
+                'type' => 'AiScore',
                 'detail' => $line,
                 'player' => ['name' => null],
             ];
