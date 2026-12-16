@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\Request;
 use App\Models\MatchGame;
 
@@ -10,6 +11,28 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Admin\MatchGameController;
 use App\Http\Controllers\Admin\PendingMatchController;
 use App\Http\Controllers\CompetitionListController;
+
+
+// Serve uploaded public files even when the hosting platform has not created
+// Laravel's public/storage symbolic link.
+Route::get('/storage/{path}', function (string $path) {
+    abort_if(str_contains($path, '..'), 404);
+    abort_unless(
+        str_starts_with($path, 'competition-logos/')
+        || str_starts_with($path, 'team-logos/')
+        || str_starts_with($path, 'matches/'),
+        404
+    );
+
+    abort_unless(Storage::disk('public')->exists($path), 404);
+
+    return Storage::disk('public')->response(
+        $path,
+        basename($path),
+        ['Cache-Control' => 'public, max-age=86400'],
+        'inline'
+    );
+})->where('path', '.*')->name('storage.public');
 
 // الصفحة الرئيسية للزوار
 Route::get('/', function (Request $request) {
