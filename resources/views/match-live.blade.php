@@ -51,50 +51,51 @@
     $homeStats = collect($homeStatistics['statistics'] ?? [])->keyBy('type');
     $awayStats = collect($awayStatistics['statistics'] ?? [])->keyBy('type');
 
-    // API-Football remains the primary source; AiScore is a fallback only.
+    // Keep API stats when present, but fill any missing values from 365Scores.
+    // This matters for individual rows such as red cards when API data is partial.
     $koraStats = $match->aiscore_data['statistics'] ?? [];
-    if ($homeStats->isEmpty() && $awayStats->isEmpty() && !empty($koraStats)) {
-        $koraStatMap = [
-            'Ball Possession' => 'possession',
-            'Total Shots' => 'shots',
-            'Shots on Goal' => 'shots_on_target',
-            'Corner Kicks' => 'corners',
-            'Fouls' => 'fouls',
-            'Yellow Cards' => 'yellow_cards',
-            'Red Cards' => 'red_cards',
-        ];
-
-        foreach ($koraStatMap as $label => $key) {
-            if (isset($koraStats[$key])) {
-                $homeStats->put($label, ['value' => $koraStats[$key]['home'] ?? null]);
-                $awayStats->put($label, ['value' => $koraStats[$key]['away'] ?? null]);
-            }
+    $koraStatMap = [
+        'Ball Possession' => 'possession',
+        'Total Shots' => 'shots',
+        'Shots on Goal' => 'shots_on_target',
+        'Corner Kicks' => 'corners',
+        'Fouls' => 'fouls',
+        'Yellow Cards' => 'yellow_cards',
+        'Red Cards' => 'red_cards',
+    ];
+    foreach ($koraStatMap as $label => $key) {
+        if (!isset($koraStats[$key])) continue;
+        $homeItem = $homeStats->get($label);
+        $awayItem = $awayStats->get($label);
+        if (!is_array($homeItem) || !array_key_exists('value', $homeItem) || $homeItem['value'] === null) {
+            $homeStats->put($label, ['value' => $koraStats[$key]['home'] ?? null]);
+        }
+        if (!is_array($awayItem) || !array_key_exists('value', $awayItem) || $awayItem['value'] === null) {
+            $awayStats->put($label, ['value' => $koraStats[$key]['away'] ?? null]);
         }
     }
 
     $hasStats = $homeStats->isNotEmpty() || $awayStats->isNotEmpty();
 
-    // Prefer API-Football lineups; use stored AiScore lineups if API has none.
-    $lineups = collect($apiData['lineups'] ?? []);
+    // Prefer the current 365Scores lineup; use old API data only when unavailable.
+    $lineups = collect($match->aiscore_data['lineups'] ?? [])->map(function ($team) {
+        return [
+            'team' => ['name' => $team['team'] ?? 'الفريق'],
+            'formation' => $team['formation'] ?? null,
+            'startXI' => collect($team['starters'] ?? [])->map(fn ($name) => [
+                'player' => ['name' => $name],
+            ])->all(),
+            'substitutes' => collect($team['substitutes'] ?? [])->map(fn ($name) => [
+                'player' => ['name' => $name],
+            ])->all(),
+        ];
+    });
     if ($lineups->isEmpty()) {
-        $lineups = collect($match->aiscore_data['lineups'] ?? [])->map(function ($team) {
-            return [
-                'team' => ['name' => $team['team'] ?? 'الفريق'],
-                'formation' => $team['formation'] ?? null,
-                'startXI' => collect($team['starters'] ?? [])->map(fn ($name) => [
-                    'player' => ['name' => $name],
-                ])->all(),
-                'substitutes' => collect($team['substitutes'] ?? [])->map(fn ($name) => [
-                    'player' => ['name' => $name],
-                ])->all(),
-            ];
-        });
+        $lineups = collect($apiData['lineups'] ?? []);
     }
 
-    // Prefer API-Football events; use structured or legacy AiScore events as fallback.
-    $events = collect($apiData['events'] ?? []);
-    if ($events->isEmpty()) {
-        $events = collect($match->aiscore_data['events'] ?? [])->map(function ($event) {
+    // Prefer current 365Scores events; old API data is only a fallback.
+    $events = collect($match->aiscore_data['events'] ?? [])->map(function ($event) {
             if (is_array($event)) {
                 return $event;
             }
@@ -113,6 +114,8 @@
                 'player' => ['name' => null],
             ];
         });
+    if ($events->isEmpty()) {
+        $events = collect($apiData['events'] ?? []);
     }
 
     // الإحصائيات المطلوبة؛ القيم التي لا يرسلها المصدر تظهر كـ غير متوفر.
