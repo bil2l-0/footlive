@@ -415,7 +415,9 @@ function parseMatch(text, url, id, match, fixtureText) {
     source_match_id: id,
     raw_text: normalizedText.slice(0, 30000),
     status: extractStatus(normalizedText, match, fixtureText),
-    score: extractScore(normalizedText, match, fixtureText),
+    // During a shootouts, 365Scores' visible score is the penalty tally.
+    // Clear regular-time score rather than showing the penalty tally as match score.
+    score: penalties ? { home: null, away: null } : extractScore(normalizedText, match, fixtureText),
     // A shootout has no match minute; never carry a stale minute from H2H/news.
     minute: penalties ? null : (() => { const m = String(fixtureText || "").match(/\b(\d{1,3})\s*(?:'|′|’)/); return m ? Number(m[1]) : null; })(),
     stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
