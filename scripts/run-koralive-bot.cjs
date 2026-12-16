@@ -1,6 +1,6 @@
 const BASE_URL = (process.env.FOOTLIVE_BASE_URL || "https://footlive.ethiodeploy.app").replace(/\/+$/, "");
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
-const KORA_HOME = "https://koralive.com/en";
+const AISCORE_HOME = "https://m.aiscore.com/";
 // Use Puppeteer as a normal browser: open pages, click visible tabs, and read rendered on-screen text.
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -48,10 +48,10 @@ function matchLink(links, match) {
   const home = normalize(match.home_team_name);
   const away = normalize(match.away_team_name);
   if (!home || !away) return null;
-  if (match.koralive_match_id) {
-    const existing = links.find((x) => x.id === String(match.koralive_match_id));
+  if (match.aiscore_match_id) {
+    const existing = links.find((x) => x.id === String(match.aiscore_match_id));
     if (existing) return existing;
-    return { id: String(match.koralive_match_id), url: "https://koralive.com/en/match/" + match.koralive_match_id, context: "" };
+    return { id: String(match.aiscore_match_id), url: "https://aiscore.com/en/match/" + match.aiscore_match_id, context: "" };
   }
   const candidates = links.filter((link) => {
     const context = normalize(link.text + " " + link.context);
@@ -227,14 +227,14 @@ function extractEvents(text, homeName, awayName) {
 function parseMatch(text, url, id, match) {
   const normalizedText = text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
   return {
-    source: "koralive",
+    source: "aiscore",
     source_url: url,
     source_match_id: id,
     raw_text: normalizedText.slice(0, 30000),
     status: extractStatus(normalizedText),
     score: extractScore(normalizedText),
     minute: extractMinute(normalizedText),
-    stadium: firstLabel(normalizedText, "Stadium"),
+    stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium"),
     referee: firstLabel(normalizedText, "Referee"),
     statistics: extractStatistics(normalizedText),
     lineups: extractLineups(normalizedText, match.home_team_name, match.away_team_name),
@@ -252,12 +252,12 @@ function parseMatch(text, url, id, match) {
   let checked = 0;
   let saved = 0;
   try {
-    // Open KoraLive first so the workflow can report source availability
+    // Open AiScore first so the workflow can report source availability
     // independently from FootLive hosting/DNS.
     const page = await browser.newPage();
     await page.setUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36");
     await page.setViewport({ width: 1440, height: 1000 });
-    await page.goto(KORA_HOME, { waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.goto(AISCORE_HOME, { waitUntil: "domcontentloaded", timeout: 60000 });
     // Allow the site's ordinary browser verification to finish; do not bypass it.
     await page.waitForFunction(
       () => !/Just a moment|Performing security verification/i.test(document.title + " " + (document.body?.innerText || "").slice(0, 500)),
@@ -267,7 +267,7 @@ function parseMatch(text, url, id, match) {
 
     const challengeText = await page.evaluate(() => document.body?.innerText || "");
     if (/Performing security verification|verify you are not a bot/i.test(challengeText)) {
-      throw new Error("KoraLive is still showing its Cloudflare security challenge; scraping was stopped without bypassing it.");
+      throw new Error("AiScore is still showing its Cloudflare security challenge; scraping was stopped without bypassing it.");
     }
 
     const pageDiagnostics = await page.evaluate(() => ({
@@ -285,17 +285,17 @@ function parseMatch(text, url, id, match) {
       context: a.parentElement?.innerText || a.innerText || "",
     })).filter((x) => x.id));
     const uniqueLinks = Array.from(new Map(links.map((x) => [x.id, x])).values());
-    console.log("KoraLive homepage diagnostics:", JSON.stringify(pageDiagnostics));
-    console.log("KoraLive homepage loaded:", page.url(), "match links:", uniqueLinks.length);
+    console.log("AiScore homepage diagnostics:", JSON.stringify(pageDiagnostics));
+    console.log("AiScore homepage loaded:", page.url(), "match links:", uniqueLinks.length);
 
-    const candidateResponse = await api("/api/bot/koralive-candidates");
+    const candidateResponse = await api("/api/bot/aiscore-candidates");
     const matches = candidateResponse.matches || [];
     console.log("FootLive candidate matches:", matches.length);
 
     for (const match of matches) {
       const link = matchLink(uniqueLinks, match);
       if (!link) {
-        console.log("No unambiguous KoraLive match:", match.match_game_id, match.home_team_name, "vs", match.away_team_name);
+        console.log("No unambiguous AiScore match:", match.match_game_id, match.home_team_name, "vs", match.away_team_name);
         continue;
       }
       try {
@@ -307,9 +307,9 @@ function parseMatch(text, url, id, match) {
         const visibleSections = [];
         const tabNames = [
           ["Match", "SUMMARY", "Summary"],
-          ["Statistics", "STATS", "Stats"],
+          ["Stats", "Statistics", "STATS"],
           ["Lineups", "LINEUPS", "Line-up"],
-          ["Live text", "Events", "Commentary"],
+          ["Live", "Live text", "Events", "Commentary"],
         ];
 
         for (const names of tabNames) {
@@ -320,7 +320,7 @@ function parseMatch(text, url, id, match) {
               await locator.click({ timeout: 1800 });
               await sleep(650);
               opened = true;
-              console.log("Opened visible KoraLive section:", name);
+              console.log("Opened visible AiScore section:", name);
               break;
             } catch (_) {
               // This label is not present on this match page; try its alternative.
@@ -346,12 +346,12 @@ function parseMatch(text, url, id, match) {
           continue;
         }
         const data = parseMatch(text, link.url, link.id, match);
-        const result = await api("/api/bot/save-koralive-data", {
+        const result = await api("/api/bot/save-aiscore-data", {
           method: "POST",
-          body: JSON.stringify({ match_game_id: match.match_game_id, koralive_match_id: link.id, data }),
+          body: JSON.stringify({ match_game_id: match.match_game_id, aiscore_match_id: link.id, data }),
         });
         saved++;
-        console.log("Saved KoraLive:", match.match_game_id, match.home_team_name, "vs", match.away_team_name, {
+        console.log("Saved AiScore:", match.match_game_id, match.home_team_name, "vs", match.away_team_name, {
           score: data.score,
           stats: Object.keys(data.statistics),
           lineups: data.lineups.length,
@@ -366,7 +366,7 @@ function parseMatch(text, url, id, match) {
     }
   } finally {
     await browser.close();
-    console.log("KoraLive run complete. Checked:", checked, "Saved:", saved);
+    console.log("AiScore run complete. Checked:", checked, "Saved:", saved);
   }
 })().catch((error) => {
   console.error(error);
