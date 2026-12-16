@@ -190,10 +190,10 @@ function extractEvents(text, homeName, awayName) {
     const missedPenalty = penalty && /\b(missed|saved|miss)\b/.test(lower);
     let scorerText = detail;
     for (const teamName of [homeName, awayName]) {
-      if (teamName) scorerText = scorerText.replace(new RegExp(teamName.replace(/[.*+?^$|()[\]\\]/g, "\\    const playerMatch =
-      detail.match(/(?:goal!?|scored by|scorer)\s*[:\-]?\s*([A-Za-z][A-Za-z .'-]{1,50})/i) ||
-      detail.match(/^([A-Za-z][A-Za-z .'-]{1,50})\s+(?:scores|scored)\b/i);
-    const normalizedLine = normalize(line);"), "ig"), " ");
+      if (teamName) {
+        const escapedTeam = teamName.replace(/[.*+?^$|()[\]\\]/g, "\\$&");
+        scorerText = scorerText.replace(new RegExp(escapedTeam, "ig"), " ");
+      }
     }
     scorerText = scorerText
       .replace(/^(?:goal!?|penalty goal|own goal|scored)\s*[:\-!]?\s*/i, "")
