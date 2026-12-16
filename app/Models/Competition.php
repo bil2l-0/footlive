@@ -10,7 +10,6 @@ class Competition extends Model
         'country',
         'country_flag',
         'logo',
-        'flashscore_competition_id',
         'is_active',
     ];
 
