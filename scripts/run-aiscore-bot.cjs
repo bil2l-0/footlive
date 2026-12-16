@@ -529,6 +529,27 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
             panels[name] = visibleText;
             if (name === "Lineups") {
               console.log("365Scores Lineups visible text sample:", visibleText.slice(0, 9000));
+              const parsedForLayout = extractLineups(visibleText, match.home_team_name, match.away_team_name);
+              const layoutNames = parsedForLayout.flatMap((team) => team.starters.map((player) => player.name));
+              if (layoutNames.length) {
+                const layout = await page.evaluate((names) => {
+                  const visible = (e) => {
+                    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+                    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
+                  };
+                  return names.map((name) => {
+                    const found = [...document.querySelectorAll("body *")]
+                      .filter((e) => visible(e) && (e.innerText || e.textContent || "").trim() === name)
+                      .map((e) => {
+                        const r = e.getBoundingClientRect();
+                        return { tag: e.tagName, cls: String(e.className || "").slice(0, 180), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), area: r.width * r.height };
+                      })
+                      .sort((a, b) => a.area - b.area);
+                    return { name, candidates: found.slice(0, 3) };
+                  });
+                }, layoutNames);
+                console.log("365Scores lineup player DOM positions:", JSON.stringify(layout));
+              }
               const teamPanels = {};
               const matchPath = new URL(expectedMatchUrl).pathname;
               for (const teamName of [match.home_team_name, match.away_team_name]) {
