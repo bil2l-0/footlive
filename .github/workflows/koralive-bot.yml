@@ -1,10 +1,6 @@
 name: FootLive KoraLive Scraper
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/run-koralive-bot.cjs'
   workflow_dispatch:
 
 concurrency:
