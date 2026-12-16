@@ -24,8 +24,8 @@ class KoraLiveService
 
         $html = $response->body();
         // Preserve HTML block boundaries for reliable text extraction.
-        $html = preg_replace('~<br[^>]*>~i', "\\n", $html) ?? $html;
-        $html = preg_replace('~</(p|div|li|h[1-6]|section|article|tr)>~i', "\\n", $html) ?? $html;
+        $html = preg_replace('~<br[^>]*>~i', "\n", $html) ?? $html;
+        $html = preg_replace('~</(p|div|li|h[1-6]|section|article|tr)>~i', "\n", $html) ?? $html;
         $dom = new \DOMDocument();
 
         libxml_use_internal_errors(true);
@@ -77,8 +77,8 @@ class KoraLiveService
 
             $html = $response->body();
             // Keep block boundaries so labels, events and statistic snapshots remain parseable.
-            $html = preg_replace('~<br[^>]*>~i', "\\n", $html) ?? $html;
-            $html = preg_replace('~</(p|div|li|h[1-6]|section|article|tr)>~i', "\\n", $html) ?? $html;
+            $html = preg_replace('~<br[^>]*>~i', "\n", $html) ?? $html;
+            $html = preg_replace('~</(p|div|li|h[1-6]|section|article|tr)>~i', "\n", $html) ?? $html;
             $dom = new \DOMDocument();
 
             libxml_use_internal_errors(true);
@@ -88,8 +88,8 @@ class KoraLiveService
             $text = $dom->textContent ?? '';
             $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             $text = preg_replace('/[\\t ]+/u', ' ', $text) ?? $text;
-            $text = preg_replace('/\\r\\n|\\r/u', "\\n", $text) ?? $text;
-            $text = preg_replace('/\\n{2,}/u', "\\n", $text) ?? $text;
+            $text = preg_replace('/\\r\\n|\\r/u', "\n", $text) ?? $text;
+            $text = preg_replace('/\\n{2,}/u', "\n", $text) ?? $text;
             $text = trim($text);
 
             $data = [
