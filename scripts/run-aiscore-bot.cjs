@@ -214,27 +214,42 @@ function extractMatchHeader(text, match) {
   return titleIndex >= 0 ? lines.slice(titleIndex, titleIndex + 10).join("\n").slice(0, 900) : "";
 }
 
-function extractScore(text, match) {
-  const header = extractMatchHeader(text, match);
-  const matchScore = header.match(/(?:^|\n)\s*(\d{1,2})\s*(?:\n\s*[-–]\s*\n|[-–])\s*(\d{1,2})(?:\n|$)/m);
-  if (matchScore) return { home: Number(matchScore[1]), away: Number(matchScore[2]) };
+function extractAboutScore(text, match) {
+  // Explicit score sentence for this match only; never mine H2H score cards.
+  const lines = String(text || "").replace(/\u00a0/g, " ").split(/\n+/);
+  const aboutIndex = lines.findIndex(line => /^About\s+/i.test(line.trim()));
+  if (aboutIndex < 0) return null;
+  const block = lines.slice(aboutIndex, aboutIndex + 8).join(" ").replace(/\s+/g, " ");
+  const home = String(match?.home_team_name || "").replace(/[.*+?^$|()[\]\\]/g, "\\$&");
+  const away = String(match?.away_team_name || "").replace(/[.*+?^$|()[\]\\]/g, "\\$&");
+  const re = new RegExp("score of\\s+" + home + "\\s+(\\d{1,2})\\s*[-–]\\s*(\\d{1,2})\\s+" + away, "i");
+  const found = block.match(re);
+  return found ? { home: Number(found[1]), away: Number(found[2]) } : null;
+}
+
+function extractFixtureScore(fixtureText, match) {
+  const source = String(fixtureText || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  if (!source || /\b(Penalties|Penalty Shootout)\b/i.test(source)) return null;
+  if (!teamMatches(source, match?.home_team_name) || !teamMatches(source, match?.away_team_name)) return null;
+  const found = source.match(/\b(\d{1,2})\s*[-–]\s*(\d{1,2})\b/);
+  return found ? { home: Number(found[1]), away: Number(found[2]) } : null;
+}
+
+function extractScore(text, match, fixtureText) {
+  return extractAboutScore(text, match) || extractFixtureScore(fixtureText, match);
+}
+
+function extractStatus(text, match, fixtureText) {
+  const source = String(fixtureText || "").replace(/\s+/g, " ").trim();
+  if (/\b(Penalties|Penalty Shootout|Extra Time|Live|In Play|\d{1,3}\s*['′’]|\d{1,3}:\d{2})\b/i.test(source)) return "live";
+  if (/\b(Ended|Just Ended|Finished|Full Time|After Penalties)\b/i.test(source)) return "finished";
+  if (/\b(Postponed)\b/i.test(source)) return "postponed";
+  if (/\b(Suspended)\b/i.test(source)) return "suspended";
+  if (/\b(Cancelled|Canceled)\b/i.test(source)) return "cancelled";
+  if (/\b(Not started|Scheduled|Upcoming|Tomorrow|Today)\b/i.test(source)) return "scheduled";
   return null;
 }
 
-function extractStatus(text, match) {
-  const header = extractMatchHeader(text, match);
-  if (!header) return null;
-  // Do not let the global "Live" navigation tab override this match's result.
-  if (/\b(Ended|Finished|Full Time|FT|After Penalties)\b/i.test(header)) return "finished";
-  if (/\b\d{1,3}:\d{2}\b/.test(header) ||
-      /\b\d{1,3}\s*(?:'|′|’)\s*(?:\+\s*\d+)?/.test(header) ||
-      /\b(Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\b/i.test(header)) return "live";
-  if (/\b(Postponed)\b/i.test(header)) return "postponed";
-  if (/\b(Suspended)\b/i.test(header)) return "suspended";
-  if (/\b(Cancelled|Canceled)\b/i.test(header)) return "cancelled";
-  if (/\b(Not started|Scheduled|Upcoming|Tomorrow|Today)\b/i.test(header)) return "scheduled";
-  return null;
-}
 function extractMinute(text) {
   const found = [...text.matchAll(/\b(\d{1,3})\s*(?:'|′|’)\s*(?:\+\s*\d+)?/g)].map((m) => Number(m[1])).filter((n) => n <= 150);
   return found.length ? Math.max(...found) : null;
@@ -386,21 +401,24 @@ function extractEvents(text, homeName, awayName) {
   return events;
 }
 
-function parseMatch(text, url, id, match) {
+function parseMatch(text, url, id, match, fixtureText) {
   const normalizedText = text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
+  const penalties = /\b(Penalties|Penalty Shootout)\b/i.test(String(fixtureText || ""));
   return {
     source: "365scores",
     source_url: url,
     source_match_id: id,
     raw_text: normalizedText.slice(0, 30000),
-    status: extractStatus(normalizedText, match),
-    score: extractScore(normalizedText, match),
-    minute: (() => { const header = extractMatchHeader(normalizedText, match); const clock = header.match(/\\b(\\d{1,3}):\\d{2}\\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
+    status: extractStatus(normalizedText, match, fixtureText),
+    score: extractScore(normalizedText, match, fixtureText),
+    // A shootout has no match minute; never carry a stale minute from H2H/news.
+    minute: penalties ? null : (() => { const m = String(fixtureText || "").match(/\b(\d{1,3})\s*(?:'|′|’)/); return m ? Number(m[1]) : null; })(),
     stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
     referee: firstLabel(normalizedText, "Referee"),
-    statistics: extractStatistics(normalizedText),
-    lineups: extractLineups(normalizedText, match.home_team_name, match.away_team_name),
-    events: extractEvents(normalizedText, match.home_team_name, match.away_team_name),
+    // Suppress unverified page-wide data rather than mixing other matches.
+    statistics: {},
+    lineups: [],
+    events: [],
     updated_at: new Date().toISOString(),
   };
 }
@@ -549,7 +567,7 @@ function parseMatch(text, url, id, match) {
           console.log("Empty rendered page:", link.url);
           continue;
         }
-        const data = parseMatch(text, link.url, link.id, match);
+        const data = parseMatch(text, link.url, link.id, match, link.text);
         const result = await api("/api/bot/save-aiscore-data", {
           method: "POST",
           body: JSON.stringify({ match_game_id: match.match_game_id, aiscore_match_id: link.id, data }),
