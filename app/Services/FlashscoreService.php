@@ -266,8 +266,8 @@ class FlashscoreService
                 continue;
             }
 
-            $homeName = $this->clean($record['AE'] ?? null);
-            $awayName = $this->clean($record['AF'] ?? null);
+            $homeName = $this->clean($record['FH'] ?? null) ?: $this->clean($record['AE'] ?? null);
+            $awayName = $this->clean($record['FK'] ?? null) ?: $this->clean($record['AF'] ?? null);
             $timestamp = $this->toInt($record['AD'] ?? null);
 
             if (!$homeName || !$awayName || !$timestamp) {
