@@ -8,8 +8,17 @@ async function clickMatchTab(page, label) {
   const ids = { Match: "match", Stats: "stats", Lineups: "lineups", Commentary: "commentary", Trends: "trends", News: "news" };
   const key = ids[label];
   if (!key) return { clicked: false, reason: "unsupported match tab" };
-  return page.evaluate((tabKey) => {
-    const el = document.getElementById("navigation-tabs_game-center_" + tabKey);
+  return page.evaluate((tabKey, tabLabel) => {
+    let el = document.getElementById("navigation-tabs_game-center_" + tabKey);
+    if (!el) {
+      const candidates = [...document.querySelectorAll('[class*="navigation-tabs_button"],[role="tab"],button')]
+        .filter(node => {
+          const r = node.getBoundingClientRect();
+          return (node.innerText || node.textContent || "").trim().toLowerCase() === tabLabel.toLowerCase()
+            && r.width > 0 && r.height > 0;
+        });
+      el = candidates[0] || null;
+    }
     if (!el) return { clicked: false, reason: "match tab not found" };
     const rect = el.getBoundingClientRect();
     const style = getComputedStyle(el);
@@ -21,7 +30,7 @@ async function clickMatchTab(page, label) {
     target.click();
     el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
     return { clicked: true, id: el.id, className: String(el.className || ""), targetTag: target.tagName, targetClass: String(target.className || ""), x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-  }, key);
+  }, key, label);
 }
 
 if (!TOKEN) throw new Error("FOOTLIVE_BOT_TOKEN is missing");
@@ -255,43 +264,42 @@ function extractLineups(text, homeName, awayName) {
   const lines = text.replace(/\u00a0/g, " ").split(/\n+/).map(x => x.trim()).filter(Boolean);
   const navIndex = lines.findIndex((x, i) => /^Lineups$/i.test(x) && i < 45);
   if (navIndex < 0) return [];
-  let start = navIndex + 1;
-  // Skip the tab navigation and find the actual team heading.
-  while (start < lines.length && !teamMatches(lines[start], homeName) && !teamMatches(lines[start], awayName)) start++;
-  if (start >= lines.length) return [];
-  const result = [];
-  let current = null;
-  for (let i = start; i < lines.length; i++) {
+  // The first "Stats" after Lineups is navigation, not the end of the lineup.
+  const contentIndex = lines.findIndex((x, i) => i > navIndex && /^Commentary$/i.test(x));
+  if (contentIndex < 0) return [];
+  const start = contentIndex + 1;
+  const firstTeamIndex = lines.findIndex((x, i) => i >= start &&
+    (teamMatches(x, homeName) || teamMatches(x, awayName)));
+  if (firstTeamIndex < 0) return [];
+  // 365Scores exposes one selected team's XI in the rendered text; keep it
+  // attached to the home/away heading actually shown, never fabricate the other XI.
+  const selectedTeam = teamMatches(lines[firstTeamIndex], homeName) ? homeName : awayName;
+  const current = { team: selectedTeam, formation: null, starters: [], substitutes: [] };
+  let mode = "starters";
+  let startedPlayers = false;
+  const stopLabels = /^(XI Score|Lineups Strength|Goals|Minutes Played|Points Earned|Based on .*|Missing Players|About|Coach)$/i;
+  const ignored = /^(Nationality|Substitution|Goalkeeper|Defender|Centre Back|Left Back|Right Back|Midfielder|Attacking Midfield|Left Forward|Right Forward|Centre Forward|Forward|Bench|Missing Players|Coach|XI Score|Lineups Strength|Goals|Minutes Played|Points Earned)$/i;
+  for (let i = firstTeamIndex + 1; i < lines.length; i++) {
     const clean = lines[i].replace(/\s+/g, " ").trim();
-    if (/^(Stats|Trends|News|Head to Head|Commentary|Match Events|Key Players|Match Info)$/i.test(clean)) break;
-    const isHome = teamMatches(clean, homeName) && clean.length < 80;
-    const isAway = teamMatches(clean, awayName) && clean.length < 80;
-    if (isHome || isAway) {
-      const teamName = isHome ? homeName : awayName;
-      if (result.some(x => x.team === teamName)) continue;
-      current = { team: teamName, formation: null, starters: [], substitutes: [] };
-      result.push(current);
+    if (stopLabels.test(clean)) {
+      if (/^Coach$/i.test(clean)) mode = "coach";
+      if (/^(Missing Players|About)$/i.test(clean)) break;
       continue;
     }
-    if (!current) continue;
-    const formation = clean.match(/\b(4-\d-\d(?:-\d)?|3-\d-\d(?:-\d)?|5-\d-\d(?:-\d)?)\b/);
-    if (formation) { current.formation = formation[1]; continue; }
-    if (/^(substitutes|bench|reserves|starting xi|starting lineup|formation)$/i.test(clean)) {
-      if (/substitutes|bench|reserves/i.test(clean)) current._subs = true;
-      continue;
-    }
-    // Only accept plausible player-name rows, never stats, minutes or labels.
-    if (
-      clean.length >= 3 && clean.length <= 55 &&
-      !/^\d+(?:\.\d+)?%?$/.test(clean) &&
-      !/^\d{1,2}:\d{2}$/.test(clean) &&
-      !/^(goalkeeper|defender|midfielder|attacker|coach|captain|lineups?)$/i.test(clean) &&
-      !/^(substitutes|bench|reserves|starting xi|starting lineup)$/i.test(clean)
-    ) {
-      (current._subs ? current.substitutes : current.starters).push(clean);
+    if (/^Bench$/i.test(clean)) { mode = "subs"; continue; }
+    if (/^Substitution$/i.test(clean)) { mode = "subs"; continue; }
+    const formation = clean.match(/\b([3-5])\s*-\s*(\d)\s*-\s*(\d)(?:\s*-\s*(\d))?\b/);
+    if (formation) { current.formation = formation.slice(1).filter(Boolean).join("-"); continue; }
+    if (/^\d+(?:\.\d+)?%?$/.test(clean) || /^\d{1,3}\s*['′’]?$/.test(clean) || ignored.test(clean)) continue;
+    if (clean.length < 3 || clean.length > 55 || /\b(appearances|assists|goals\s*\(|based on)\b/i.test(clean)) continue;
+    if (mode === "coach") continue;
+    if (/^(?:[A-ZÀ-ÖØ-Þ][\p{L}'’. -]+(?:\s+[A-ZÀ-ÖØ-Þ][\p{L}'’. -]+){0,3})$/u.test(clean)) {
+      const target = mode === "subs" ? current.substitutes : current.starters;
+      if (!target.includes(clean)) target.push(clean);
+      startedPlayers = true;
     }
   }
-  return result.length === 2 ? result.map(({ _subs, ...team }) => team) : [];
+  return startedPlayers ? [current] : [];
 }
 
 function extractEvents(text, homeName, awayName) {
@@ -518,6 +526,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         saved++;
         console.log("Saved 365Scores:", match.match_game_id, match.home_team_name, "vs", match.away_team_name, {
           score: data.score,
+          penalty_score: data.penalty_score,
           stats: Object.keys(data.statistics),
           lineups: data.lineups.length,
           events: data.events.length,
