@@ -205,9 +205,8 @@ class KoraLiveService
 
     private function extractScore(string $text): ?array
     {
-        if (preg_match('/\\bScore\\s*:?\\s*([^\\n]{3,120})/iu', $text, $m)) {
-            $line = trim($m[1]);
-            if (preg_match('/(\\d{1,2})\\s*[-:]\\s*(\\d{1,2})/', $line, $score)) {
+        if (preg_match('/\\bScore\\s*:?\\s*([\\s\\S]{0,160}?\\d{1,2}\\s*[-:]\\s*\\d{1,2})/iu', $text, $m)) {
+            if (preg_match('/(\\d{1,2})\\s*[-:]\\s*(\\d{1,2})/', $m[1], $score)) {
                 return ['home' => (int) $score[1], 'away' => (int) $score[2]];
             }
         }
