@@ -12,7 +12,7 @@ Artisan::command('inspire', function () {
 // Flashscore is the sole source for teams, competitions, kickoff, scores and status.
 Schedule::command('footlive:sync-flashscore')
     ->everyFiveMinutes()
-    ->withoutOverlapping();
+    ->withoutOverlapping(10);
 
 // API-Football manager every 5 minutes (events, lineups and statistics only).
 Schedule::command('footlive:update-statistics')
