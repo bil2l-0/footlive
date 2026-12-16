@@ -27,6 +27,10 @@ jobs:
           php -l app/Services/ApiFootballService.php
           php -l app/Services/TvsiirMatchImporter.php
           php -l app/Http/Controllers/Admin/PendingMatchController.php
+          php -l app/Http/Controllers/Admin/MatchGameController.php
+          php -l app/Models/MatchGame.php
+          php -l app/Models/Team.php
+          php -l app/Models/Competition.php
           php -l app/Console/Commands/CheckMatchStreams.php
           php -l routes/console.php
           php -l routes/api.php
