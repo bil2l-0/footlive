@@ -290,6 +290,7 @@ function extractLineups(text, homeName, awayName) {
     if (/^Substitution$/i.test(clean)) { mode = "subs"; continue; }
     const formation = clean.match(/\b([3-5])\s*-\s*(\d)\s*-\s*(\d)(?:\s*-\s*(\d))?\b/);
     if (formation) { current.formation = formation.slice(1).filter(Boolean).join("-"); continue; }
+    if (teamMatches(clean, homeName) || teamMatches(clean, awayName)) continue;
     if (/^\d+(?:\.\d+)?%?$/.test(clean) || /^\d{1,3}\s*['′’]?$/.test(clean) || ignored.test(clean)) continue;
     if (clean.length < 3 || clean.length > 55 || /\b(appearances|assists|goals\s*\(|based on)\b/i.test(clean)) continue;
     if (mode === "coach") continue;
