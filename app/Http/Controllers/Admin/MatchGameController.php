@@ -113,22 +113,22 @@ class MatchGameController extends Controller
 
         if ($request->hasFile('competition_logo_file')) {
             $path = $request->file('competition_logo_file')->store('competition-logos', 'public');
-            $competitionLogo = Storage::disk('public')->url($path);
+            $competitionLogo = '/storage/' . $path;
         }
         if ($request->hasFile('home_team_logo_file')) {
             $path = $request->file('home_team_logo_file')->store('team-logos', 'public');
-            $homeTeamLogo = Storage::disk('public')->url($path);
+            $homeTeamLogo = '/storage/' . $path;
         }
         if ($request->hasFile('away_team_logo_file')) {
             $path = $request->file('away_team_logo_file')->store('team-logos', 'public');
-            $awayTeamLogo = Storage::disk('public')->url($path);
+            $awayTeamLogo = '/storage/' . $path;
         }
 
         $streamUrl = $validated['stream_url'] ?? null;
 
         if ($request->hasFile('stream_file')) {
             $path = $request->file('stream_file')->store('matches', 'public');
-            $streamUrl = Storage::disk('public')->url($path);
+            $streamUrl = '/storage/' . $path;
         }
 
         DB::transaction(function () use ($validated, $streamUrl, $competitionLogo, $homeTeamLogo, $awayTeamLogo) {
@@ -249,22 +249,22 @@ class MatchGameController extends Controller
 
         if ($request->hasFile('competition_logo_file')) {
             $path = $request->file('competition_logo_file')->store('competition-logos', 'public');
-            $competitionLogo = Storage::disk('public')->url($path);
+            $competitionLogo = '/storage/' . $path;
         }
         if ($request->hasFile('home_team_logo_file')) {
             $path = $request->file('home_team_logo_file')->store('team-logos', 'public');
-            $homeTeamLogo = Storage::disk('public')->url($path);
+            $homeTeamLogo = '/storage/' . $path;
         }
         if ($request->hasFile('away_team_logo_file')) {
             $path = $request->file('away_team_logo_file')->store('team-logos', 'public');
-            $awayTeamLogo = Storage::disk('public')->url($path);
+            $awayTeamLogo = '/storage/' . $path;
         }
 
         $streamUrl = $validated['stream_url'] ?? null;
 
         if ($request->hasFile('stream_file')) {
             $path = $request->file('stream_file')->store('matches', 'public');
-            $streamUrl = Storage::disk('public')->url($path);
+            $streamUrl = '/storage/' . $path;
         }
 
         DB::transaction(function () use ($validated, $match, $streamUrl, $competitionLogo, $homeTeamLogo, $awayTeamLogo) {
