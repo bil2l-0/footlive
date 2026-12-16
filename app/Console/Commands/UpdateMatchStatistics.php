@@ -39,25 +39,15 @@ class UpdateMatchStatistics extends Command
                 $linked = $this->linkMissingFixtures($api);
             }
 
-            // 2. مزامنة النتائج والحالات لمباريات اليوم والأمس.
-            $synced = 0;
-
-            if ($api->remainingRequests() > 0) {
-                $synced = $this->syncFixtureResults($api);
-            }
-
+            // Flashscore owns all core fixture data (score, status, kickoff,
+            // teams, competition, referee and venue). API-Football must not
+            // overwrite these fields. It is used only for events, lineups
+            // and statistics after the fixture has been linked.
             $this->info("Newly linked Admin matches: {$linked}");
-            $this->info("Matches with updated results/status: {$synced}");
+            $this->info("Core match data sync from API-Football: disabled (Flashscore owns it).");
 
-            // 3. إنهاء المباريات المباشرة غير المرتبطة بالـ API بعد مدة اللعب القصوى.
-            // هذا الفحص محلي ولا يستهلك أي API Requests.
-            $autoFinished = $this->finishUnlinkedOverdueMatches();
-
-            // Clean up old finished matches that still have a saved player URL.
-            $clearedFinishedStreams = $this->clearFinishedMatchStreams();
-
-            $this->info("Unlinked overdue live matches marked finished: {$autoFinished}");
-            $this->info("Finished-match stream URLs cleared: {$clearedFinishedStreams}");
+            // Do not auto-finish unlinked matches here: Flashscore is the
+            // authoritative source for match status.
 
             // 4. حساب جميع مباريات اليوم (المبرمجة والمباشرة) لتوزيع الحصة عليها.
             $timezone = 'Africa/Casablanca';
