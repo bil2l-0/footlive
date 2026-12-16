@@ -13,3 +13,9 @@ Artisan::command('inspire', function () {
 Schedule::command('footlive:update-statistics')
     ->everyFiveMinutes()
     ->withoutOverlapping();
+
+
+// KoraLive live-match details, statistics, events and match officials.
+Schedule::command('footlive:sync-koralive')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
