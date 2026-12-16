@@ -25,13 +25,13 @@ return new class extends Migration
 
         Schema::table('teams', function (Blueprint $table) {
             if (!Schema::hasColumn('teams', 'flashscore_team_id')) {
-                $table->string('flashscore_team_id')->nullable()->index();
+                $table->string('flashscore_team_id')->nullable()->unique();
             }
         });
 
         Schema::table('competitions', function (Blueprint $table) {
             if (!Schema::hasColumn('competitions', 'flashscore_competition_id')) {
-                $table->string('flashscore_competition_id')->nullable()->index();
+                $table->string('flashscore_competition_id')->nullable()->unique();
             }
         });
     }
@@ -59,14 +59,14 @@ return new class extends Migration
 
         if (Schema::hasColumn('teams', 'flashscore_team_id')) {
             Schema::table('teams', function (Blueprint $table) {
-                $table->dropIndex(['flashscore_team_id']);
+                $table->dropUnique(['flashscore_team_id']);
                 $table->dropColumn('flashscore_team_id');
             });
         }
 
         if (Schema::hasColumn('competitions', 'flashscore_competition_id')) {
             Schema::table('competitions', function (Blueprint $table) {
-                $table->dropIndex(['flashscore_competition_id']);
+                $table->dropUnique(['flashscore_competition_id']);
                 $table->dropColumn('flashscore_competition_id');
             });
         }
