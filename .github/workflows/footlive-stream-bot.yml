@@ -40,7 +40,7 @@ jobs:
             -X POST \
             -H "Authorization: Bearer ${FOOTLIVE_BOT_TOKEN}" \
             -H "Accept: application/json" \
-            https://footlive.ethiodeploy.app/api/bot/update-match-statuses
+            https://footlive.ethiodeploy.xyz/api/bot/update-match-statuses
 
       - name: Run Laravel Scheduler
         env:
@@ -51,7 +51,7 @@ jobs:
             -X POST \
             -H "Authorization: Bearer ${FOOTLIVE_BOT_TOKEN}" \
             -H "Accept: application/json" \
-            https://footlive.ethiodeploy.app/api/bot/run-scheduler
+            https://footlive.ethiodeploy.xyz/api/bot/run-scheduler
 
       - name: Find and save streams
         env:
