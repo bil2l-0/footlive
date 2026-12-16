@@ -324,9 +324,12 @@ Route::get('/bot/aiscore-candidates', function (Request $request) use ($authenti
     $matches = MatchGame::query()
         ->with(['homeTeam', 'awayTeam'])
         ->whereNotNull('starts_at')
+        // Include matches whose stored kickoff may be shifted by timezone
+        // conversion or imported late. 365Scores itself is the authority for
+        // the current match status, so recently finished rows must be rechecked.
         ->whereBetween('starts_at', [
-            now()->subHours(8),
-            now()->addHours(18),
+            now()->subHours(36),
+            now()->addHours(36),
         ])
         // Recheck recently finished matches too: a prior scrape or
         // fallback may have marked a still-live match as finished.
