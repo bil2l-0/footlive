@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/run-stream-bot.cjs'
+      - 'scripts/find-stream.cjs'
       - '.github/workflows/footlive-stream-bot.yml'
   schedule:
     - cron: '2-59/5 * * * *'
