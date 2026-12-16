@@ -6,37 +6,41 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function clickMatchTab(page, label, expectedUrl) {
   return page.evaluate(({ target, expectedPath }) => {
-    const norm = (value) => String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const norm = (value) => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
     const wanted = norm(target);
     const visible = (el) => {
       const rect = el.getBoundingClientRect();
-      const style = window.getComputedStyle(el);
-      return rect.width > 0 && rect.height > 0 &&
-        style.visibility !== "hidden" && style.display !== "none" && !el.disabled;
+      const style = getComputedStyle(el);
+      return rect.width > 0 && rect.height > 0 && rect.top < 900 &&
+        style.visibility !== "hidden" && style.display !== "none";
     };
-
-    // Only interact with real match-page tabs. Do not click generic "Stats",
-    // "Live" or player/league links elsewhere in the page.
-    const nodes = Array.from(document.querySelectorAll("[role='tab'], a[href]"))
+    // 365Scores renders its match navigation as non-semantic divs on some
+    // layouts. Find the exact visible label in the match header, then click
+    // its nearest interactive/tab-like ancestor (never a footer/player link).
+    const candidates = Array.from(document.querySelectorAll("button,[role='tab'],[role='button'],a[href],[class*='tab'],[class*='Tab'],div,span"))
       .filter(visible)
-      .filter((el) => {
-        const label = norm(el.innerText || el.getAttribute("aria-label") || el.textContent);
-        if (label !== wanted) return false;
-        if (el.matches("[role='tab']")) return true;
-        try {
-          const url = new URL(el.href, location.href);
-          return url.origin === location.origin && url.pathname === expectedPath;
-        } catch (_) {
-          return false;
-        }
+      .filter((el) => norm(el.innerText || el.getAttribute("aria-label") || el.textContent) === wanted)
+      .map((el) => {
+        const clickable = el.closest("button,[role='tab'],[role='button'],a[href],[class*='tab'],[class*='Tab']") || el;
+        const r = clickable.getBoundingClientRect();
+        return { el: clickable, rect: r, cls: String(clickable.className || "") };
       })
-      .sort((a, b) => Number(b.matches("[role='tab']")) - Number(a.matches("[role='tab']")));
-
-    const node = nodes[0];
-    if (!node) return false;
-    node.scrollIntoView({ block: "center", inline: "center" });
-    node.click();
-    return true;
+      .filter((x) => x.rect.top >= 80 && x.rect.top <= 650 && x.rect.width < 500)
+      .filter((x) => {
+        if (x.el.matches("a[href]")) {
+          try {
+            const u = new URL(x.el.href, location.href);
+            return u.origin === location.origin && u.pathname === expectedPath;
+          } catch (_) { return false; }
+        }
+        return true;
+      })
+      .sort((a,b) => (a.rect.top-b.rect.top) || (a.rect.width-b.rect.width));
+    const chosen = candidates[0];
+    if (!chosen) return { clicked:false, candidates: candidates.length };
+    chosen.el.scrollIntoView({ block:"center", inline:"center" });
+    chosen.el.click();
+    return { clicked:true, candidates:candidates.length, className:chosen.cls.slice(0,120) };
   }, { target: label, expectedPath: new URL(expectedUrl).pathname });
 }
 
@@ -347,7 +351,7 @@ function parseMatch(text, url, id, match) {
     status: extractStatus(normalizedText),
     score: extractScore(normalizedText),
     minute: extractMinute(normalizedText),
-    stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const i = normalizedText.indexOf("\\nReferee\\n"); return i >= 0 ? (normalizedText.slice(i + 9).split("\\n").find(x => x.trim() && !/^Capacity:/i.test(x)) || null) : null; })(),
+    stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
     referee: firstLabel(normalizedText, "Referee"),
     statistics: extractStatistics(normalizedText),
     lineups: extractLineups(normalizedText, match.home_team_name, match.away_team_name),
