@@ -30,7 +30,7 @@ return [
     'api_football' => [
         // Keep the existing keys, but disable all API-Football requests by default
         // during the KoraLive trial. Re-enable with API_FOOTBALL_ENABLED=true.
-        'enabled' => env('API_FOOTBALL_ENABLED', true),
+        'enabled' => env('API_FOOTBALL_ENABLED', false),
         'key' => env('API_FOOTBALL_KEY'),
         'secondary_key' => env('API_FOOTBALL_KEY_2'),
     ],
