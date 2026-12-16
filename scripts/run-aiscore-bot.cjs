@@ -7,12 +7,22 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function clickVisibleText(page, label) {
   return page.evaluate((target) => {
     const norm = (value) => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
-    const nodes = Array.from(document.querySelectorAll("a[href*='/football/match/'],button,[role='tab'],[role='button']"));
-    const node = nodes.find((el) => {
+    const wanted = norm(target);
+    const nodes = Array.from(document.querySelectorAll("a[href],button,[role='tab'],[role='button'],[role='link'],[tabindex],summary"));
+    const visible = nodes.filter((el) => {
       const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0 && norm(el.innerText || el.textContent) === norm(target);
+      const style = window.getComputedStyle(el);
+      return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none" && !el.disabled;
     });
+    const exact = visible.find((el) => norm(el.innerText || el.getAttribute("aria-label") || el.textContent) === wanted);
+    const node = exact || visible
+      .filter((el) => {
+        const value = norm(el.innerText || el.getAttribute("aria-label") || el.textContent);
+        return value && value.length <= 45 && value.includes(wanted);
+      })
+      .sort((a, b) => (a.innerText || "").length - (b.innerText || "").length)[0];
     if (!node) return false;
+    node.scrollIntoView({ block: "center", inline: "center" });
     node.click();
     return true;
   }, label);
@@ -132,28 +142,33 @@ function extractMinute(text) {
 
 function extractStatistics(text) {
   const stats = {};
-  const patterns = {
-    possession: /(?:ball\s*)?possession\s+(\d{1,3}%?)\s*[-–]\s*(\d{1,3}%?)/ig,
-    shots: /(?:total\s*)?shots(?!\s+on\s+(?:target|goal))\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
-    shots_on_target: /(?:shots?\s+on\s+(?:target|goal)|on\s+target)\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
-    corners: /(?:corner\s+kicks|corners)\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
-    fouls: /fouls\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
-    yellow_cards: /yellow\s+cards?\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
-    red_cards: /red\s+cards?\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
+  const labels = {
+    possession: /(?:ball\\s*)?possession/i,
+    shots: /(?:total\\s*)?shots(?!\\s+on\\s+(?:target|goal))/i,
+    shots_on_target: /(?:shots?\\s+on\\s+(?:target|goal)|on\\s+target)/i,
+    corners: /(?:corner\\s+kicks|corners)/i,
+    fouls: /fouls/i,
+    yellow_cards: /yellow\\s+cards?/i,
+    red_cards: /red\\s+cards?/i,
   };
-  for (const [key, regex] of Object.entries(patterns)) {
-    const matches = [...text.matchAll(regex)];
-    if (matches.length) {
-      const last = matches[matches.length - 1];
+  const lines = text.replace(/\\u00a0/g, " ").split(/\\n+/).map((line) => line.trim()).filter(Boolean);
+  for (const [key, label] of Object.entries(labels)) {
+    for (let i = 0; i < lines.length; i++) {
+      if (!label.test(lines[i])) continue;
+      // Rendered values can appear beside the label or on the following lines.
+      const sample = lines.slice(i, Math.min(lines.length, i + 4)).join(" ");
+      const pair = sample.match(/(?:^|[^\\d])(\\d{1,3})(\\s*%?)\\s*(?:[-–—:|]\\s*|\\s+)(\\d{1,3})(\\s*%?)(?:$|[^\\d])/);
+      if (!pair) continue;
+      const percent = key === "possession" || /%/.test(pair[2] + pair[4]);
       stats[key] = {
-        home: last[1].includes("%") ? last[1] : Number(last[1]),
-        away: last[2].includes("%") ? last[2] : Number(last[2]),
+        home: percent ? pair[1] + "%" : Number(pair[1]),
+        away: percent ? pair[3] + "%" : Number(pair[3]),
       };
+      break;
     }
   }
   return stats;
 }
-
 function extractLineups(text, homeName, awayName) {
   const raw = section(text, ["Expected lineups", "Lineups", "Line-up"], ["Match statistics", "Statistics", "Live text", "Match insights", "Stadium", "Referee"]);
   if (!raw) return [];
@@ -348,6 +363,9 @@ function parseMatch(text, url, id, match) {
           if (opened) {
             const visibleText = await page.evaluate(() => document.body?.innerText || "");
             visibleSections.push(visibleText);
+            if (/stats|statistics/i.test(name)) {
+              console.log("365Scores Stats tab opened; rendered text sample:", visibleText.slice(-5000));
+            }
           }
         }
 
@@ -377,6 +395,8 @@ function parseMatch(text, url, id, match) {
           stadium: !!data.stadium,
           referee: !!data.referee,
           result: result.status,
+          statistics: data.statistics,
+          statsRawSample: data.raw_text.slice(-2500),
         });
       } catch (error) {
         console.error("Match scrape failed:", match.match_game_id, error.message);
