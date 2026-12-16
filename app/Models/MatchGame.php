@@ -18,6 +18,10 @@ class MatchGame extends Model
         'home_score',
         'away_score',
         'external_id',
+        'flashscore_match_id',
+        'referee',
+        'venue',
+        'flashscore_updated_at',
         'api_fixture_id',
         'stream_url',
     ];
