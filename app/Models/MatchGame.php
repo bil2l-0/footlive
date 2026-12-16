@@ -60,18 +60,13 @@ class MatchGame extends Model
 
     public function getDisplayStatusAttribute(): string
     {
-        if ($this->status === 'finished') {
-            return 'انتهت';
-        }
-
-        if (empty($this->stream_url)) {
-            return 'لم تبدأ';
-        }
-
-        if ($this->starts_at && $this->starts_at->lte(now())) {
-            return 'مباشرة';
-        }
-
-        return 'تبدأ قريباً';
+        return match ($this->status) {
+            'live' => 'مباشرة',
+            'finished' => 'انتهت',
+            'postponed' => 'مؤجلة',
+            'cancelled' => 'أُلغيت',
+            'interrupted' => 'متوقفة',
+            default => !empty($this->stream_url) ? 'البث جاهز' : 'لم تبدأ',
+        };
     }
 }
