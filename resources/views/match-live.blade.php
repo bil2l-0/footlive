@@ -184,12 +184,14 @@
 
     $eventLabel = static function ($event) {
         $type = $event['type'] ?? '';
-        $detail = $event['detail'] ?? '';
+        $detail = (string) ($event['detail'] ?? '');
+        $lowerDetail = mb_strtolower($detail);
+        $comments = (string) ($event['comments'] ?? '');
         if ($type === 'Goal') {
             return match (true) {
-                str_contains($detail, 'Own') => 'هدف عكسي',
-                str_contains($detail, 'Penalty') && str_contains($detail, 'Missed') => 'ركلة جزاء ضائعة',
-                str_contains($detail, 'Penalty') => 'هدف من ركلة جزاء',
+                !empty($event['own_goal']) || str_contains($lowerDetail, 'own goal') || str_contains($comments, 'عكسي') => 'هدف عكسي',
+                !empty($event['missed_penalty']) || (str_contains($lowerDetail, 'penalty') && (str_contains($lowerDetail, 'missed') || str_contains($lowerDetail, 'saved'))) => 'ركلة جزاء ضائعة',
+                !empty($event['penalty']) || str_contains($lowerDetail, 'penalty') => 'هدف من ركلة جزاء',
                 default => 'هدف',
             };
         }
