@@ -20,6 +20,13 @@ class UpdateMatchStatistics extends Command
         $this->info('Starting FootLive API-Football manager...');
 
         try {
+            // Stream cleanup depends only on Flashscore's stored status,
+            // so it must run even when API-Football keys/quota are unavailable.
+            $clearedStreams = $this->clearFinishedMatchStreams();
+            if ($clearedStreams > 0) {
+                $this->info("Removed {$clearedStreams} finished-match stream URL(s).");
+            }
+
             // التأكد من وجود مفتاح واحد على الأقل.
             if (
                 !config('services.api_football.key') &&
@@ -140,13 +147,6 @@ class UpdateMatchStatistics extends Command
                     $this->warn('Daily API request quota exhausted.');
                     break;
                 }
-            }
-
-            // Flashscore controls match status. Once it marks a match finished,
-            // remove its saved SirTV player URL without making any API request.
-            $clearedStreams = $this->clearFinishedMatchStreams();
-            if ($clearedStreams > 0) {
-                $this->info("Removed {$clearedStreams} finished-match stream URL(s).");
             }
 
             $this->newLine();
