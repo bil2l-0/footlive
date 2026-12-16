@@ -12,26 +12,19 @@ async function clickLineupTeam(page, teamName, expectedPath) {
       const r = e.getBoundingClientRect(), s = getComputedStyle(e);
       return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
     };
-    const exact = (e) => (e.innerText || e.textContent || "").trim().replace(/\\s+/g, " ") === name;
-    // Team selectors must be real controls. Never click team/player links:
-    // those navigate away from the match and were the cause of empty lineups.
-    const candidates = [...document.querySelectorAll('button,[role="tab"],[aria-pressed="true"],[aria-selected="true"]')]
-      .filter(e => visible(e) && exact(e));
-    const target = candidates.find(e => {
-      const r = e.getBoundingClientRect();
-      return r.top > 0 && r.top < window.innerHeight * 2;
-    });
-    if (!target) return { clicked: false, reason: "no exact team tab/button found" };
+    const container = document.querySelector('[class*="lineups-widget_team_select_buttons_container"]');
+    if (!container) return { clicked: false, reason: "lineup team selector container not found" };
+    const tabs = [...container.querySelectorAll('[class*="secondary-tabs_tab_button_container"]')];
+    const target = tabs.find((e) => visible(e) && (e.innerText || e.textContent || "").trim().replace(/\\s+/g, " ") === name);
+    if (!target) return { clicked: false, reason: "team not present in lineup selector" };
     target.scrollIntoView({ block: "center", inline: "center" });
     target.click();
-    return { clicked: true, tag: target.tagName, role: target.getAttribute("role"), className: String(target.className || "") };
+    return { clicked: true, tag: target.tagName, className: String(target.className || "") };
   }, teamName);
   if (!result.clicked) return result;
-  await sleep(700);
+  await sleep(900);
   const after = new URL(page.url()).pathname;
-  if (after !== expectedPath) {
-    return { clicked: false, reason: "team control navigated away from match page", after };
-  }
+  if (after !== expectedPath) return { clicked: false, reason: "team selector navigated away from match page", after };
   return result;
 }
 
@@ -528,57 +521,67 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
             visibleSections.push(visibleText);
             panels[name] = visibleText;
             if (name === "Lineups") {
-              console.log("365Scores Lineups visible text sample:", visibleText.slice(0, 9000));
-              const teamControlDiagnostics = await page.evaluate((names) => {
-                const visible = (e) => {
-                  const r = e.getBoundingClientRect(), s = getComputedStyle(e);
-                  return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-                };
-                return names.map((name) => ({
-                  name,
-                  candidates: [...document.querySelectorAll("body *")]
-                    .filter((e) => visible(e) && (e.innerText || e.textContent || "").trim() === name)
-                    .map((e) => {
-                      const r = e.getBoundingClientRect(), p = e.parentElement, gp = p?.parentElement;
-                      return { tag: e.tagName, cls: String(e.className || "").slice(0, 160), role: e.getAttribute("role"), aria: e.getAttribute("aria-selected"), href: e.getAttribute("href"), parent: String(p?.className || "").slice(0, 160), grandparent: String(gp?.className || "").slice(0, 160), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
-                    })
-                    .slice(0, 8)
-                }));
-              }, [match.home_team_name, match.away_team_name]);
-              console.log("365Scores lineup team selector DOM:", JSON.stringify(teamControlDiagnostics));
-              const parsedForLayout = extractLineups(visibleText, match.home_team_name, match.away_team_name);
-              const layoutNames = parsedForLayout.flatMap((team) => team.starters.map((player) => player.name));
-              if (layoutNames.length) {
+              const teamPanels = {};
+              const teamLayouts = {};
+              const matchPath = new URL(expectedMatchUrl).pathname;
+              for (const teamName of [match.home_team_name, match.away_team_name]) {
+                const switched = await clickLineupTeam(page, teamName, matchPath);
+                console.log("365Scores lineup selector:", teamName, JSON.stringify(switched));
+                if (!switched.clicked) continue;
+                const teamText = await page.evaluate(() => document.body?.innerText || "");
+                const parsedTeam = extractOneLineupTeam(teamText, teamName);
+                if (!parsedTeam || parsedTeam.starters.length !== 11) {
+                  console.log("365Scores lineup not confirmed for team:", teamName, "parsed:", parsedTeam?.starters?.length || 0);
+                  continue;
+                }
+                teamPanels[teamName] = teamText;
                 const layout = await page.evaluate((names) => {
                   const visible = (e) => {
                     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
                     return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
                   };
-                  return names.map((name) => {
-                    const found = [...document.querySelectorAll("body *")]
+                  const points = names.map((name) => {
+                    const matches = [...document.querySelectorAll('[class*="field-formation_player_name_container"]')]
                       .filter((e) => visible(e) && (e.innerText || e.textContent || "").trim() === name)
                       .map((e) => {
                         const r = e.getBoundingClientRect();
-                        return { tag: e.tagName, cls: String(e.className || "").slice(0, 180), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), area: r.width * r.height };
-                      })
-                      .sort((a, b) => a.area - b.area);
-                    return { name, candidates: found.slice(0, 3) };
+                        return { name, x: r.x + r.width / 2, y: r.y + r.height / 2 };
+                      });
+                    return matches.length ? matches[0] : null;
+                  }).filter(Boolean);
+                  // Convert the actual rendered 365Scores pitch rows into grid coordinates.
+                  // The goalkeeper is the lowest row; columns follow the visible left-to-right order.
+                  const rows = [];
+                  for (const point of [...points].sort((a, b) => b.y - a.y)) {
+                    let row = rows.find((item) => Math.abs(item.y - point.y) <= 26);
+                    if (!row) {
+                      row = { y: point.y, players: [] };
+                      rows.push(row);
+                    }
+                    row.players.push(point);
+                  }
+                  rows.sort((a, b) => b.y - a.y);
+                  const grid = {};
+                  rows.forEach((row, rowIndex) => {
+                    row.players.sort((a, b) => a.x - b.x);
+                    row.players.forEach((player, columnIndex) => {
+                      grid[player.name] = (rowIndex + 1) + ":" + (columnIndex + 1);
+                    });
                   });
-                }, layoutNames);
-                console.log("365Scores lineup player DOM positions:", JSON.stringify(layout));
-              }
-              const teamPanels = {};
-              const matchPath = new URL(expectedMatchUrl).pathname;
-              for (const teamName of [match.home_team_name, match.away_team_name]) {
-                const switched = await clickLineupTeam(page, teamName, matchPath);
-                console.log("365Scores lineup selector:", teamName, JSON.stringify(switched));
-                if (switched.clicked) {
-                  await sleep(1000);
-                  teamPanels[teamName] = await page.evaluate(() => document.body?.innerText || "");
-                  console.log("365Scores team lineup captured:", teamName, teamPanels[teamName].length);
-                }
+                  return { grid, found: points.length, rows: rows.map((row) => row.players.length) };
+                }, parsedTeam.starters.map((player) => player.name));
+                teamLayouts[teamName] = layout.grid;
+                console.log("365Scores confirmed team lineup:", JSON.stringify({
+                  team: teamName,
+                  formation: parsedTeam.formation,
+                  starters: parsedTeam.starters.length,
+                  substitutes: parsedTeam.substitutes.length,
+                  positioned: layout.found,
+                  pitchRows: layout.rows,
+                }));
               }
               if (Object.keys(teamPanels).length) panels.Lineups = teamPanels;
+              panels.LineupLayout = teamLayouts;
               if (new URL(page.url()).pathname !== matchPath) {
                 console.log("Rejected lineup capture after leaving match page:", page.url());
                 await page.goto(expectedMatchUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
@@ -605,6 +608,14 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         }
         console.log("Exact selected fixture link text:", JSON.stringify(link.text));
         const data = parseMatch(text, link.url, link.id, match, link.text, panels);
+        const lineupLayouts = panels.LineupLayout || {};
+        for (const lineup of data.lineups) {
+          const teamGrid = lineupLayouts[lineup.team] || {};
+          lineup.starters = lineup.starters.map((player) => ({
+            ...player,
+            grid: teamGrid[player.name] || null,
+          }));
+        }
         const result = await api("/api/bot/save-aiscore-data", {
           method: "POST",
           body: JSON.stringify({ match_game_id: match.match_game_id, aiscore_match_id: link.id, data }),
