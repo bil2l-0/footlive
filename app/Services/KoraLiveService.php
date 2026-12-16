@@ -193,7 +193,7 @@ class KoraLiveService
 
     private function extractMinute(string $text): ?int
     {
-        if (preg_match('/\\b(\\d{1,3})\\s*\\+?\\s*\\x{2032}/u', $text, $m)) {
+        if (preg_match('/\\b(\\d{1,3})\\s*(?:\\x{27}|\\x{2032}|\\x{2019})/u', $text, $m)) {
             return (int) $m[1];
         }
         return null;
@@ -205,7 +205,7 @@ class KoraLiveService
         if (preg_match('/live text(.*?)(?:match insights|last updated)/isu', $text, $m)) {
             foreach (preg_split('/\\n+/', trim($m[1])) as $line) {
                 $line = trim($line);
-                if ($line !== '' && preg_match('/\\d{1,3}\\s*\\x{2032}/u', $line)) {
+                if ($line !== '' && preg_match('/\\d{1,3}\\s*(?:\\x{27}|\\x{2032}|\\x{2019})/u', $line)) {
                     $events[] = Str::limit($line, 500, '');
                 }
             }
