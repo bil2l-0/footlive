@@ -12,6 +12,7 @@ class Team extends Model
         'short_name',
         'country',
         'logo',
+        'flashscore_team_id',
     ];
 
     public function homeMatches(): HasMany
