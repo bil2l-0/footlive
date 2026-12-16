@@ -2,34 +2,25 @@
 
 namespace App\Http\Controllers;
 
-
 use App\Models\MatchGame;
-use App\Services\ApiFootballService;
 
 class MatchPageController extends Controller
 {
-    public function show(
-        MatchGame $match,
-        ApiFootballService $apiFootball
-    ) {
+    public function show(MatchGame $match)
+    {
         $match->load([
             'competition',
             'homeTeam',
             'awayTeam',
         ]);
 
+        // API-Football is intentionally paused during the KoraLive trial.
+        // Match details are read only from the KoraLive data stored on the match.
         $apiData = [
             'statistics' => [],
             'lineups' => [],
             'events' => [],
         ];
-
-        if ($match->api_fixture_id) {
-            // قراءة Cache فقط؛ زيارة الصفحة لا تستهلك API Requests.
-            $apiData = $apiFootball->getCachedFixtureData(
-                (int) $match->api_fixture_id
-            );
-        }
 
         return view('match-live', [
             'match' => $match,
@@ -37,4 +28,3 @@ class MatchPageController extends Controller
         ]);
     }
 }
-
