@@ -186,7 +186,7 @@ Route::post('/bot/save-stream', function (
 
     return response()->json([
         'status' => 'success',
-        'message' => 'Stream checked and match status updated.',
+        'message' => 'Stream URL saved. Match status remains controlled by Flashscore.',
         'match_game_id' => $match->id,
         'match_status' => $match->status,
         'stream_saved' => !empty($match->stream_url),
