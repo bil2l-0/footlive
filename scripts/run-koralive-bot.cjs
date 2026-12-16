@@ -260,13 +260,22 @@ function parseMatch(text, url, id, match) {
     await page.goto(KORA_HOME, { waitUntil: "domcontentloaded", timeout: 60000 });
     await sleep(3500);
 
-    const links = await page.evaluate(() => Array.from(document.querySelectorAll('a[href*="/en/match/"]')).map((a) => ({
-      id: (a.href.match(/\/en\/match\/(\d+)/) || [])[1],
+    const pageDiagnostics = await page.evaluate(() => ({
+      title: document.title,
+      bodyText: (document.body?.innerText || "").slice(0, 5000),
+      links: Array.from(document.querySelectorAll("a[href]"))
+        .map((a) => ({ href: a.href, text: (a.innerText || a.textContent || "").trim().slice(0, 160) }))
+        .filter((x) => /match|game|soccer|football/i.test(x.href + " " + x.text))
+        .slice(0, 60),
+    }));
+    const links = await page.evaluate(() => Array.from(document.querySelectorAll('a[href]')).map((a) => ({
+      id: (a.href.match(/\/(?:en\/)?match\/(\d+)/i) || a.href.match(/[?&](?:mid|match|id)=(\d+)/i) || [])[1],
       url: a.href,
       text: a.innerText || a.textContent || "",
       context: a.parentElement?.innerText || a.innerText || "",
     })).filter((x) => x.id));
     const uniqueLinks = Array.from(new Map(links.map((x) => [x.id, x])).values());
+    console.log("KoraLive homepage diagnostics:", JSON.stringify(pageDiagnostics));
     console.log("KoraLive homepage loaded:", page.url(), "match links:", uniqueLinks.length);
 
     const candidateResponse = await api("/api/bot/koralive-candidates");
