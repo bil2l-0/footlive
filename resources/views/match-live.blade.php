@@ -74,6 +74,26 @@
     $lineups = collect($apiData['lineups'] ?? []);
     $events  = collect($apiData['events'] ?? []);
 
+    // Use KoraLive live text as a fallback when API-Football has no events.
+    if ($events->isEmpty()) {
+        $events = collect($match->koralive_data['events'] ?? [])->map(function ($line) {
+            $line = preg_replace('/^\\d+\\.\\s*/u', '', (string) $line) ?? (string) $line;
+            $minute = null;
+
+            if (preg_match('/^(\\d{1,3})\\s*(?:\\x{27}|\\x{2032}|\\x{2019})\\s*(.*)$/u', $line, $parts)) {
+                $minute = (int) $parts[1];
+                $line = trim($parts[2]);
+            }
+
+            return [
+                'time' => ['elapsed' => $minute],
+                'type' => 'KoraLive',
+                'detail' => $line,
+                'player' => ['name' => null],
+            ];
+        });
+    }
+
     // الإحصائيات المطلوبة (تظهر دائماً، وبقيمة 0 إذا لم تتوفر بيانات)
     $statRows = [
         ['key' => 'Ball Possession', 'label' => 'الاستحواذ',            'pct' => true],
@@ -1019,8 +1039,8 @@
                                 @if(($event['type'] ?? '') === 'subst')
                                     — خروج: {{ $event['player']['name'] ?? '' }}
                                     @if(!empty($event['assist']['name'])) / دخول: {{ $event['assist']['name'] }} @endif
-                                @else
-                                    — {{ $event['player']['name'] ?? '' }}
+                                @elseif(!empty($event['player']['name']))
+                                    — {{ $event['player']['name'] }}
                                 @endif
                             </div>
                             <div class="sub">
