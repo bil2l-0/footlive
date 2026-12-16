@@ -23,6 +23,9 @@ class KoraLiveService
         }
 
         $html = $response->body();
+        // Preserve HTML block boundaries for reliable text extraction.
+        $html = preg_replace('~<br[^>]*>~i', "\\n", $html) ?? $html;
+        $html = preg_replace('~</(p|div|li|h[1-6]|section|article|tr)>~i', "\\n", $html) ?? $html;
         $dom = new \DOMDocument();
 
         libxml_use_internal_errors(true);
