@@ -88,7 +88,7 @@
     // KoraLive events are already structured by the Puppeteer scraper.
     $events = collect($match->koralive_data['events'] ?? []);
 
-    // الإحصائيات المطلوبة (تظهر دائماً، وبقيمة 0 إذا لم تتوفر بيانات)
+    // الإحصائيات المطلوبة؛ القيم التي لا يرسلها المصدر تظهر كـ غير متوفر.
     $statRows = [
         ['key' => 'Ball Possession', 'label' => 'الاستحواذ',            'pct' => true],
         ['key' => 'Total Shots',     'label' => 'التسديدات',            'pct' => false],
@@ -1102,7 +1102,7 @@
 </div>
 @endsection
 
-{{-- TABS + AUTO REFRESH (كل 5 دقائق، بدون المساس بالمشغل) --}}
+{{-- TABS + AUTO REFRESH (كل 10 دقائق، بدون المساس بالمشغل) --}}
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
