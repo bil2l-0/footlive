@@ -325,12 +325,15 @@ Route::get('/bot/koralive-candidates', function (Request $request) use ($authent
         ->with(['homeTeam', 'awayTeam'])
         ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [
-            now()->subHours(24),
-            now()->addHours(48),
+            now()->subHours(8),
+            now()->addHours(18),
         ])
         ->where(function ($query) {
             $query->whereIn('status', ['scheduled', 'live'])
-                ->orWhereNotNull('koralive_match_id');
+                ->orWhere(function ($finished) {
+                    $finished->where('status', 'finished')
+                        ->whereNull('koralive_data');
+                });
         })
         ->orderBy('starts_at')
         ->get();
