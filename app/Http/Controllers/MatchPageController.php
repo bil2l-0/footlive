@@ -23,7 +23,7 @@ class MatchPageController extends Controller
             'events' => [],
         ];
 
-        if ($match->api_fixture_id) {
+        if (config('services.api_football.enabled', false) && $match->api_fixture_id) {
             // Read cached API data; opening the page does not consume API requests.
             $apiData = $apiFootball->getCachedFixtureData(
                 (int) $match->api_fixture_id
