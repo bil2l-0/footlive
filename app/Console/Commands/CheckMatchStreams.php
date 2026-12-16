@@ -77,9 +77,12 @@ class CheckMatchStreams extends Command
                     continue;
                 }
 
-                // SirTV only provides stream availability. Flashscore owns
-                // match status, so this command must never set a match to live.
                 $match->stream_url = $url;
+
+                if ($match->starts_at && $match->starts_at->lte(now())) {
+                    $match->status = 'live';
+                }
+
                 $match->save();
 
                 $this->info('Stream saved for match #' . $match->id);
