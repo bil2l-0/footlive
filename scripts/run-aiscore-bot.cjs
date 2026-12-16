@@ -177,19 +177,36 @@ function extractScore(text) {
   return inline ? { home: Number(inline[1]), away: Number(inline[2]) } : null;
 }
 
-function extractStatus(text) {
-  // Only inspect the match header. Searching the whole page picked up old
-  // H2H/news fixture statuses and incorrectly changed LIVE matches to FINISHED.
-  const header = text.slice(0, 1100);
-  if (/\b(Ended|Finished|Full Time|FT)\b/i.test(header)) return "finished";
-  if (/\b(Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\b/i.test(header)) return "live";
+function extractMatchHeader(text, match) {
+  const lines = String(text || "").replace(/\r/g, "").split(/\n+/);
+  const home = normalize(match?.home_team_name);
+  const away = normalize(match?.away_team_name);
+  const titleIndex = lines.findIndex((line) => {
+    const value = normalize(line);
+    return value.includes(home) && value.includes(away) &&
+      /\bvs\b/i.test(line);
+  });
+  if (titleIndex >= 0) return lines.slice(titleIndex, titleIndex + 18).join("\n").slice(0, 1400);
+
+  // Fallback to the earliest visible header-like section, never scan the
+  // entire page where historical results and H2H statuses can contaminate it.
+  return lines.slice(0, 25).join("\n").slice(0, 1400);
+}
+
+function extractStatus(text, match) {
+  const header = extractMatchHeader(text, match);
+  // A running match clock in the current match header takes precedence over
+  // any old "Ended" / penalty-result text elsewhere on the page.
+  if (/\b\d{1,3}:\d{2}\b/.test(header) ||
+      /\b\d{1,3}\s*(?:'|′|’)\s*(?:\+\s*\d+)?/.test(header) ||
+      /\b(Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\b/i.test(header)) return "live";
+  if (/\b(Ended|Finished|Full Time|FT|After Penalties)\b/i.test(header)) return "finished";
   if (/\b(Postponed)\b/i.test(header)) return "postponed";
   if (/\b(Suspended)\b/i.test(header)) return "suspended";
   if (/\b(Cancelled|Canceled)\b/i.test(header)) return "cancelled";
   if (/\b(Not started|Scheduled|Upcoming|Tomorrow|Today)\b/i.test(header)) return "scheduled";
   return null;
 }
-
 function extractMinute(text) {
   const found = [...text.matchAll(/\b(\d{1,3})\s*(?:'|′|’)\s*(?:\+\s*\d+)?/g)].map((m) => Number(m[1])).filter((n) => n <= 150);
   return found.length ? Math.max(...found) : null;
@@ -348,9 +365,9 @@ function parseMatch(text, url, id, match) {
     source_url: url,
     source_match_id: id,
     raw_text: normalizedText.slice(0, 30000),
-    status: extractStatus(normalizedText),
+    status: extractStatus(normalizedText, match),
     score: extractScore(normalizedText),
-    minute: extractMinute(normalizedText),
+    minute: (() => { const header = extractMatchHeader(normalizedText, match); const clock = header.match(/\\b(\\d{1,3}):\\d{2}\\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
     stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
     referee: firstLabel(normalizedText, "Referee"),
     statistics: extractStatistics(normalizedText),
