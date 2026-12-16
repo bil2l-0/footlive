@@ -73,6 +73,9 @@ class KoraLiveService
             }
 
             $html = $response->body();
+            // Keep block boundaries so labels, events and statistic snapshots remain parseable.
+            $html = preg_replace('/<\\\\s*br\\\\b[^>]*>/i', "\\n", $html) ?? $html;
+            $html = preg_replace('/<\\\\/(?:p|div|li|h[1-6]|section|article|tr)>/i', "\\n", $html) ?? $html;
             $dom = new \\DOMDocument();
 
             libxml_use_internal_errors(true);
@@ -93,6 +96,7 @@ class KoraLiveService
                 'raw_text' => Str::limit($text, 30000, ''),
                 'channels' => $this->extractSection($text, 'TV channels', ['live text', 'match insights']),
                 'events' => $this->extractEvents($text),
+                'lineups' => $this->extractSection($text, 'Expected lineups', ['Match statistics', 'Statistics', 'Live text', 'Match insights']),
                 'statistics' => $this->extractStatistics($text),
                 'insights' => $this->extractSection($text, 'Match insights', ['last updated']),
                 'updated_at' => now()->toIso8601String(),
