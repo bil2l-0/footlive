@@ -38,17 +38,37 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('match_games', function (Blueprint $table) {
-            $table->dropUnique(['flashscore_match_id']);
-            $table->dropColumn(['flashscore_match_id', 'referee', 'venue', 'flashscore_updated_at']);
-        });
+        if (Schema::hasColumn('match_games', 'flashscore_match_id')) {
+            Schema::table('match_games', function (Blueprint $table) {
+                $table->dropUnique(['flashscore_match_id']);
+            });
+        }
 
-        Schema::table('teams', function (Blueprint $table) {
-            $table->dropColumn('flashscore_team_id');
-        });
+        $matchColumns = array_filter([
+            'flashscore_match_id',
+            'referee',
+            'venue',
+            'flashscore_updated_at',
+        ], fn (string $column) => Schema::hasColumn('match_games', $column));
 
-        Schema::table('competitions', function (Blueprint $table) {
-            $table->dropColumn('flashscore_competition_id');
-        });
+        if ($matchColumns) {
+            Schema::table('match_games', function (Blueprint $table) use ($matchColumns) {
+                $table->dropColumn(array_values($matchColumns));
+            });
+        }
+
+        if (Schema::hasColumn('teams', 'flashscore_team_id')) {
+            Schema::table('teams', function (Blueprint $table) {
+                $table->dropIndex(['flashscore_team_id']);
+                $table->dropColumn('flashscore_team_id');
+            });
+        }
+
+        if (Schema::hasColumn('competitions', 'flashscore_competition_id')) {
+            Schema::table('competitions', function (Blueprint $table) {
+                $table->dropIndex(['flashscore_competition_id']);
+                $table->dropColumn('flashscore_competition_id');
+            });
+        }
     }
 };
