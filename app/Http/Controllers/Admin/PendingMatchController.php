@@ -233,9 +233,14 @@ class PendingMatchController extends Controller
         // Reuse the fixture ID only. Competition names, logos and country
         // are owned by Flashscore and are never copied from API-Football.
         $apiFixtureLink = $pendingMatch->raw_data['api_fixture_link'] ?? [];
+        $legacyFixture = $pendingMatch->raw_data['api_competition'] ?? [];
 
-        $apiFixtureId = !empty($apiFixtureLink['fixture_id'])
-            ? (int) $apiFixtureLink['fixture_id']
+        $storedFixtureId = $apiFixtureLink['fixture_id']
+            ?? $legacyFixture['fixture_id']
+            ?? null;
+
+        $apiFixtureId = $storedFixtureId
+            ? (int) $storedFixtureId
             : $this->findApiFixtureId($pendingMatch, $apiFootball);
 
         DB::transaction(function () use (
