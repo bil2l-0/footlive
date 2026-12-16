@@ -1,6 +1,6 @@
 const BASE_URL = (process.env.FOOTLIVE_BASE_URL || "https://footlive.ethiodeploy.app").replace(/\/+$/, "");
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
-const AISCORE_HOME = "https://m.aiscore.com/";
+const AISCORE_HOME = "https://www.365scores.com/match-fixtures";
 // Use Puppeteer as a normal browser: open pages, click visible tabs, and read rendered on-screen text.
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -48,8 +48,8 @@ function matchLink(links, match) {
   const home = normalize(match.home_team_name);
   const away = normalize(match.away_team_name);
   if (!home || !away) return null;
-  if (match.aiscore_match_id) {
-    const existing = links.find((x) => x.id === String(match.aiscore_match_id));
+  if (match.365scores_match_id) {
+    const existing = links.find((x) => x.id === String(match.365scores_match_id) || x.url === String(match.365scores_match_id));
     if (existing) return existing;
     return null;
   }
@@ -227,7 +227,7 @@ function extractEvents(text, homeName, awayName) {
 function parseMatch(text, url, id, match) {
   const normalizedText = text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
   return {
-    source: "aiscore",
+    source: "365scores",
     source_url: url,
     source_match_id: id,
     raw_text: normalizedText.slice(0, 30000),
@@ -252,7 +252,7 @@ function parseMatch(text, url, id, match) {
   let checked = 0;
   let saved = 0;
   try {
-    // Open AiScore first so the workflow can report source availability
+    // Open 365Scores first so the workflow can report source availability
     // independently from FootLive hosting/DNS.
     const page = await browser.newPage();
     await page.setUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36");
@@ -267,7 +267,7 @@ function parseMatch(text, url, id, match) {
 
     const challengeText = await page.evaluate(() => document.body?.innerText || "");
     if (/Performing security verification|verify you are not a bot/i.test(challengeText)) {
-      throw new Error("AiScore is still showing its Cloudflare security challenge; scraping was stopped without bypassing it.");
+      throw new Error("365Scores is still showing its Cloudflare security challenge; scraping was stopped without bypassing it.");
     }
 
     const pageDiagnostics = await page.evaluate(() => ({
@@ -278,24 +278,28 @@ function parseMatch(text, url, id, match) {
         .filter((x) => /match|game|soccer|football/i.test(x.href + " " + x.text))
         .slice(0, 60),
     }));
-    const links = await page.evaluate(() => Array.from(document.querySelectorAll('a[href]')).map((a) => ({
-      id: (a.href.match(/\/match-[^/]+\/([a-z0-9]+)\/?$/i) || a.href.match(/[?&](?:mid|match|id)=([a-z0-9]+)/i) || [])[1],
-      url: a.href,
-      text: a.innerText || a.textContent || "",
-      context: a.parentElement?.innerText || a.innerText || "",
-    })).filter((x) => x.id));
+    const links = await page.evaluate(() => Array.from(document.querySelectorAll("a[href]")).map((a) => {
+      const m = a.href.match(/\/football\/match\/[^/]+\/([^/?#]+)/i);
+      return m ? {
+        id: m[1],
+        url: a.href,
+        text: a.innerText || a.textContent || "",
+        context: [a.parentElement, a.parentElement?.parentElement, a.parentElement?.parentElement?.parentElement]
+          .filter(Boolean).map((n) => n.innerText || "").join(" "),
+      } : null;
+    }).filter(Boolean));
     const uniqueLinks = Array.from(new Map(links.map((x) => [x.id, x])).values());
-    console.log("AiScore homepage diagnostics:", JSON.stringify(pageDiagnostics));
-    console.log("AiScore homepage loaded:", page.url(), "match links:", uniqueLinks.length);
+    console.log("365Scores homepage diagnostics:", JSON.stringify(pageDiagnostics));
+    console.log("365Scores homepage loaded:", page.url(), "match links:", uniqueLinks.length);
 
-    const candidateResponse = await api("/api/bot/aiscore-candidates");
+    const candidateResponse = await api("/api/bot/365scores-candidates");
     const matches = candidateResponse.matches || [];
     console.log("FootLive candidate matches:", matches.length);
 
     for (const match of matches) {
       const link = matchLink(uniqueLinks, match);
       if (!link) {
-        console.log("No unambiguous AiScore match:", match.match_game_id, match.home_team_name, "vs", match.away_team_name);
+        console.log("No unambiguous 365Scores match:", match.match_game_id, match.home_team_name, "vs", match.away_team_name);
         continue;
       }
       try {
@@ -320,7 +324,7 @@ function parseMatch(text, url, id, match) {
               await locator.click({ timeout: 1800 });
               await sleep(650);
               opened = true;
-              console.log("Opened visible AiScore section:", name);
+              console.log("Opened visible 365Scores section:", name);
               break;
             } catch (_) {
               // This label is not present on this match page; try its alternative.
@@ -346,12 +350,12 @@ function parseMatch(text, url, id, match) {
           continue;
         }
         const data = parseMatch(text, link.url, link.id, match);
-        const result = await api("/api/bot/save-aiscore-data", {
+        const result = await api("/api/bot/save-365scores-data", {
           method: "POST",
-          body: JSON.stringify({ match_game_id: match.match_game_id, aiscore_match_id: link.id, data }),
+          body: JSON.stringify({ match_game_id: match.match_game_id, 365scores_match_id: link.id, data }),
         });
         saved++;
-        console.log("Saved AiScore:", match.match_game_id, match.home_team_name, "vs", match.away_team_name, {
+        console.log("Saved 365Scores:", match.match_game_id, match.home_team_name, "vs", match.away_team_name, {
           score: data.score,
           stats: Object.keys(data.statistics),
           lineups: data.lineups.length,
@@ -366,7 +370,7 @@ function parseMatch(text, url, id, match) {
     }
   } finally {
     await browser.close();
-    console.log("AiScore run complete. Checked:", checked, "Saved:", saved);
+    console.log("365Scores run complete. Checked:", checked, "Saved:", saved);
   }
 })().catch((error) => {
   console.error(error);
