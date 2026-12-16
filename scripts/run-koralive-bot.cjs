@@ -188,8 +188,20 @@ function extractEvents(text, homeName, awayName) {
     const ownGoal = /\b(own goal|og)\b/.test(lower);
     const penalty = /\b(penalty|pen\.)\b/.test(lower);
     const missedPenalty = penalty && /\b(missed|saved|miss)\b/.test(lower);
-    const playerMatch =
+    let scorerText = detail;
+    for (const teamName of [homeName, awayName]) {
+      if (teamName) scorerText = scorerText.replace(new RegExp(teamName.replace(/[.*+?^$|()[\]\\]/g, "\\    const playerMatch =
       detail.match(/(?:goal!?|scored by|scorer)\s*[:\-]?\s*([A-Za-z][A-Za-z .'-]{1,50})/i) ||
+      detail.match(/^([A-Za-z][A-Za-z .'-]{1,50})\s+(?:scores|scored)\b/i);
+    const normalizedLine = normalize(line);"), "ig"), " ");
+    }
+    scorerText = scorerText
+      .replace(/^(?:goal!?|penalty goal|own goal|scored)\s*[:\-!]?\s*/i, "")
+      .replace(/^[\s:—–-]+/, "")
+      .replace(/\b(?:penalty|own goal|og|goal)\b/ig, " ")
+      .trim();
+    const playerMatch =
+      scorerText.match(/^([A-Za-z][A-Za-z .'-]{1,50}?)(?:\s*[-–—,(]|$)/) ||
       detail.match(/^([A-Za-z][A-Za-z .'-]{1,50})\s+(?:scores|scored)\b/i);
     const normalizedLine = normalize(line);
     const teamName = normalizedLine.includes(normalize(homeName)) ? homeName :
@@ -265,7 +277,9 @@ function parseMatch(text, url, id, match) {
       try {
         await page.goto(link.url, { waitUntil: "domcontentloaded", timeout: 60000 });
         await sleep(3000);
+        const renderedHtml = await page.content();
         const text = await page.evaluate(() => document.body?.innerText || "");
+        console.log("Rendered KoraLive HTML bytes:", renderedHtml.length, "URL:", link.url);
         checked++;
         if (!text.trim()) {
           console.log("Empty rendered page:", link.url);
