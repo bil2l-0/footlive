@@ -1,10 +1,15 @@
-name: FootLive KoraLive Scraper
+name: FootLive AiScore Scraper
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/run-koralive-bot.cjs'
+      - '.github/workflows/koralive-bot.yml'
 
 concurrency:
-  group: footlive-koralive-scraper
+  group: footlive-aiscore-scraper
   cancel-in-progress: false
 
 jobs:
@@ -27,7 +32,7 @@ jobs:
       - name: Install Puppeteer browser
         run: npx puppeteer browsers install chrome
 
-      - name: Scrape KoraLive and update FootLive
+      - name: Scrape AiScore and update FootLive
         env:
           FOOTLIVE_BASE_URL: https://footlive.ethiodeploy.app
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
