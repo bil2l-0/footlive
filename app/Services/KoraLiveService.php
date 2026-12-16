@@ -38,7 +38,7 @@ class KoraLiveService
         foreach ($xpath->query('//a[@href]') as $anchor) {
             $href = (string) $anchor->getAttribute('href');
 
-            if (!preg_match('~^/en/match/(\\d+)~', $href, $match)) {
+            if (!preg_match('~(?:https?://koralive\\.com)?/en/match/(\\d+)~i', $href, $match)) {
                 continue;
             }
 
@@ -126,7 +126,22 @@ class KoraLiveService
         $name = Str::ascii((string) $name);
         $name = Str::lower($name);
         $name = preg_replace('/\\b(football club|soccer club|fc|cf|sc|afc|cfc|sfc)\\b/i', ' ', $name) ?? '';
-        return preg_replace('/[^a-z0-9]/', '', $name) ?? '';
+        $name = preg_replace('/[^a-z0-9]/', '', $name) ?? '';
+
+        $aliases = [
+            'psg' => 'parissaintgermain',
+            'paris' => 'parissaintgermain',
+            'mancity' => 'manchestercity',
+            'manutd' => 'manchesterunited',
+            'manunited' => 'manchesterunited',
+            'intermilan' => 'inter',
+            'internazionale' => 'inter',
+            'atleticodemadrid' => 'atleticomadrid',
+            'atletico' => 'atleticomadrid',
+            'bayernmunchen' => 'bayernmunich',
+        ];
+
+        return $aliases[$name] ?? $name;
     }
 
     public function linkMatches(array $links, string $home, string $away): ?array
