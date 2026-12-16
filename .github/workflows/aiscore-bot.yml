@@ -1,0 +1,39 @@
+name: FootLive AiScore Browser Bot
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/run-aiscore-bot.cjs'
+      - '.github/workflows/aiscore-bot.yml'
+
+concurrency:
+  group: footlive-aiscore-scraper
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Install Puppeteer browser
+        run: npx puppeteer browsers install chrome
+
+      - name: Scrape AiScore and update FootLive
+        env:
+          FOOTLIVE_BASE_URL: https://footlive.ethiodeploy.app
+          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+        run: node scripts/run-aiscore-bot.cjs
