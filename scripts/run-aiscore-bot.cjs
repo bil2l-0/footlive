@@ -168,39 +168,55 @@ function firstLabel(text, label) {
   return value || null;
 }
 
-function extractScore(text) {
-  // The score belongs to the match header, not H2H/news scores lower on the page.
-  const header = text.slice(0, 1100);
-  const match = header.match(/(?:^|\n)\s*(\d{1,2})\s*\n\s*[-–]\s*\n\s*(\d{1,2})\s*(?:\n|$)/);
-  if (match) return { home: Number(match[1]), away: Number(match[2]) };
-  const inline = header.match(/\b(\d{1,2})\s*[-–:]\s*(\d{1,2})\b/);
-  return inline ? { home: Number(inline[1]), away: Number(inline[2]) } : null;
+function extractFixtureHeader(text, match) {
+  const lines = String(text || "").replace(/\r/g, "").split(/\n+/).map(x => x.trim()).filter(Boolean);
+  const pairs = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (/\bvs\b/i.test(lines[i])) continue;
+    if (!teamMatches(lines[i], match?.home_team_name)) continue;
+    for (let j = Math.max(0, i - 2); j < Math.min(lines.length, i + 10); j++) {
+      if (j === i || !teamMatches(lines[j], match?.away_team_name)) continue;
+      const start = Math.min(i, j), end = Math.max(i, j);
+      const snippet = lines.slice(Math.max(0, start - 2), Math.min(lines.length, end + 3)).join("\n");
+      const score = /(?:^|\n)\s*\d{1,2}\s*(?:\n\s*[-–]\s*\n|[-–])\s*\d{1,2}(?:\n|$)/m.test(snippet);
+      const status = /\b(Ended|Finished|Full Time|FT|Live|In Play|Halftime|HT)\b/i.test(snippet);
+      pairs.push({ snippet, distance: end - start, score, status });
+    }
+  }
+  pairs.sort((a,b) => Number(b.score) - Number(a.score) || Number(b.status) - Number(a.status) || a.distance - b.distance);
+  return pairs[0]?.snippet || "";
 }
 
 function extractMatchHeader(text, match) {
+  // Prefer the exact fixture row: the page may include other live scores
+  // (for example Liverpool 4-2) above the requested match.
+  const fixture = extractFixtureHeader(text, match);
+  if (fixture) return fixture;
   const lines = String(text || "").replace(/\r/g, "").split(/\n+/);
   const home = normalize(match?.home_team_name);
   const away = normalize(match?.away_team_name);
   const titleIndex = lines.findIndex((line) => {
     const value = normalize(line);
-    return value.includes(home) && value.includes(away) &&
-      /\bvs\b/i.test(line);
+    return value.includes(home) && value.includes(away) && /\bvs\b/i.test(line);
   });
-  if (titleIndex >= 0) return lines.slice(titleIndex, titleIndex + 18).join("\n").slice(0, 1400);
+  return titleIndex >= 0 ? lines.slice(titleIndex, titleIndex + 10).join("\n").slice(0, 900) : "";
+}
 
-  // Fallback to the earliest visible header-like section, never scan the
-  // entire page where historical results and H2H statuses can contaminate it.
-  return lines.slice(0, 25).join("\n").slice(0, 1400);
+function extractScore(text, match) {
+  const header = extractMatchHeader(text, match);
+  const matchScore = header.match(/(?:^|\n)\s*(\d{1,2})\s*(?:\n\s*[-–]\s*\n|[-–])\s*(\d{1,2})(?:\n|$)/m);
+  if (matchScore) return { home: Number(matchScore[1]), away: Number(matchScore[2]) };
+  return null;
 }
 
 function extractStatus(text, match) {
   const header = extractMatchHeader(text, match);
-  // A running match clock in the current match header takes precedence over
-  // any old "Ended" / penalty-result text elsewhere on the page.
+  if (!header) return null;
+  // Do not let the global "Live" navigation tab override this match's result.
+  if (/\b(Ended|Finished|Full Time|FT|After Penalties)\b/i.test(header)) return "finished";
   if (/\b\d{1,3}:\d{2}\b/.test(header) ||
       /\b\d{1,3}\s*(?:'|′|’)\s*(?:\+\s*\d+)?/.test(header) ||
       /\b(Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\b/i.test(header)) return "live";
-  if (/\b(Ended|Finished|Full Time|FT|After Penalties)\b/i.test(header)) return "finished";
   if (/\b(Postponed)\b/i.test(header)) return "postponed";
   if (/\b(Suspended)\b/i.test(header)) return "suspended";
   if (/\b(Cancelled|Canceled)\b/i.test(header)) return "cancelled";
@@ -366,7 +382,7 @@ function parseMatch(text, url, id, match) {
     source_match_id: id,
     raw_text: normalizedText.slice(0, 30000),
     status: extractStatus(normalizedText, match),
-    score: extractScore(normalizedText),
+    score: extractScore(normalizedText, match),
     minute: (() => { const header = extractMatchHeader(normalizedText, match); const clock = header.match(/\\b(\\d{1,3}):\\d{2}\\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
     stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
     referee: firstLabel(normalizedText, "Referee"),
