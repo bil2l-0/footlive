@@ -529,6 +529,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
             if (name === "Lineups") {
               const teamPanels = {};
               const teamLayouts = {};
+              const teamDomStarters = {};
               const matchPath = new URL(expectedMatchUrl).pathname;
               for (const teamName of [match.home_team_name, match.away_team_name]) {
                 const switched = await clickLineupTeam(page, teamName, matchPath);
@@ -548,27 +549,21 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                   };
                   const norm = (value) => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
                   const nodes = [...document.querySelectorAll('[class*="field-formation_player_name_container"]')].filter(visible);
-                  const cardDiagnostics = nodes.map((e) => ({
-                    name: (e.innerText || e.textContent || "").trim(),
-                    parentText: (e.parentElement?.innerText || "").trim().slice(0, 180),
-                    parentClass: String(e.parentElement?.className || "").slice(0, 160),
-                    grandparentText: (e.parentElement?.parentElement?.innerText || "").trim().slice(0, 220),
-                    grandparentClass: String(e.parentElement?.parentElement?.className || "").slice(0, 160),
-                  }));
-                  const points = names.map((name) => {
-                    const wanted = norm(name);
-                    const matches = nodes.filter((e) => norm(e.innerText || e.textContent || "") === wanted);
-                    const chosen = matches[0];
-                    if (!chosen) return null;
-                    const r = chosen.getBoundingClientRect();
-                    return { name, x: r.x + r.width / 2, y: r.y + r.height / 2 };
-                  }).filter(Boolean);
-                  const foundNames = new Set(points.map((point) => point.name));
+                  const players = nodes.map((e) => {
+                    const name = (e.innerText || e.textContent || "").trim();
+                    const cardText = (e.parentElement?.parentElement?.innerText || e.parentElement?.innerText || "").trim();
+                    const lines = cardText.split(/\\n+/).map((line) => line.trim()).filter(Boolean);
+                    const shirt = lines.find((line) => /^\\d{1,2}$/.test(line));
+                    const rating = [...lines].reverse().find((line) => /^\\d(?:\\.\\d{1,2})$/.test(line));
+                    const r = e.getBoundingClientRect();
+                    return { name, number: shirt ? Number(shirt) : null, rating: rating ? Number(rating) : null, x: r.x + r.width / 2, y: r.y + r.height / 2 };
+                  }).filter((player) => player.name);
+                  const foundNames = new Set(players.map((player) => player.name));
                   const missing = names.filter((name) => !foundNames.has(name));
                   // Convert the actual rendered 365Scores pitch rows into grid coordinates.
                   // The goalkeeper is the lowest row; columns follow the visible left-to-right order.
                   const rows = [];
-                  for (const point of [...points].sort((a, b) => b.y - a.y)) {
+                  for (const point of [...players].sort((a, b) => b.y - a.y)) {
                     let row = rows.find((item) => Math.abs(item.y - point.y) <= 26);
                     if (!row) {
                       row = { y: point.y, players: [] };
@@ -584,9 +579,16 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                       grid[player.name] = (rowIndex + 1) + ":" + (columnIndex + 1);
                     });
                   });
-                  return { grid, found: points.length, missing, rows: rows.map((row) => row.players.length), cardDiagnostics };
+                  return {
+                    grid,
+                    found: players.length,
+                    missing,
+                    rows: rows.map((row) => row.players.length),
+                    players: players.map((player) => ({ name: player.name, number: player.number, rating: player.rating, grid: grid[player.name] || null })),
+                  };
                 }, parsedTeam.starters.map((player) => player.name));
                 teamLayouts[teamName] = layout.grid;
+                teamDomStarters[teamName] = layout.players;
                 console.log("365Scores confirmed team lineup:", JSON.stringify({
                   team: teamName,
                   formation: parsedTeam.formation,
@@ -595,11 +597,12 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                   positioned: layout.found,
                   pitchRows: layout.rows,
                   missingPositions: layout.missing,
-                  cardDiagnostics: layout.cardDiagnostics,
+                  samplePlayers: layout.players.slice(0, 3),
                 }));
               }
               if (Object.keys(teamPanels).length) panels.Lineups = teamPanels;
               panels.LineupLayout = teamLayouts;
+              panels.LineupStarters = teamDomStarters;
               if (new URL(page.url()).pathname !== matchPath) {
                 console.log("Rejected lineup capture after leaving match page:", page.url());
                 await page.goto(expectedMatchUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
@@ -627,12 +630,24 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         console.log("Exact selected fixture link text:", JSON.stringify(link.text));
         const data = parseMatch(text, link.url, link.id, match, link.text, panels);
         const lineupLayouts = panels.LineupLayout || {};
+        const lineupDomStarters = panels.LineupStarters || {};
         for (const lineup of data.lineups) {
           const teamGrid = lineupLayouts[lineup.team] || {};
-          lineup.starters = lineup.starters.map((player) => ({
-            ...player,
-            grid: teamGrid[player.name] || null,
-          }));
+          const domPlayers = lineupDomStarters[lineup.team] || [];
+          if (domPlayers.length === 11 && domPlayers.every((player) => player.grid)) {
+            lineup.starters = domPlayers.map((player) => ({
+              name: player.name,
+              number: player.number,
+              rating: player.rating,
+              pos: null,
+              grid: player.grid,
+            }));
+          } else {
+            lineup.starters = lineup.starters.map((player) => ({
+              ...player,
+              grid: teamGrid[player.name] || null,
+            }));
+          }
         }
         const result = await api("/api/bot/save-aiscore-data", {
           method: "POST",
