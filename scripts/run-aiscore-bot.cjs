@@ -4,6 +4,20 @@ const AISCORE_HOME = "https://www.365scores.com/match-fixtures";
 // Use Puppeteer as a normal browser: open pages, click visible tabs, and read rendered on-screen text.
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function clickVisibleText(page, label) {
+  return page.evaluate((target) => {
+    const norm = (value) => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
+    const nodes = Array.from(document.querySelectorAll("a,button,[role='tab'],[role='button']"));
+    const node = nodes.find((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && norm(el.innerText || el.textContent) === norm(target);
+    });
+    if (!node) return false;
+    node.click();
+    return true;
+  }, label);
+}
+
 if (!TOKEN) throw new Error("FOOTLIVE_BOT_TOKEN is missing");
 
 async function api(path, options = {}) {
@@ -281,7 +295,7 @@ function parseMatch(text, url, id, match) {
     const links = await page.evaluate(() => Array.from(document.querySelectorAll("a[href]")).map((a) => {
       const m = a.href.match(/\/football\/match\/[^/]+\/([^/?#]+)/i);
       return m ? {
-        id: m[1],
+        id: (a.href.match(/#id=(\\d+)/i) || [])[1] || m[1],
         url: a.href,
         text: a.innerText || a.textContent || "",
         context: [a.parentElement, a.parentElement?.parentElement, a.parentElement?.parentElement?.parentElement]
@@ -320,8 +334,8 @@ function parseMatch(text, url, id, match) {
           let opened = false;
           for (const name of names) {
             try {
-              const locator = page.getByText(name, { exact: true }).first();
-              await locator.click({ timeout: 1800 });
+              const clicked = await clickVisibleText(page, name);
+              if (!clicked) throw new Error("Visible tab not found");
               await sleep(650);
               opened = true;
               console.log("Opened visible 365Scores section:", name);
