@@ -1,6 +1,7 @@
 const BASE_URL = (process.env.FOOTLIVE_BASE_URL || "https://footlive.ethiodeploy.app").replace(/\/+$/, "");
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
 const KORA_HOME = "https://koralive.com/en";
+// This script runs in GitHub Actions and reads the rendered KoraLive page DOM/HTML.
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 if (!TOKEN) throw new Error("FOOTLIVE_BOT_TOKEN is missing");
