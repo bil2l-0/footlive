@@ -413,7 +413,10 @@ class FlashscoreService
         if (!$competition) {
             $matches = Competition::all()->filter(function (Competition $candidate) use ($data) {
                 return $this->normalize($candidate->name) === $this->normalize($data['name'])
-                    && $this->normalize($candidate->country) === $this->normalize($data['country']);
+                    && (
+                        empty($candidate->country) ||
+                        $this->normalize($candidate->country) === $this->normalize($data['country'])
+                    );
             });
 
             if ($matches->count() === 1) {
