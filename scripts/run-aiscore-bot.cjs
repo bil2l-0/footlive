@@ -15,7 +15,7 @@ async function clickLineupTeam(page, teamName, expectedPath) {
     const container = document.querySelector('[class*="lineups-widget_team_select_buttons_container"]');
     if (!container) return { clicked: false, reason: "lineup team selector container not found" };
     const tabs = [...container.querySelectorAll('[class*="secondary-tabs_tab_button_container"]')];
-    const norm = (value) => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const norm = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
     const wanted = norm(name);
     const target = tabs.find((e) => {
       if (!visible(e)) return false;
@@ -547,14 +547,14 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
                     return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
                   };
-                  const norm = (value) => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+                  const norm = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
                   const nodes = [...document.querySelectorAll('[class*="field-formation_player_name_container"]')].filter(visible);
                   const players = nodes.map((e) => {
                     const name = (e.innerText || e.textContent || "").trim();
                     const cardText = (e.parentElement?.parentElement?.innerText || e.parentElement?.innerText || "").trim();
-                    const lines = cardText.split(/\\n+/).map((line) => line.trim()).filter(Boolean);
-                    const shirt = lines.find((line) => /^\\d{1,2}$/.test(line));
-                    const rating = [...lines].reverse().find((line) => /^\\d(?:\\.\\d{1,2})$/.test(line));
+                    const lines = cardText.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+                    const shirt = lines.find((line) => /^\d{1,2}$/.test(line));
+                    const rating = [...lines].reverse().find((line) => /^\d(?:\.\d{1,2})$/.test(line));
                     const r = e.getBoundingClientRect();
                     return { name, number: shirt ? Number(shirt) : null, rating: rating ? Number(rating) : null, x: r.x + r.width / 2, y: r.y + r.height / 2 };
                   }).filter((player) => player.name);
