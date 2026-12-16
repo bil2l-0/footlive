@@ -576,7 +576,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
           score: data.score,
           penalty_score: data.penalty_score,
           stats: Object.keys(data.statistics),
-          lineups: data.lineups.length,
+          lineups: data.lineups.map((team) => ({ team: team.team, formation: team.formation, starters: team.starters.length, substitutes: team.substitutes.length, starterNames: team.starters.map((player) => player.name) })),
           events: data.events.length,
           stadium: !!data.stadium,
           referee: !!data.referee,
