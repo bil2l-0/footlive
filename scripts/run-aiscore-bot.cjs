@@ -363,8 +363,8 @@ function parseMatch(text, url, id, match, fixtureText) {
     source_match_id: id,
     raw_text: normalizedText.slice(0, 30000),
     status: extractStatus(normalizedText, match, fixtureText),
-    score: /\\bpenalt(?:y|ies)\\b/i.test(fixtureText || "") && !/\\bAfter Penalties\\b/i.test(fixtureText || "") ? { home: null, away: null } : extractScore(normalizedText, match, fixtureText),
-    minute: (() => { const header = extractMatchHeader(normalizedText, match, fixtureText); const clock = header.match(/\\b(\\d{1,3}):\\d{2}\\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
+    score: /\bpenalt(?:y|ies)\b/i.test(fixtureText || "") && !/\bAfter Penalties\b/i.test(fixtureText || "") ? { home: null, away: null } : extractScore(normalizedText, match, fixtureText),
+    minute: (() => { const header = extractMatchHeader(normalizedText, match, fixtureText); const clock = header.match(/\b(\\d{1,3}):\\d{2}\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
     stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
     referee: firstLabel(normalizedText, "Referee"),
     statistics: extractStatistics(normalizedText),
@@ -518,7 +518,8 @@ function parseMatch(text, url, id, match, fixtureText) {
           console.log("Empty rendered page:", link.url);
           continue;
         }
-        console.log("Exact selected fixture link text:", JSON.stringify(link.text));\n        const data = parseMatch(text, link.url, link.id, match, link.text);
+        console.log("Exact selected fixture link text:", JSON.stringify(link.text));
+        const data = parseMatch(text, link.url, link.id, match, link.text);
         const result = await api("/api/bot/save-aiscore-data", {
           method: "POST",
           body: JSON.stringify({ match_game_id: match.match_game_id, aiscore_match_id: link.id, data }),
