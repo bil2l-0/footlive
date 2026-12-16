@@ -20,6 +20,7 @@ class MatchGame extends Model
         'external_id',
         'flashscore_match_id',
         'referee',
+        'round',
         'venue',
         'flashscore_updated_at',
         'api_fixture_id',
