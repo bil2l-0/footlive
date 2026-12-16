@@ -315,8 +315,8 @@ Route::post('/bot/update-match-statuses', function (
     ]);
 });
 
-// KoraLive Puppeteer trial: matches eligible for source matching.
-Route::get('/bot/koralive-candidates', function (Request $request) use ($authenticateBot) {
+// AiScore Puppeteer trial: matches eligible for source matching.
+Route::get('/bot/aiscore-candidates', function (Request $request) use ($authenticateBot) {
     if (!$authenticateBot($request)) {
         return response()->json(['message' => 'Unauthorized'], 401);
     }
@@ -332,7 +332,7 @@ Route::get('/bot/koralive-candidates', function (Request $request) use ($authent
             $query->whereIn('status', ['scheduled', 'live'])
                 ->orWhere(function ($finished) {
                     $finished->where('status', 'finished')
-                        ->whereNull('koralive_data');
+                        ->whereNull('aiscore_data');
                 });
         })
         ->orderBy('starts_at')
@@ -347,22 +347,22 @@ Route::get('/bot/koralive-candidates', function (Request $request) use ($authent
                 'home_team_name' => $match->homeTeam?->name,
                 'away_team_name' => $match->awayTeam?->name,
                 'starts_at' => $match->starts_at?->toIso8601String(),
-                'koralive_match_id' => $match->koralive_match_id,
+                'aiscore_match_id' => $match->aiscore_match_id,
             ];
         })->values(),
     ]);
 });
 
-// Save only approved KoraLive match fields. Team names/logos and stream_url
+// Save only approved AiScore match fields. Team names/logos and stream_url
 // are deliberately excluded and are never changed by this endpoint.
-Route::post('/bot/save-koralive-data', function (Request $request) use ($authenticateBot) {
+Route::post('/bot/save-aiscore-data', function (Request $request) use ($authenticateBot) {
     if (!$authenticateBot($request)) {
         return response()->json(['message' => 'Unauthorized'], 401);
     }
 
     $data = $request->validate([
         'match_game_id' => ['required', 'integer', 'exists:match_games,id'],
-        'koralive_match_id' => ['required', 'string', 'max:100'],
+        'aiscore_match_id' => ['required', 'string', 'max:100'],
         'data' => ['required', 'array'],
         'data.score' => ['nullable', 'array'],
         'data.score.home' => ['nullable', 'integer', 'min:0', 'max:99'],
@@ -381,7 +381,7 @@ Route::post('/bot/save-koralive-data', function (Request $request) use ($authent
 
     $match = MatchGame::findOrFail($data['match_game_id']);
 
-    $duplicate = MatchGame::where('koralive_match_id', $data['koralive_match_id'])
+    $duplicate = MatchGame::where('aiscore_match_id', $data['aiscore_match_id'])
         ->where('id', '!=', $match->id)
         ->exists();
 
@@ -393,8 +393,8 @@ Route::post('/bot/save-koralive-data', function (Request $request) use ($authent
     }
 
     $source = $data['data'];
-    $match->koralive_match_id = $data['koralive_match_id'];
-    $match->koralive_data = $source;
+    $match->aiscore_match_id = $data['aiscore_match_id'];
+    $match->aiscore_data = $source;
 
     if (!empty($source['stadium'])) $match->stadium = $source['stadium'];
     if (!empty($source['referee'])) $match->referee = $source['referee'];
