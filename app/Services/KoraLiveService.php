@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
-use Illuminate\Support\\Facades\\Http;
-use Illuminate\Support\\Str;
-use Illuminate\Support\\Facades\\Log;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class KoraLiveService
