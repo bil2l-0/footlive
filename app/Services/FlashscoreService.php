@@ -447,8 +447,8 @@ class FlashscoreService
 
         if (in_array($stage, [4], true)) return 'postponed';
         if (in_array($stage, [5], true)) return 'cancelled';
-        if (in_array($stage, [36, 37], true)) return 'interrupted';
-        if (in_array($stage, [54], true)) return 'finished';
+        if (in_array($stage, [36], true)) return 'interrupted';
+        if (in_array($stage, [37, 54], true)) return 'finished';
 
         return match ($bucket) {
             2 => 'live',
