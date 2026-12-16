@@ -262,7 +262,7 @@ function extractLineups(text, homeName, awayName) {
   // Restrict parsing to the Lineups panel. The previous broad section included
   // commentary, key players and unrelated page text as fake player names.
   const lines = text.replace(/\u00a0/g, " ").split(/\n+/).map(x => x.trim()).filter(Boolean);
-  const navIndex = lines.findIndex((x, i) => /^Lineups$/i.test(x) && i < 45);
+  const navIndex = lines.findIndex((x) => /^Lineups$/i.test(x));
   if (navIndex < 0) return [];
   // The first "Stats" after Lineups is navigation, not the end of the lineup.
   const contentIndex = lines.findIndex((x, i) => i > navIndex && /^Commentary$/i.test(x));
