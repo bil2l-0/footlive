@@ -126,12 +126,11 @@
         ? preg_replace('/^Regular Season\s*-\s*(\d+)$/i', 'الجولة $1', $roundRaw)
         : null;
 
-    $venueName = $apiData['fixture']['venue']['name'] ?? ($match->venue ?? null);
-    $venueCity = $apiData['fixture']['venue']['city'] ?? null;
-    $venue = $venueName ? ($venueName . ($venueCity ? '، ' . $venueCity : '')) : null;
-
-    $referee = $apiData['fixture']['referee'] ?? ($match->referee ?? null);
-    $country = $c->country ?? ($apiData['fixture']['league']['country'] ?? null);
+    // Core fixture information comes from Flashscore and is stored locally.
+    // API-Football is reserved for events, lineups and statistics only.
+    $venue = $match->venue ?? null;
+    $referee = $match->referee ?? null;
+    $country = $c->country ?? null;
 
     $infoItems = [
         ['icon' => '🏆', 'label' => 'البطولة',            'value' => $c->name ?? null],
