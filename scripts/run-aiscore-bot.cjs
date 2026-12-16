@@ -85,24 +85,29 @@ function teamMatches(source, teamName) {
   const team = normalize(teamName);
   if (!haystack || !team) return false;
 
+  // Common 365Scores URL/name variants. Keep aliases symmetric so a short
+  // source slug (PSG, Al Feiha, Al Nassr) can match the full FootLive name.
+  const groups = [
+    ["parissaintgermain", "psg", "paris", "parissg", "parissaintgermainfc"],
+    ["crystalpalace", "palace"],
+    ["manchestercity", "mancity"],
+    ["manchesterunited", "manutd", "manunited"],
+    ["inter", "intermilan", "internazionale"],
+    ["atleticomadrid", "atletico", "atleticodemadrid", "atlmadrid"],
+    ["bayernmunich", "bayernmunchen"],
+    ["tottenhamhotspur", "spurs"],
+    ["wolverhamptonwanderers", "wolves"],
+    ["alnassr", "alnassrriyadh", "alnassrfc", "alnassrfcriyadh"],
+    ["alfeiha", "alfeih", "alfeihafc", "alfeihaclub", "alfaeha", "alfaeih"],
+  ];
   const variants = new Set([team]);
-  const aliases = {
-    parissaintgermain: ["psg", "paris"],
-    crystalpalace: ["palace"],
-    manchestercity: ["mancity"],
-    manchesterunited: ["manutd", "manunited"],
-    inter: ["intermilan", "internazionale"],
-    atleticomadrid: ["atletico", "atleticodemadrid", "atlmadrid"],
-    bayernmunich: ["bayernmunchen"],
-    tottenhamhotspur: ["spurs"],
-    wolverhamptonwanderers: ["wolves"],
-    alnassr: ["alnassrriyadh", "alnassrfc"],
-    alfeih: ["alfeihafc", "alfeihaclub"],
-  };
-  for (const alias of aliases[team] || []) variants.add(normalize(alias));
+  for (const group of groups) {
+    if (group.includes(team)) {
+      for (const alias of group) variants.add(alias);
+    }
+  }
   return [...variants].some((variant) => variant && haystack.includes(variant));
 }
-
 function matchLink(links, match) {
   const homeName = match.home_team_name;
   const awayName = match.away_team_name;
