@@ -176,8 +176,14 @@ Route::post('/bot/save-stream', function (
         $match->stream_url = $url;
     }
 
-    // Flashscore is the sole owner of match status and score.
-    // SirTV may save the player URL, but must never change core match data.
+    // Before kickoff, keep the match scheduled; the UI displays
+    // "تبدأ قريباً" while a stream is ready. At kickoff, SirTV's
+    // status checker changes it to live.
+    if ($match->starts_at && $match->starts_at->isFuture() && $match->status !== 'finished') {
+        $match->status = 'scheduled';
+    } elseif ($match->starts_at && !$match->starts_at->isFuture() && $match->status !== 'finished') {
+        $match->status = 'live';
+    }
 
     $match->save();
 
@@ -198,12 +204,22 @@ Route::post('/bot/update-match-statuses', function (
         return response()->json(['message' => 'Unauthorized'], 401);
     }
 
-    // Keep this endpoint for compatibility with existing SirTV bot versions.
-    // Match status is exclusively synchronized by Flashscore.
+    // SirTV controls the transition for matches with a discovered stream:
+    // they become live only when their scheduled kickoff time has arrived.
+    $updated = MatchGame::query()
+        ->whereNotNull('stream_url')
+        ->whereNotNull('starts_at')
+        ->where('starts_at', '<=', now())
+        ->whereIn('status', ['scheduled', 'live'])
+        ->update([
+            'status' => 'live',
+            'updated_at' => now(),
+        ]);
+
     return response()->json([
         'status' => 'success',
-        'updated' => 0,
-        'message' => 'Automatic status updates are disabled; Flashscore is authoritative.',
+        'updated' => $updated,
+        'message' => 'Stream-ready matches become live at kickoff.',
         'checked_at' => now()->toIso8601String(),
     ]);
 });
