@@ -283,11 +283,14 @@
 .mp-team span:not(.ph) { unicode-bidi: plaintext; min-width: 0; line-height: 1.25; }
 .mp-team-goals { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; }
 .mp-team-goal { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 11px; line-height: 1.25; font-weight: 700; }
-.mp-team-goal span { color: #fff; font-size: 13px; }
+.mp-team-goal span:first-child {
+    display: inline-grid; place-items: center; width: 18px; height: 18px;
+    border-radius: 50%; background: #fff; color: #0a1424; font-size: 12px; line-height: 1;
+}
 .mp-team-goal b { font-weight: 700; }
 .mp-team-goal small { color: var(--mp-mute); font-size: 10px; }
-.mp-team-goal.goal-own span { color: #ef4444; }
-.mp-team-goal.goal-penalty span { color: #22c55e; }
+.mp-team-goal.goal-own span:first-child { background: #ef4444; color: #fff; }
+.mp-team-goal.goal-penalty span:first-child { background: #22c55e; color: #052e16; }
 .mp-team img, .mp-team .ph {
     width: clamp(56px, 8vw, 92px);
     height: clamp(56px, 8vw, 92px);
