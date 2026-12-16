@@ -1,0 +1,270 @@
+const BASE_URL = (process.env.FOOTLIVE_BASE_URL || "https://footlive.ethiodeploy.app").replace(/\/+$/, "");
+const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
+const KORA_HOME = "https://koralive.com/en";
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+if (!TOKEN) throw new Error("FOOTLIVE_BOT_TOKEN is missing");
+
+async function api(path, options = {}) {
+  const response = await fetch(BASE_URL + path, {
+    ...options,
+    headers: {
+      Accept: "application/json",
+      Authorization: "Bearer " + TOKEN,
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("FootLive API " + response.status + ": " + JSON.stringify(body));
+  return body;
+}
+
+function normalize(value) {
+  return String(value || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\b(football club|soccer club|fc|cf|sc|afc|cfc|sfc)\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function matchLink(links, match) {
+  const home = normalize(match.home_team_name);
+  const away = normalize(match.away_team_name);
+  if (!home || !away) return null;
+  if (match.koralive_match_id) {
+    const existing = links.find((x) => x.id === String(match.koralive_match_id));
+    if (existing) return existing;
+    return { id: String(match.koralive_match_id), url: "https://koralive.com/en/match/" + match.koralive_match_id, context: "" };
+  }
+  const candidates = links.filter((link) => {
+    const context = normalize(link.text + " " + link.context);
+    return context.includes(home) && context.includes(away);
+  });
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+function section(text, starts, ends) {
+  const lower = text.toLowerCase();
+  let start = -1;
+  for (const label of starts) {
+    const i = lower.indexOf(label.toLowerCase());
+    if (i >= 0 && (start < 0 || i < start)) start = i + label.length;
+  }
+  if (start < 0) return "";
+  let end = text.length;
+  for (const label of ends) {
+    const i = lower.indexOf(label.toLowerCase(), start);
+    if (i >= 0 && i < end) end = i;
+  }
+  return text.slice(start, end).trim();
+}
+
+function firstLabel(text, label) {
+  const escaped = label.replace(/[.*+?^$|()[\]\\]/g, "\\$&");
+  const re = new RegExp("(?:^|\\n)\\s*" + escaped + "\\s*:?\\s*([^\\n]{2,180})", "i");
+  const m = text.match(re);
+  if (!m) return null;
+  const value = m[1].trim().replace(/\s+(Status|Stadium|Referee|Score|Teams)\s*:?.*$/i, "").trim();
+  return value || null;
+}
+
+function extractScore(text) {
+  const scoreSection = section(text, ["Score"], ["Stadium", "Referee", "Status", "Lineups", "Statistics", "Live text"]);
+  const m = (scoreSection || text.slice(0, 1800)).match(/\b(\d{1,2})\s*[-:]\s*(\d{1,2})\b/);
+  return m ? { home: Number(m[1]), away: Number(m[2]) } : null;
+}
+
+function extractStatus(text) {
+  if (/\b(Full Time|Match Finished|Ended|Finished)\b/i.test(text)) return "finished";
+  if (/\b(Live|In Play|1st Half|2nd Half|Half Time|HT|Extra Time)\b/i.test(text)) return "live";
+  if (/\b(Not started|Not Started|Scheduled|Upcoming)\b/i.test(text)) return "scheduled";
+  if (/\b(Postponed)\b/i.test(text)) return "postponed";
+  if (/\b(Suspended)\b/i.test(text)) return "suspended";
+  if (/\b(Cancelled|Canceled)\b/i.test(text)) return "cancelled";
+  return null;
+}
+
+function extractMinute(text) {
+  const found = [...text.matchAll(/\b(\d{1,3})\s*(?:'|′|’)\s*(?:\+\s*\d+)?/g)].map((m) => Number(m[1])).filter((n) => n <= 150);
+  return found.length ? Math.max(...found) : null;
+}
+
+function extractStatistics(text) {
+  const stats = {};
+  const patterns = {
+    possession: /(?:ball\s*)?possession\s+(\d{1,3}%?)\s*[-–]\s*(\d{1,3}%?)/ig,
+    shots: /(?:total\s*)?shots\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
+    shots_on_target: /(?:shots?\s+on\s+(?:target|goal)|on\s+target)\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
+    corners: /(?:corner\s+kicks|corners)\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
+    fouls: /fouls\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
+    yellow_cards: /yellow\s+cards?\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
+    red_cards: /red\s+cards?\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
+  };
+  for (const [key, regex] of Object.entries(patterns)) {
+    const matches = [...text.matchAll(regex)];
+    if (matches.length) {
+      const last = matches[matches.length - 1];
+      stats[key] = {
+        home: last[1].includes("%") ? last[1] : Number(last[1]),
+        away: last[2].includes("%") ? last[2] : Number(last[2]),
+      };
+    }
+  }
+  return stats;
+}
+
+function extractLineups(text, homeName, awayName) {
+  const raw = section(text, ["Expected lineups", "Lineups", "Line-up"], ["Match statistics", "Statistics", "Live text", "Match insights", "Stadium", "Referee"]);
+  if (!raw) return [];
+  const lines = raw.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  const result = [];
+  let current = null;
+  for (const line of lines) {
+    const clean = line.replace(/\s+/g, " ").trim();
+    const n = normalize(clean);
+    const isHome = n.includes(normalize(homeName));
+    const isAway = n.includes(normalize(awayName));
+    if (isHome || isAway) {
+      current = { team: isHome ? homeName : awayName, formation: null, starters: [], substitutes: [] };
+      result.push(current);
+      continue;
+    }
+    if (!current) continue;
+    const formation = clean.match(/\b(4-\d-\d(?:-\d)?|3-\d-\d(?:-\d)?|5-\d-\d(?:-\d)?)\b/);
+    if (formation) current.formation = formation[1];
+    if (/substitutes|bench|reserve/i.test(clean)) {
+      current._subs = true;
+      continue;
+    }
+    if (/expected lineups|lineups|starting xi|starting lineup|formation/i.test(clean)) continue;
+    if (clean.length > 1 && clean.length < 90 && !/^\d{1,2}:\d{2}$/.test(clean)) {
+      (current._subs ? current.substitutes : current.starters).push(clean);
+    }
+  }
+  return result.slice(0, 2).map(({ _subs, ...team }) => team);
+}
+
+function extractEvents(text) {
+  const raw = section(text, ["Live text", "Match events", "Events"], ["Match insights", "Last updated", "Statistics", "Lineups"]);
+  if (!raw) return [];
+  const events = [];
+  for (const line of raw.split(/\n+/).map((x) => x.trim()).filter(Boolean)) {
+    const minuteMatch = line.match(/^(\d{1,3})\s*(?:'|′|’)\s*(.*)$/);
+    if (!minuteMatch) continue;
+    const detail = minuteMatch[2].trim();
+    if (!detail) continue;
+    const lower = detail.toLowerCase();
+    let type = "Other";
+    if (/\b(goal|scored|scores|penalty goal|own goal)\b/.test(lower)) type = "Goal";
+    else if (/\b(yellow card|red card|booked)\b/.test(lower)) type = "Card";
+    else if (/\b(substitution|substituted|replaced)\b/.test(lower)) type = "subst";
+    else if (/\b(var|video assistant)\b/.test(lower)) type = "Var";
+    const ownGoal = /\b(own goal|og)\b/.test(lower);
+    const penalty = /\b(penalty|pen\.)\b/.test(lower);
+    const missedPenalty = penalty && /\b(missed|saved|miss)\b/.test(lower);
+    const playerMatch = detail.match(/(?:goal|scored|yellow card|red card|substitution)\s*[:\-]?\s*(.+?)(?:\s+\((?:penalty|own goal|og|yellow card|red card)[^)]*\))?$/i);
+    events.push({
+      time: { elapsed: Number(minuteMatch[1]), extra: null },
+      type,
+      detail,
+      player: { name: playerMatch ? playerMatch[1].trim() : null },
+      team: { name: null },
+      comments: ownGoal ? "هدف عكسي" : (missedPenalty ? "ضربة جزاء ضائعة" : (penalty ? "ضربة جزاء" : null)),
+      own_goal: ownGoal,
+      penalty,
+      missed_penalty: missedPenalty,
+    });
+  }
+  return events;
+}
+
+function parseMatch(text, url, id, match) {
+  const normalizedText = text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
+  return {
+    source: "koralive",
+    source_url: url,
+    source_match_id: id,
+    raw_text: normalizedText.slice(0, 30000),
+    status: extractStatus(normalizedText),
+    score: extractScore(normalizedText),
+    minute: extractMinute(normalizedText),
+    stadium: firstLabel(normalizedText, "Stadium"),
+    referee: firstLabel(normalizedText, "Referee"),
+    statistics: extractStatistics(normalizedText),
+    lineups: extractLineups(normalizedText, match.home_team_name, match.away_team_name),
+    events: extractEvents(normalizedText),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+(async () => {
+  const puppeteer = (await import("puppeteer")).default;
+  const browser = await puppeteer.launch({
+    headless: true,
+    args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+  });
+  let checked = 0;
+  let saved = 0;
+  try {
+    const candidateResponse = await api("/api/bot/koralive-candidates");
+    const matches = candidateResponse.matches || [];
+    console.log("FootLive candidate matches:", matches.length);
+
+    const page = await browser.newPage();
+    await page.setUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36");
+    await page.setViewport({ width: 1440, height: 1000 });
+    await page.goto(KORA_HOME, { waitUntil: "domcontentloaded", timeout: 60000 });
+    await sleep(3500);
+
+    const links = await page.evaluate(() => Array.from(document.querySelectorAll('a[href*="/en/match/"]')).map((a) => ({
+      id: (a.href.match(/\/en\/match\/(\d+)/) || [])[1],
+      url: a.href,
+      text: a.innerText || a.textContent || "",
+      context: a.parentElement?.innerText || a.innerText || "",
+    })).filter((x) => x.id));
+    const uniqueLinks = Array.from(new Map(links.map((x) => [x.id, x])).values());
+    console.log("KoraLive match links:", uniqueLinks.length);
+
+    for (const match of matches) {
+      const link = matchLink(uniqueLinks, match);
+      if (!link) {
+        console.log("No unambiguous KoraLive match:", match.match_game_id, match.home_team_name, "vs", match.away_team_name);
+        continue;
+      }
+      try {
+        await page.goto(link.url, { waitUntil: "domcontentloaded", timeout: 60000 });
+        await sleep(3000);
+        const text = await page.evaluate(() => document.body?.innerText || "");
+        checked++;
+        if (!text.trim()) {
+          console.log("Empty rendered page:", link.url);
+          continue;
+        }
+        const data = parseMatch(text, link.url, link.id, match);
+        const result = await api("/api/bot/save-koralive-data", {
+          method: "POST",
+          body: JSON.stringify({ match_game_id: match.match_game_id, koralive_match_id: link.id, data }),
+        });
+        saved++;
+        console.log("Saved KoraLive:", match.match_game_id, match.home_team_name, "vs", match.away_team_name, {
+          score: data.score,
+          stats: Object.keys(data.statistics),
+          lineups: data.lineups.length,
+          events: data.events.length,
+          stadium: !!data.stadium,
+          referee: !!data.referee,
+          result: result.status,
+        });
+      } catch (error) {
+        console.error("Match scrape failed:", match.match_game_id, error.message);
+      }
+    }
+  } finally {
+    await browser.close();
+    console.log("KoraLive run complete. Checked:", checked, "Saved:", saved);
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
