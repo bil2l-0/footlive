@@ -20,11 +20,18 @@ class MatchGame extends Model
         'external_id',
         'api_fixture_id',
         'stream_url',
+        'koralive_match_id',
+        'stadium',
+        'referee',
+        'live_minute',
+        'koralive_data',
     ];
 
     protected $casts = [
         'starts_at' => 'datetime',
         'api_fixture_id' => 'integer',
+        'live_minute' => 'integer',
+        'koralive_data' => 'array',
     ];
 
     public function competition(): BelongsTo
