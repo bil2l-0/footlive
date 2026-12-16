@@ -21,11 +21,26 @@ async function api(path, options = {}) {
 }
 
 function normalize(value) {
-  return String(value || "")
+  const name = String(value || "")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/\b(football club|soccer club|fc|cf|sc|afc|cfc|sfc)\b/g, "")
     .replace(/[^a-z0-9]/g, "");
+  const aliases = {
+    psg: "parissaintgermain",
+    paris: "parissaintgermain",
+    mancity: "manchestercity",
+    manutd: "manchesterunited",
+    manunited: "manchesterunited",
+    intermilan: "inter",
+    internazionale: "inter",
+    atletico: "atleticomadrid",
+    atleticodemadrid: "atleticomadrid",
+    bayernmunchen: "bayernmunich",
+    spurs: "tottenhamhotspur",
+    wolves: "wolverhamptonwanderers",
+  };
+  return aliases[name] || name;
 }
 
 function matchLink(links, match) {
@@ -94,7 +109,7 @@ function extractStatistics(text) {
   const stats = {};
   const patterns = {
     possession: /(?:ball\s*)?possession\s+(\d{1,3}%?)\s*[-–]\s*(\d{1,3}%?)/ig,
-    shots: /(?:total\s*)?shots\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
+    shots: /(?:total\s*)?shots(?!\s+on\s+(?:target|goal))\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
     shots_on_target: /(?:shots?\s+on\s+(?:target|goal)|on\s+target)\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
     corners: /(?:corner\s+kicks|corners)\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
     fouls: /fouls\s+(\d{1,2})\s*[-–]\s*(\d{1,2})/ig,
@@ -145,7 +160,7 @@ function extractLineups(text, homeName, awayName) {
   return result.slice(0, 2).map(({ _subs, ...team }) => team);
 }
 
-function extractEvents(text) {
+function extractEvents(text, homeName, awayName) {
   const raw = section(text, ["Live text", "Match events", "Events"], ["Match insights", "Last updated", "Statistics", "Lineups"]);
   if (!raw) return [];
   const events = [];
@@ -163,13 +178,18 @@ function extractEvents(text) {
     const ownGoal = /\b(own goal|og)\b/.test(lower);
     const penalty = /\b(penalty|pen\.)\b/.test(lower);
     const missedPenalty = penalty && /\b(missed|saved|miss)\b/.test(lower);
-    const playerMatch = detail.match(/(?:goal|scored|yellow card|red card|substitution)\s*[:\-]?\s*(.+?)(?:\s+\((?:penalty|own goal|og|yellow card|red card)[^)]*\))?$/i);
+    const playerMatch =
+      detail.match(/(?:goal!?|scored by|scorer)\s*[:\-]?\s*([A-Za-z][A-Za-z .'-]{1,50})/i) ||
+      detail.match(/^([A-Za-z][A-Za-z .'-]{1,50})\s+(?:scores|scored)\b/i);
+    const normalizedLine = normalize(line);
+    const teamName = normalizedLine.includes(normalize(homeName)) ? homeName :
+      (normalizedLine.includes(normalize(awayName)) ? awayName : null);
     events.push({
       time: { elapsed: Number(minuteMatch[1]), extra: null },
       type,
       detail,
       player: { name: playerMatch ? playerMatch[1].trim() : null },
-      team: { name: null },
+      team: { name: teamName },
       comments: ownGoal ? "هدف عكسي" : (missedPenalty ? "ضربة جزاء ضائعة" : (penalty ? "ضربة جزاء" : null)),
       own_goal: ownGoal,
       penalty,
@@ -193,7 +213,7 @@ function parseMatch(text, url, id, match) {
     referee: firstLabel(normalizedText, "Referee"),
     statistics: extractStatistics(normalizedText),
     lineups: extractLineups(normalizedText, match.home_team_name, match.away_team_name),
-    events: extractEvents(normalizedText),
+    events: extractEvents(normalizedText, match.home_team_name, match.away_team_name),
     updated_at: new Date().toISOString(),
   };
 }
