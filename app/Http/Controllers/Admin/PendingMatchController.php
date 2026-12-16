@@ -123,11 +123,64 @@ class PendingMatchController extends Controller
     {
         $normalized = $this->normalizeName($name);
 
-        // Pending SirTV data is only a review candidate. Flashscore supplies
-        // the authoritative competition country, flag and logo after sync.
-        $country = $country ?: null;
+        $competitionDetails = [
+            'botolapro' => [
+                'country' => 'morocco',
+                'flag' => 'storage/competitions/flag-morocco.svg',
+            ],
+            'laliga' => [
+                'country' => 'spain',
+                'flag' => 'storage/competitions/flag-spain.svg',
+            ],
+            'premierleague' => [
+                'country' => 'england',
+                'flag' => 'storage/competitions/flag-england.svg',
+            ],
+            'seriea' => [
+                'country' => 'italy',
+                'flag' => 'storage/competitions/flag-italy.svg',
+            ],
+            'bundesliga' => [
+                'country' => 'germany',
+                'flag' => 'storage/competitions/flag-germany.svg',
+            ],
+            'ligue1' => [
+                'country' => 'france',
+                'flag' => 'storage/competitions/flag-france.svg',
+            ],
+            'egyptianpremierleague' => [
+                'country' => 'egypt',
+                'flag' => 'storage/competitions/flag-egypt.svg',
+            ],
+
+            'uefachampionsleague' => [
+                'country' => null,
+                'logo' => null,
+            ],
+            'uefaeuropaleague' => [
+                'country' => null,
+                'logo' => null,
+            ],
+            'uefaconferenceleague' => [
+                'country' => null,
+                'logo' => null,
+            ],
+            'fifaworldcup' => [
+                'country' => null,
+                'logo' => null,
+            ],
+            'africacupofnations' => [
+                'country' => null,
+                'logo' => null,
+            ],
+        ];
+
+        $details = $competitionDetails[$normalized] ?? null;
+
+        $country = $country ?: ($details['country'] ?? null);
+
         $competitionLogo = $logo;
-        $countryFlag = $countryFlag;
+        $countryFlag = $countryFlag ?: ($details['flag'] ?? null);
 
         foreach (Competition::all() as $competition) {
             if ($this->normalizeName($competition->name) === $normalized) {
@@ -177,22 +230,17 @@ class PendingMatchController extends Controller
             );
         }
 
-        // Reuse the fixture ID only. Competition names, logos and country
-        // are owned by Flashscore and are never copied from API-Football.
-        $apiFixtureLink = $pendingMatch->raw_data['api_fixture_link'] ?? [];
-        $legacyFixture = $pendingMatch->raw_data['api_competition'] ?? [];
+        // نستعمل نتيجة المطابقة المحفوظة وقت الاستيراد لتفادي طلب API مكرر.
+        $apiCompetition = $pendingMatch->raw_data['api_competition'] ?? [];
 
-        $storedFixtureId = $apiFixtureLink['fixture_id']
-            ?? $legacyFixture['fixture_id']
-            ?? null;
-
-        $apiFixtureId = $storedFixtureId
-            ? (int) $storedFixtureId
+        $apiFixtureId = !empty($apiCompetition['fixture_id'])
+            ? (int) $apiCompetition['fixture_id']
             : $this->findApiFixtureId($pendingMatch, $apiFootball);
 
         DB::transaction(function () use (
             $pendingMatch,
-            $apiFixtureId
+            $apiFixtureId,
+            $apiCompetition
         ) {
 
             $competition = null;
@@ -200,20 +248,20 @@ class PendingMatchController extends Controller
             if ($pendingMatch->competition_name) {
                 $competition = $this->findOrCreateCompetition(
                     $pendingMatch->competition_name,
-                    null,
-                    null,
-                    null
+                    $pendingMatch->competition_logo,
+                    $apiCompetition['country'] ?? null,
+                    $apiCompetition['flag'] ?? null
                 );
             }
 
             $homeTeam = $this->findOrCreateTeam(
                 $pendingMatch->home_team_name,
-                null
+                $pendingMatch->home_team_logo
             );
 
             $awayTeam = $this->findOrCreateTeam(
                 $pendingMatch->away_team_name,
-                null
+                $pendingMatch->away_team_logo
             );
 
             $match = MatchGame::firstOrCreate(
