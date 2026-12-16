@@ -15,7 +15,13 @@ async function clickLineupTeam(page, teamName, expectedPath) {
     const container = document.querySelector('[class*="lineups-widget_team_select_buttons_container"]');
     if (!container) return { clicked: false, reason: "lineup team selector container not found" };
     const tabs = [...container.querySelectorAll('[class*="secondary-tabs_tab_button_container"]')];
-    const target = tabs.find((e) => visible(e) && (e.innerText || e.textContent || "").trim().replace(/\\s+/g, " ") === name);
+    const norm = (value) => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const wanted = norm(name);
+    const target = tabs.find((e) => {
+      if (!visible(e)) return false;
+      const label = norm(e.innerText || e.textContent || "");
+      return label === wanted || (label.length >= 4 && wanted.includes(label)) || (wanted.length >= 4 && label.includes(wanted));
+    });
     if (!target) return { clicked: false, reason: "team not present in lineup selector" };
     target.scrollIntoView({ block: "center", inline: "center" });
     target.click();
@@ -540,15 +546,18 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
                     return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
                   };
+                  const norm = (value) => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+                  const nodes = [...document.querySelectorAll('[class*="field-formation_player_name_container"]')].filter(visible);
                   const points = names.map((name) => {
-                    const matches = [...document.querySelectorAll('[class*="field-formation_player_name_container"]')]
-                      .filter((e) => visible(e) && (e.innerText || e.textContent || "").trim() === name)
-                      .map((e) => {
-                        const r = e.getBoundingClientRect();
-                        return { name, x: r.x + r.width / 2, y: r.y + r.height / 2 };
-                      });
-                    return matches.length ? matches[0] : null;
+                    const wanted = norm(name);
+                    const matches = nodes.filter((e) => norm(e.innerText || e.textContent || "") === wanted);
+                    const chosen = matches[0];
+                    if (!chosen) return null;
+                    const r = chosen.getBoundingClientRect();
+                    return { name, x: r.x + r.width / 2, y: r.y + r.height / 2 };
                   }).filter(Boolean);
+                  const foundNames = new Set(points.map((point) => point.name));
+                  const missing = names.filter((name) => !foundNames.has(name));
                   // Convert the actual rendered 365Scores pitch rows into grid coordinates.
                   // The goalkeeper is the lowest row; columns follow the visible left-to-right order.
                   const rows = [];
@@ -568,7 +577,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                       grid[player.name] = (rowIndex + 1) + ":" + (columnIndex + 1);
                     });
                   });
-                  return { grid, found: points.length, rows: rows.map((row) => row.players.length) };
+                  return { grid, found: points.length, missing, rows: rows.map((row) => row.players.length) };
                 }, parsedTeam.starters.map((player) => player.name));
                 teamLayouts[teamName] = layout.grid;
                 console.log("365Scores confirmed team lineup:", JSON.stringify({
@@ -578,6 +587,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                   substitutes: parsedTeam.substitutes.length,
                   positioned: layout.found,
                   pitchRows: layout.rows,
+                  missingPositions: layout.missing,
                 }));
               }
               if (Object.keys(teamPanels).length) panels.Lineups = teamPanels;
