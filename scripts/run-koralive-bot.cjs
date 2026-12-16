@@ -372,3 +372,5 @@ function parseMatch(text, url, id, match) {
   console.error(error);
   process.exitCode = 1;
 });
+
+// Browser-mode test: collect visible text after clicking each available match tab.
