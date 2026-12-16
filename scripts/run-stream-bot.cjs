@@ -4,7 +4,7 @@ const { promisify } = require('util');
 
 const run = promisify(execFile);
 
-const BASE_URL = 'https://footlive.ethiodeploy.app';
+const BASE_URL = 'https://footlive.ethiodeploy.xyz';
 const SIRTV_LIST_URL = 'https://tvsiir.co/?d=today';
 
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
