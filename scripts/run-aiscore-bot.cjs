@@ -4,28 +4,40 @@ const AISCORE_HOME = "https://www.365scores.com/match-fixtures";
 // Use Puppeteer as a normal browser: open pages, click visible tabs, and read rendered on-screen text.
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function clickVisibleText(page, label) {
-  return page.evaluate((target) => {
-    const norm = (value) => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
+async function clickMatchTab(page, label, expectedUrl) {
+  return page.evaluate(({ target, expectedPath }) => {
+    const norm = (value) => String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
     const wanted = norm(target);
-    const nodes = Array.from(document.querySelectorAll("a[href],button,[role='tab'],[role='button'],[role='link'],[tabindex],summary"));
-    const visible = nodes.filter((el) => {
+    const visible = (el) => {
       const rect = el.getBoundingClientRect();
       const style = window.getComputedStyle(el);
-      return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none" && !el.disabled;
-    });
-    const exact = visible.find((el) => norm(el.innerText || el.getAttribute("aria-label") || el.textContent) === wanted);
-    const node = exact || visible
+      return rect.width > 0 && rect.height > 0 &&
+        style.visibility !== "hidden" && style.display !== "none" && !el.disabled;
+    };
+
+    // Only interact with real match-page tabs. Do not click generic "Stats",
+    // "Live" or player/league links elsewhere in the page.
+    const nodes = Array.from(document.querySelectorAll("[role='tab'], a[href]"))
+      .filter(visible)
       .filter((el) => {
-        const value = norm(el.innerText || el.getAttribute("aria-label") || el.textContent);
-        return value && value.length <= 45 && value.includes(wanted);
+        const label = norm(el.innerText || el.getAttribute("aria-label") || el.textContent);
+        if (label !== wanted) return false;
+        if (el.matches("[role='tab']")) return true;
+        try {
+          const url = new URL(el.href, location.href);
+          return url.origin === location.origin && url.pathname === expectedPath;
+        } catch (_) {
+          return false;
+        }
       })
-      .sort((a, b) => (a.innerText || "").length - (b.innerText || "").length)[0];
+      .sort((a, b) => Number(b.matches("[role='tab']")) - Number(a.matches("[role='tab']")));
+
+    const node = nodes[0];
     if (!node) return false;
     node.scrollIntoView({ block: "center", inline: "center" });
     node.click();
     return true;
-  }, label);
+  }, { target: label, expectedPath: new URL(expectedUrl).pathname });
 }
 
 if (!TOKEN) throw new Error("FOOTLIVE_BOT_TOKEN is missing");
@@ -369,46 +381,55 @@ function parseMatch(text, url, id, match) {
     for (const match of matches) {
       const link = matchLink(uniqueLinks, match);
       if (!link) {
-        console.log("No unambiguous 365Scores match:", match.match_game_id, match.home_team_name, "vs", match.away_team_name);
+        const diagnostics = uniqueLinks.map((x) => ({
+          id: x.id,
+          url: x.url,
+          text: (x.text || "").replace(/\s+/g, " ").slice(0, 100),
+          home_match: teamMatches([x.text, x.context, x.url].filter(Boolean).join(" "), match.home_team_name),
+          away_match: teamMatches([x.text, x.context, x.url].filter(Boolean).join(" "), match.away_team_name),
+        }));
+        console.log("No unambiguous 365Scores match:", match.match_game_id, match.home_team_name, "vs", match.away_team_name,
+          "stored_id:", match.aiscore_match_id, "link_diagnostics:", JSON.stringify(diagnostics));
         continue;
       }
       try {
         await page.goto(link.url, { waitUntil: "domcontentloaded", timeout: 60000 });
         await sleep(2500);
 
-        // Interact with the same visible sections a person would open.
-        // We intentionally do not parse page HTML or embedded scripts.
+        // Click only tabs belonging to this exact match page. Broad text
+        // matching used to click league/player "Stats" and unrelated "Live" links.
         const visibleSections = [];
-        const tabNames = [
-          ["Stats", "Statistics", "STATS"],
-          ["Lineups", "LINEUPS", "Line-up"],
-          ["Live", "Live text", "Events", "Commentary"],
-          ["More", "Show more"],
-        ];
+        const expectedMatchUrl = link.url;
+        const tabNames = ["Stats", "Lineups", "Live", "More"];
 
-        for (const names of tabNames) {
-          let opened = false;
-          let openedName = null;
-          for (const name of names) {
-            try {
-              const clicked = await clickVisibleText(page, name);
-              if (!clicked) throw new Error("Visible tab not found");
-              await sleep(650);
-              opened = true;
-              openedName = name;
-              console.log("Opened visible 365Scores section:", name);
-              break;
-            } catch (_) {
-              // This label is not present on this match page; try its alternative.
+        for (const name of tabNames) {
+          try {
+            if (page.url() !== expectedMatchUrl) {
+              await page.goto(expectedMatchUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+              await sleep(1800);
             }
-          }
-
-          if (opened) {
+            const clicked = await clickMatchTab(page, name, expectedMatchUrl);
+            if (!clicked) {
+              console.log("Match-page tab not found (skipped):", name, "URL:", page.url());
+              continue;
+            }
+            await sleep(1200);
+            const actualPath = new URL(page.url()).pathname;
+            const expectedPath = new URL(expectedMatchUrl).pathname;
+            if (actualPath !== expectedPath) {
+              console.log("Rejected tab navigation outside match page:", name, page.url());
+              await page.goto(expectedMatchUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+              await sleep(1500);
+              continue;
+            }
             const visibleText = await page.evaluate(() => document.body?.innerText || "");
             visibleSections.push(visibleText);
-            if (/stats|statistics/i.test(openedName || "")) {
-              console.log("365Scores Stats tab opened; rendered text sample:", visibleText.slice(-5000));
+            console.log("Captured match-page tab:", name, "characters:", visibleText.length, "URL:", page.url());
+            if (name === "Stats") {
+              console.log("Match Stats text sample:", visibleText.slice(-3500));
             }
+          } catch (tabError) {
+            console.log("Match tab interaction failed:", name, tabError.message);
           }
         }
 
