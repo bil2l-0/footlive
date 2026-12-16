@@ -3,7 +3,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function clickVisibleText(page, label) {
   return page.evaluate((target) => {
     const norm = (value) => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
-    const nodes = Array.from(document.querySelectorAll("a,button,[role='tab'],[role='button']"));
+    const nodes = Array.from(document.querySelectorAll("a[href*='/football/match/'],button,[role='tab'],[role='button']"));
     const node = nodes.find((el) => {
       const rect = el.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0 && norm(el.innerText || el.textContent) === norm(target);
