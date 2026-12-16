@@ -48,8 +48,8 @@ function matchLink(links, match) {
   const home = normalize(match.home_team_name);
   const away = normalize(match.away_team_name);
   if (!home || !away) return null;
-  if (match.365scores_match_id) {
-    const existing = links.find((x) => x.id === String(match.365scores_match_id) || x.url === String(match.365scores_match_id));
+  if (match.aiscore_match_id) {
+    const existing = links.find((x) => x.id === String(match.aiscore_match_id) || x.url === String(match.aiscore_match_id));
     if (existing) return existing;
     return null;
   }
@@ -292,7 +292,7 @@ function parseMatch(text, url, id, match) {
     console.log("365Scores homepage diagnostics:", JSON.stringify(pageDiagnostics));
     console.log("365Scores homepage loaded:", page.url(), "match links:", uniqueLinks.length);
 
-    const candidateResponse = await api("/api/bot/365scores-candidates");
+    const candidateResponse = await api("/api/bot/aiscore-candidates");
     const matches = candidateResponse.matches || [];
     console.log("FootLive candidate matches:", matches.length);
 
@@ -350,9 +350,9 @@ function parseMatch(text, url, id, match) {
           continue;
         }
         const data = parseMatch(text, link.url, link.id, match);
-        const result = await api("/api/bot/save-365scores-data", {
+        const result = await api("/api/bot/save-aiscore-data", {
           method: "POST",
-          body: JSON.stringify({ match_game_id: match.match_game_id, 365scores_match_id: link.id, data }),
+          body: JSON.stringify({ match_game_id: match.match_game_id, aiscore_match_id: link.id, data }),
         });
         saved++;
         console.log("Saved 365Scores:", match.match_game_id, match.home_team_name, "vs", match.away_team_name, {
