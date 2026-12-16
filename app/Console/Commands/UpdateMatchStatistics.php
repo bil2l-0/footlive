@@ -174,6 +174,35 @@ class UpdateMatchStatistics extends Command
                 }
             }
 
+            // Lineups are often published before kickoff, while the match is
+            // still scheduled. Fetch them separately without touching status.
+            $upcomingLineupMatches = MatchGame::where('status', 'scheduled')
+                ->whereNotNull('api_fixture_id')
+                ->whereBetween('starts_at', [
+                    now('UTC'),
+                    now('UTC')->addMinutes(90),
+                ])
+                ->orderBy('starts_at')
+                ->get();
+
+            foreach ($upcomingLineupMatches as $match) {
+                if (
+                    (int) Cache::get($lineupsBudgetKey, 0) >= 20 ||
+                    $api->remainingRequests() <= 0
+                ) {
+                    break;
+                }
+
+                $fixtureId = (int) $match->api_fixture_id;
+                $lineupsKey = "api_football_lineups_{$fixtureId}";
+
+                if ($fixtureId > 0 && !Cache::has($lineupsKey)) {
+                    Cache::increment($lineupsBudgetKey);
+                    $this->line("Checking pre-match lineups for fixture {$fixtureId}.");
+                    $api->refreshLineups($fixtureId);
+                }
+            }
+
             $this->newLine();
 
             $this->info(
