@@ -317,7 +317,7 @@ function parseMatch(text, url, id, match) {
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     const links = await page.evaluate(() => Array.from(document.querySelectorAll("a[href]")).map((a) => {
-      const m = a.href.match(/\\/football\\/match\\/[^/]+\\/([^/?#]+)/i);
+      const m = a.href.match(/\/football\/match\/[^/]+\/([^/?#]+)/i);
       if (!m) return null;
       const idMatch = a.href.match(/#id=(\d+)/i);
       return {
@@ -383,7 +383,7 @@ function parseMatch(text, url, id, match) {
         const currentVisibleText = await page.evaluate(() => document.body?.innerText || "");
         const text = [...visibleSections, currentVisibleText]
           .filter(Boolean)
-          .join("\\n\\n")
+          .join("\n\n")
           .slice(0, 30000);
 
         console.log("Read visible browser text:", text.length, "characters. URL:", link.url);
