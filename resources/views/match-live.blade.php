@@ -174,6 +174,7 @@
     $na = 'غير متوفر';
     $homeScore = $match->home_score ?? $na;
     $awayScore = $match->away_score ?? $na;
+    $penaltyScore = $match->aiscore_data['penalty_score'] ?? null;
 
     // ---------- معلومات المباراة ----------
 
@@ -762,6 +763,9 @@
 
                 <div class="mp-center">
                     <div class="mp-score">{{ $homeScore }} - {{ $awayScore }}</div>
+                    @if(is_array($penaltyScore) && isset($penaltyScore['home'], $penaltyScore['away']))
+                        <small class="mp-penalty-score">ضربات الترجيح: {{ $penaltyScore['home'] }} - {{ $penaltyScore['away'] }}</small>
+                    @endif
                     <span class="mp-pill {{ $statusClass }}">{{ $statusText }}</span>
                 </div>
 
