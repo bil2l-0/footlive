@@ -19,7 +19,7 @@ jobs:
           php-version: '8.2'
           tools: none
 
-      - name: Lint changed integration files
+      - name: Lint all Flashscore and API integration PHP files
         run: |
           php -l app/Services/FlashscoreService.php
           php -l app/Console/Commands/SyncFlashscoreMatches.php
