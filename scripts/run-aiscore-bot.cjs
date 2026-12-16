@@ -1,4 +1,4 @@
-const BASE_URL = (process.env.FOOTLIVE_BASE_URL || "https://footlive.ethiodeploy.app").replace(/\/+$/, "");
+const BASE_URL = (process.env.FOOTLIVE_BASE_URL || "https://footlive.ethiodeploy.xyz").replace(/\/+$/, "");
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
 const AISCORE_HOME = "https://www.365scores.com/match-fixtures";
 // Use Puppeteer as a normal browser: open pages, click visible tabs, and read rendered on-screen text.
