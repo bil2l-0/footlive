@@ -143,27 +143,23 @@ function extractMinute(text) {
 function extractStatistics(text) {
   const stats = {};
   const labels = {
-    possession: /(?:ball\\s*)?possession/i,
-    shots: /(?:total\\s*)?shots(?!\\s+on\\s+(?:target|goal))/i,
-    shots_on_target: /(?:shots?\\s+on\\s+(?:target|goal)|on\\s+target)/i,
-    corners: /(?:corner\\s+kicks|corners)/i,
+    possession: /(?:ball\s*)?possession/i,
+    shots: /(?:total\s*)?shots(?!\s+on\s+(?:target|goal))/i,
+    shots_on_target: /(?:shots?\s+on\s+(?:target|goal)|on\s+target)/i,
+    corners: /(?:corner\s+kicks|corners)/i,
     fouls: /fouls/i,
-    yellow_cards: /yellow\\s+cards?/i,
-    red_cards: /red\\s+cards?/i,
+    yellow_cards: /yellow\s+cards?/i,
+    red_cards: /red\s+cards?/i,
   };
-  const lines = text.replace(/\\u00a0/g, " ").split(/\\n+/).map((line) => line.trim()).filter(Boolean);
+  const lines = text.replace(/\u00a0/g, " ").split(/\n+/).map((line) => line.trim()).filter(Boolean);
   for (const [key, label] of Object.entries(labels)) {
     for (let i = 0; i < lines.length; i++) {
       if (!label.test(lines[i])) continue;
-      // Rendered values can appear beside the label or on the following lines.
       const sample = lines.slice(i, Math.min(lines.length, i + 4)).join(" ");
-      const pair = sample.match(/(?:^|[^\\d])(\\d{1,3})(\\s*%?)\\s*(?:[-–—:|]\\s*|\\s+)(\\d{1,3})(\\s*%?)(?:$|[^\\d])/);
+      const pair = sample.match(/(?:^|[^\d])(\d{1,3})(\s*%?)\s*(?:[-–—:|]\s*|\s+)(\d{1,3})(\s*%?)(?:$|[^\d])/);
       if (!pair) continue;
       const percent = key === "possession" || /%/.test(pair[2] + pair[4]);
-      stats[key] = {
-        home: percent ? pair[1] + "%" : Number(pair[1]),
-        away: percent ? pair[3] + "%" : Number(pair[3]),
-      };
+      stats[key] = { home: percent ? pair[1] + "%" : Number(pair[1]), away: percent ? pair[3] + "%" : Number(pair[3]) };
       break;
     }
   }
@@ -301,21 +297,35 @@ function parseMatch(text, url, id, match) {
 
     const pageDiagnostics = await page.evaluate(() => ({
       title: document.title,
-      bodyText: (document.body?.innerText || "").slice(0, 5000),
+      bodyText: (document.body?.innerText || "").slice(0, 5000),\n      scrollHeight: document.documentElement.scrollHeight,
       links: Array.from(document.querySelectorAll("a[href]"))
         .map((a) => ({ href: a.href, text: (a.innerText || a.textContent || "").trim().slice(0, 160) }))
         .filter((x) => /match|game|soccer|football/i.test(x.href + " " + x.text))
         .slice(0, 60),
     }));
+    // Scroll the fixtures list like a normal visitor so lazy-loaded match cards appear.
+    let previousHeight = 0;
+    let stableScrolls = 0;
+    for (let attempt = 0; attempt < 10 && stableScrolls < 3; attempt++) {
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await sleep(900);
+      const nextHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+      stableScrolls = nextHeight === previousHeight && nextHeight === height ? stableScrolls + 1 : 0;
+      previousHeight = nextHeight;
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
     const links = await page.evaluate(() => Array.from(document.querySelectorAll("a[href]")).map((a) => {
-      const m = a.href.match(/\/football\/match\/[^/]+\/([^/?#]+)/i);
-      return m ? {
-        id: (a.href.match(/#id=(\\d+)/i) || [])[1] || m[1],
+      const m = a.href.match(/\\/football\\/match\\/[^/]+\\/([^/?#]+)/i);
+      if (!m) return null;
+      const idMatch = a.href.match(/#id=(\d+)/i);
+      return {
+        id: idMatch ? idMatch[1] : m[1],
         url: a.href,
         text: a.innerText || a.textContent || "",
         context: [a.parentElement, a.parentElement?.parentElement, a.parentElement?.parentElement?.parentElement]
           .filter(Boolean).map((n) => n.innerText || "").join(" "),
-      } : null;
+      };
     }).filter(Boolean));
     const uniqueLinks = Array.from(new Map(links.map((x) => [x.id, x])).values());
     console.log("365Scores homepage diagnostics:", JSON.stringify(pageDiagnostics));
