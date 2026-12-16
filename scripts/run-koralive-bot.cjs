@@ -252,10 +252,8 @@ function parseMatch(text, url, id, match) {
   let checked = 0;
   let saved = 0;
   try {
-    const candidateResponse = await api("/api/bot/koralive-candidates");
-    const matches = candidateResponse.matches || [];
-    console.log("FootLive candidate matches:", matches.length);
-
+    // Open KoraLive first so the workflow can report source availability
+    // independently from FootLive hosting/DNS.
     const page = await browser.newPage();
     await page.setUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36");
     await page.setViewport({ width: 1440, height: 1000 });
@@ -269,7 +267,11 @@ function parseMatch(text, url, id, match) {
       context: a.parentElement?.innerText || a.innerText || "",
     })).filter((x) => x.id));
     const uniqueLinks = Array.from(new Map(links.map((x) => [x.id, x])).values());
-    console.log("KoraLive match links:", uniqueLinks.length);
+    console.log("KoraLive homepage loaded:", page.url(), "match links:", uniqueLinks.length);
+
+    const candidateResponse = await api("/api/bot/koralive-candidates");
+    const matches = candidateResponse.matches || [];
+    console.log("FootLive candidate matches:", matches.length);
 
     for (const match of matches) {
       const link = matchLink(uniqueLinks, match);
