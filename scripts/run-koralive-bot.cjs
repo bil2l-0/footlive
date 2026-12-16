@@ -1,7 +1,7 @@
 const BASE_URL = (process.env.FOOTLIVE_BASE_URL || "https://footlive.ethiodeploy.app").replace(/\/+$/, "");
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
 const KORA_HOME = "https://koralive.com/en";
-// This script runs in GitHub Actions and reads the rendered KoraLive page DOM/HTML.
+// Use Puppeteer as a normal browser: open pages, click visible tabs, and read rendered on-screen text.
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 if (!TOKEN) throw new Error("FOOTLIVE_BOT_TOKEN is missing");
@@ -300,10 +300,46 @@ function parseMatch(text, url, id, match) {
       }
       try {
         await page.goto(link.url, { waitUntil: "domcontentloaded", timeout: 60000 });
-        await sleep(3000);
-        const renderedHtml = await page.content();
-        const text = await page.evaluate(() => document.body?.innerText || "");
-        console.log("Rendered KoraLive HTML bytes:", renderedHtml.length, "URL:", link.url);
+        await sleep(2500);
+
+        // Interact with the same visible sections a person would open.
+        // We intentionally do not parse page HTML or embedded scripts.
+        const visibleSections = [];
+        const tabNames = [
+          ["Match", "SUMMARY", "Summary"],
+          ["Statistics", "STATS", "Stats"],
+          ["Lineups", "LINEUPS", "Line-up"],
+          ["Live text", "Events", "Commentary"],
+        ];
+
+        for (const names of tabNames) {
+          let opened = false;
+          for (const name of names) {
+            try {
+              const locator = page.getByText(name, { exact: true }).first();
+              await locator.click({ timeout: 1800 });
+              await sleep(650);
+              opened = true;
+              console.log("Opened visible KoraLive section:", name);
+              break;
+            } catch (_) {
+              // This label is not present on this match page; try its alternative.
+            }
+          }
+
+          if (opened) {
+            const visibleText = await page.evaluate(() => document.body?.innerText || "");
+            visibleSections.push(visibleText);
+          }
+        }
+
+        const currentVisibleText = await page.evaluate(() => document.body?.innerText || "");
+        const text = [...visibleSections, currentVisibleText]
+          .filter(Boolean)
+          .join("\\n\\n")
+          .slice(0, 30000);
+
+        console.log("Read visible browser text:", text.length, "characters. URL:", link.url);
         checked++;
         if (!text.trim()) {
           console.log("Empty rendered page:", link.url);
