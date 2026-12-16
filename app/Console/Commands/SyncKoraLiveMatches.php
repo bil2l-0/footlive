@@ -100,11 +100,17 @@ class SyncKoraLiveMatches extends Command
 
                 // KoraLive can update live and finished states, but must never
                 // revert a finished match back to live/scheduled.
-                if (
-                    $match->status !== 'finished' &&
-                    in_array($data['status'] ?? null, ['live', 'finished', 'scheduled'], true)
-                ) {
-                    $changes['status'] = $data['status'];
+                $sourceStatus = $data['status'] ?? null;
+
+                if ($match->status !== 'finished') {
+                    if ($sourceStatus === 'finished') {
+                        $changes['status'] = 'finished';
+                        $changes['stream_url'] = null;
+                    } elseif ($sourceStatus === 'live') {
+                        $changes['status'] = 'live';
+                    } elseif ($sourceStatus === 'scheduled' && $match->status !== 'live') {
+                        $changes['status'] = 'scheduled';
+                    }
                 }
 
                 // Deliberately do not update either team logo or team name.
