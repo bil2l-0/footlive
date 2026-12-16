@@ -56,6 +56,31 @@
     $lineups = collect($apiData['lineups'] ?? []);
     $events  = collect($apiData['events'] ?? []);
 
+    $normalizeEventTeam = static function ($name) {
+        $name = \Illuminate\Support\Str::ascii((string) $name);
+        return preg_replace('/[^a-z0-9]/', '', strtolower($name)) ?? '';
+    };
+
+    $goalEvents = $events->filter(function ($event) {
+        return ($event['type'] ?? '') === 'Goal'
+            && !str_contains(strtolower((string) ($event['detail'] ?? '')), 'missed');
+    });
+
+    $homeGoals = $goalEvents->filter(fn ($event) =>
+        $normalizeEventTeam($event['team']['name'] ?? '') === $normalizeEventTeam($h->name)
+    );
+
+    $awayGoals = $goalEvents->filter(fn ($event) =>
+        $normalizeEventTeam($event['team']['name'] ?? '') === $normalizeEventTeam($a->name)
+    );
+
+    $goalClass = static function ($event) {
+        $detail = strtolower((string) ($event['detail'] ?? ''));
+        if (str_contains($detail, 'own')) return 'goal-own';
+        if (str_contains($detail, 'penalty')) return 'goal-penalty';
+        return 'goal-normal';
+    };
+
     // الإحصائيات المطلوبة (تظهر دائماً، وبقيمة 0 إذا لم تتوفر بيانات)
     $statRows = [
         ['key' => 'Ball Possession', 'label' => 'الاستحواذ',            'pct' => true],
@@ -255,6 +280,13 @@
 .mp-center { order: 2; }
 .mp-team.home { order: 3; }
 .mp-team span:not(.ph) { unicode-bidi: plaintext; min-width: 0; line-height: 1.25; }
+.mp-team-goals { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; }
+.mp-team-goal { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 11px; line-height: 1.25; font-weight: 700; }
+.mp-team-goal span { color: #fff; font-size: 13px; }
+.mp-team-goal b { font-weight: 700; }
+.mp-team-goal small { color: var(--mp-mute); font-size: 10px; }
+.mp-team-goal.goal-own span { color: #ef4444; }
+.mp-team-goal.goal-penalty span { color: #22c55e; }
 .mp-team img, .mp-team .ph {
     width: clamp(56px, 8vw, 92px);
     height: clamp(56px, 8vw, 92px);
@@ -699,6 +731,17 @@
                         <span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>
                     @endif
                     <span>{{ $h->name }}</span>
+                    @if($homeGoals->isNotEmpty())
+                        <div class="mp-team-goals">
+                            @foreach($homeGoals as $goal)
+                                <div class="mp-team-goal {{ $goalClass($goal) }}">
+                                    <span>⚽</span>
+                                    <b>{{ $goal['player']['name'] ?? 'هدف' }}</b>
+                                    <small>{{ $goal['time']['elapsed'] ?? '?' }}'@if(!empty($goal['time']['extra']))+{{ $goal['time']['extra'] }}@endif</small>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
                 </div>
 
                 <div class="mp-center">
@@ -713,6 +756,17 @@
                         <span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>
                     @endif
                     <span>{{ $a->name }}</span>
+                    @if($awayGoals->isNotEmpty())
+                        <div class="mp-team-goals">
+                            @foreach($awayGoals as $goal)
+                                <div class="mp-team-goal {{ $goalClass($goal) }}">
+                                    <span>⚽</span>
+                                    <b>{{ $goal['player']['name'] ?? 'هدف' }}</b>
+                                    <small>{{ $goal['time']['elapsed'] ?? '?' }}'@if(!empty($goal['time']['extra']))+{{ $goal['time']['extra'] }}@endif</small>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
                 </div>
             </div>
 
