@@ -18,11 +18,6 @@ class MatchGame extends Model
         'home_score',
         'away_score',
         'external_id',
-        'flashscore_match_id',
-        'referee',
-        'round',
-        'venue',
-        'flashscore_updated_at',
         'api_fixture_id',
         'stream_url',
     ];
@@ -61,13 +56,18 @@ class MatchGame extends Model
 
     public function getDisplayStatusAttribute(): string
     {
-        return match ($this->status) {
-            'live' => 'مباشرة',
-            'finished' => 'انتهت',
-            'postponed' => 'مؤجلة',
-            'cancelled' => 'أُلغيت',
-            'interrupted' => 'متوقفة',
-            default => !empty($this->stream_url) && $this->starts_at?->isFuture() ? 'تبدأ قريباً' : 'لم تبدأ',
-        };
+        if ($this->status === 'finished') {
+            return 'انتهت';
+        }
+
+        if (empty($this->stream_url)) {
+            return 'لم تبدأ';
+        }
+
+        if ($this->starts_at && $this->starts_at->lte(now())) {
+            return 'مباشرة';
+        }
+
+        return 'تبدأ قريباً';
     }
 }
