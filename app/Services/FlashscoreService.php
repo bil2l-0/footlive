@@ -308,33 +308,9 @@ class FlashscoreService
             return 'skipped';
         }
 
-        $home = Team::updateOrCreate(
-            ['flashscore_team_id' => $row['home']['id']],
-            array_filter([
-                'name' => $row['home']['name'],
-                'short_name' => $row['home']['short_name'],
-                'logo' => $row['home']['logo'],
-            ], fn ($value) => $value !== null && $value !== '')
-        );
-
-        $away = Team::updateOrCreate(
-            ['flashscore_team_id' => $row['away']['id']],
-            array_filter([
-                'name' => $row['away']['name'],
-                'short_name' => $row['away']['short_name'],
-                'logo' => $row['away']['logo'],
-            ], fn ($value) => $value !== null && $value !== '')
-        );
-
-        $competition = Competition::updateOrCreate(
-            ['flashscore_competition_id' => $row['competition']['id']],
-            array_filter([
-                'name' => $row['competition']['name'],
-                'country' => $row['competition']['country'],
-                'logo' => $row['competition']['logo'],
-                'is_active' => true,
-            ], fn ($value) => $value !== null && $value !== '')
-        );
+        $home = $this->syncTeam($row['home']);
+        $away = $this->syncTeam($row['away']);
+        $competition = $this->syncCompetition($row['competition']);
 
         $match = MatchGame::where('flashscore_match_id', $row['match_id'])->first();
 
@@ -391,6 +367,70 @@ class FlashscoreService
         }
 
         return $created ? 'created' : 'updated';
+    }
+
+    private function syncTeam(array $data): Team
+    {
+        $team = Team::where('flashscore_team_id', $data['id'])->first();
+
+        if (!$team) {
+            $matches = Team::all()->filter(
+                fn (Team $candidate) =>
+                    $this->normalize($candidate->name) === $this->normalize($data['name'])
+            );
+
+            if ($matches->count() === 1) {
+                $team = $matches->first();
+            }
+        }
+
+        $values = array_filter([
+            'name' => $data['name'],
+            'short_name' => $data['short_name'],
+            'logo' => $data['logo'],
+            'flashscore_team_id' => $data['id'],
+        ], fn ($value) => $value !== null && $value !== '');
+
+        if ($team) {
+            $team->fill($values)->save();
+            return $team;
+        }
+
+        return Team::create($values);
+    }
+
+    private function syncCompetition(array $data): Competition
+    {
+        $competition = Competition::where(
+            'flashscore_competition_id',
+            $data['id']
+        )->first();
+
+        if (!$competition) {
+            $matches = Competition::all()->filter(function (Competition $candidate) use ($data) {
+                return $this->normalize($candidate->name) === $this->normalize($data['name'])
+                    && $this->normalize($candidate->country) === $this->normalize($data['country']);
+            });
+
+            if ($matches->count() === 1) {
+                $competition = $matches->first();
+            }
+        }
+
+        $values = array_filter([
+            'name' => $data['name'],
+            'country' => $data['country'],
+            'logo' => $data['logo'],
+            'flashscore_competition_id' => $data['id'],
+            'is_active' => true,
+        ], fn ($value) => $value !== null && $value !== '');
+
+        if ($competition) {
+            $competition->fill($values)->save();
+            return $competition;
+        }
+
+        return Competition::create($values);
     }
 
     private function mapStatus(?string $bucket, ?string $stage): string
