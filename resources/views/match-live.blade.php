@@ -51,6 +51,24 @@
     $homeStats = collect($homeStatistics['statistics'] ?? [])->keyBy('type');
     $awayStats = collect($awayStatistics['statistics'] ?? [])->keyBy('type');
 
+    // KoraLive fallback: use its live stat snapshots only when API-Football has none.
+    $koraStats = $match->koralive_data['statistics'] ?? [];
+    if ($homeStats->isEmpty() && $awayStats->isEmpty() && !empty($koraStats)) {
+        $koraStatMap = [
+            'Ball Possession' => 'possession',
+            'Total Shots' => 'shots',
+            'Shots on Goal' => 'shots_on_target',
+            'Corner Kicks' => 'corners',
+        ];
+
+        foreach ($koraStatMap as $label => $key) {
+            if (isset($koraStats[$key])) {
+                $homeStats->put($label, ['value' => $koraStats[$key]['home'] ?? null]);
+                $awayStats->put($label, ['value' => $koraStats[$key]['away'] ?? null]);
+            }
+        }
+    }
+
     $hasStats = $homeStats->isNotEmpty() || $awayStats->isNotEmpty();
 
     $lineups = collect($apiData['lineups'] ?? []);
@@ -89,7 +107,7 @@
         $statusText = 'البث جاهز · تبدأ قريباً';
         $statusClass = 'is-ready';
     } elseif ($isLive) {
-        $statusText = 'مباشرة الآن';
+        $statusText = 'مباشرة الآن' . ($match->live_minute ? ' · ' . $match->live_minute . "'" : '');
         $statusClass = 'is-live';
     } elseif ($isScheduled) {
         $statusText = 'لم تبدأ بعد';
@@ -126,7 +144,7 @@
         ? preg_replace('/^Regular Season\s*-\s*(\d+)$/i', 'الجولة $1', $roundRaw)
         : null;
 
-    $venueName = $apiData['fixture']['venue']['name'] ?? ($match->venue ?? null);
+    $venueName = $apiData['fixture']['venue']['name'] ?? ($match->stadium ?? $match->venue ?? null);
     $venueCity = $apiData['fixture']['venue']['city'] ?? null;
     $venue = $venueName ? ($venueName . ($venueCity ? '، ' . $venueCity : '')) : null;
 
