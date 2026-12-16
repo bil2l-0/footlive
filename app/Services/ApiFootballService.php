@@ -21,6 +21,12 @@ class ApiFootballService
      */
     private function configuredKeys(): array
     {
+        // API-Football is paused during the KoraLive trial.
+        // The implementation and configured keys remain intact for rollback.
+        if (!config('services.api_football.enabled', false)) {
+            return [];
+        }
+
         $keys = [
             'primary' => config('services.api_football.key'),
             'secondary' => config('services.api_football.secondary_key'),
