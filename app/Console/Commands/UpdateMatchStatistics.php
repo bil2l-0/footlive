@@ -73,7 +73,8 @@ class UpdateMatchStatistics extends Command
                 ->get();
 
             $liveCount = $liveMatches->count();
-            $interval = $this->getDailyMatchUpdateInterval($dailyMatchCount);
+            $interval = $this->getDailyMatchUpdateInterval($dailyMatchCount, 35);
+            $eventsInterval = $this->getDailyMatchUpdateInterval($liveCount, 35);
 
             $quotaDate = now('UTC')->toDateString();
             $quotaExpiry = now('UTC')->endOfDay();
@@ -149,17 +150,27 @@ class UpdateMatchStatistics extends Command
 
                 $fixtureId = (int) $match->api_fixture_id;
                 $eventsKey = "api_football_events_{$fixtureId}";
+                $eventsLastRefreshKey = "api_football_events_last_refresh_{$fixtureId}";
+                $eventsLastRefresh = (int) Cache::get($eventsLastRefreshKey, 0);
+                $eventsDue = !$eventsLastRefresh ||
+                    (now()->timestamp - $eventsLastRefresh) >= ($eventsInterval * 60);
 
-                if ($fixtureId <= 0 || Cache::has($eventsKey)) continue;
+                if (
+                    $fixtureId <= 0 ||
+                    !$eventsDue ||
+                    Cache::has($eventsKey)
+                ) {
+                    continue;
+                }
 
                 Cache::increment($eventsBudgetKey);
                 $this->line("Refreshing events for fixture {$fixtureId}.");
-                $events = $api->refreshEvents($fixtureId);
+                $events = $api->refreshEvents($fixtureId, $eventsInterval);
 
                 Cache::put(
-                    "api_football_events_last_refresh_{$fixtureId}",
+                    $eventsLastRefreshKey,
                     now()->timestamp,
-                    now()->addMinutes($events === null ? 60 : 15)
+                    now()->addHours(24)
                 );
 
                 if ($events === null) {
@@ -175,12 +186,13 @@ class UpdateMatchStatistics extends Command
                     now('UTC')->subHours(2),
                     now('UTC')->addMinutes(90),
                 ])
-                ->get()
-                ->sortBy(fn (MatchGame $match) => (int) Cache::get(
-                    "api_football_lineups_last_refresh_{$match->api_fixture_id}",
-                    0
-                ))
-                ->values();
+                ->get();
+
+            $lineupsInterval = $this->getDailyMatchUpdateInterval($lineupMatches->count(), 20);
+            $lineupMatches = $lineupMatches->sortBy(fn (MatchGame $match) => (int) Cache::get(
+                "api_football_lineups_last_refresh_{$match->api_fixture_id}",
+                0
+            ))->values();
 
             foreach ($lineupMatches as $match) {
                 if (
@@ -193,16 +205,21 @@ class UpdateMatchStatistics extends Command
                 $fixtureId = (int) $match->api_fixture_id;
                 $lineupsKey = "api_football_lineups_{$fixtureId}";
 
-                if ($fixtureId <= 0 || Cache::has($lineupsKey)) continue;
+                $lineupsLastRefreshKey = "api_football_lineups_last_refresh_{$fixtureId}";
+                $lineupsLastRefresh = (int) Cache::get($lineupsLastRefreshKey, 0);
+                $lineupsDue = !$lineupsLastRefresh ||
+                    (now()->timestamp - $lineupsLastRefresh) >= ($lineupsInterval * 60);
+
+                if ($fixtureId <= 0 || !$lineupsDue || Cache::has($lineupsKey)) continue;
 
                 Cache::increment($lineupsBudgetKey);
                 $this->line("Checking lineups for fixture {$fixtureId}.");
                 $lineups = $api->refreshLineups($fixtureId);
 
                 Cache::put(
-                    "api_football_lineups_last_refresh_{$fixtureId}",
+                    $lineupsLastRefreshKey,
                     now()->timestamp,
-                    now()->addMinutes($lineups === null ? 60 : (empty($lineups) ? 15 : 1440))
+                    now()->addHours(24)
                 );
 
                 if ($lineups === null) {
@@ -248,15 +265,14 @@ class UpdateMatchStatistics extends Command
      * نخصصو 35 Request للإحصائيات، و35 للأحداث، و20 للتشكيلات، ونحتافظو بالباقي للربط.
      * كنحسبو 120 دقيقة تقريباً لكل مباراة (90 دقيقة + التوقفات).
      */
-    private function getDailyMatchUpdateInterval(int $dailyMatchCount): int
+    private function getDailyMatchUpdateInterval(int $dailyMatchCount, int $budget = 35): int
     {
         if ($dailyMatchCount <= 0) {
             return 5;
         }
 
-        $statisticsBudget = 35;
         $expectedLiveMinutesPerMatch = 120;
-        $updatesPerMatch = intdiv($statisticsBudget, $dailyMatchCount);
+        $updatesPerMatch = intdiv($budget, $dailyMatchCount);
 
         // When there are more live fixtures than the daily allowance,
         // update a rotating subset each day instead of looping forever.
