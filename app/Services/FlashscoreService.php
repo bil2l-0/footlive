@@ -38,6 +38,8 @@ class FlashscoreService
             'errors' => [],
         ];
 
+        $detailsAttempts = 0;
+
         foreach ([-1, 0, 1] as $dayOffset) {
             try {
                 $feed = $this->fetchDayFeed($dayOffset, $offset);
@@ -52,6 +54,15 @@ class FlashscoreService
                 foreach ($matches as $row) {
                     try {
                         $saved = $this->upsertMatch($row);
+
+                        if (
+                            $saved !== 'skipped' &&
+                            $detailsAttempts < 8 &&
+                            in_array($row['status'], ['scheduled', 'live', 'finished'], true)
+                        ) {
+                            $detailsAttempts += $this->syncMatchInfo($row['match_id']);
+                        }
+
                         if ($saved === 'created') {
                             $dayResult['created']++;
                             $result['matches_created']++;
@@ -143,6 +154,87 @@ class FlashscoreService
      * Decode Flashscore's delimited scoreboard records:
      * records "~", fields "¬", key/value "÷".
      */
+    /**
+     * Fetch referee and venue from Flashscore's match-summary feed.
+     * This is throttled per match and only attempted for nearby fixtures.
+     */
+    private function syncMatchInfo(string $matchId): int
+    {
+        $match = MatchGame::where('flashscore_match_id', $matchId)->first();
+
+        if (
+            !$match ||
+            (!$match->referee && !$match->venue) ||
+            !$match->starts_at ||
+            !$match->starts_at->between(now('UTC')->subHours(24), now('UTC')->addHours(24))
+        ) {
+            return 0;
+        }
+
+        $cacheKey = "footlive_flashscore_info_checked_{$matchId}";
+        if (!Cache::add($cacheKey, true, now()->addHours(3))) {
+            return 0;
+        }
+
+        $feedName = "df_sui_1_{$matchId}";
+        $url = self::FEED . $feedName;
+
+        $request = function (string $sign) use ($url) {
+            return Http::withHeaders([
+                'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
+                'Accept' => '*/*',
+                'Accept-Language' => 'en-US,en;q=0.9',
+                'Referer' => self::SITE . '/',
+                'Origin' => self::SITE,
+                'x-fsign' => $sign,
+            ])->timeout(25)->get($url);
+        };
+
+        try {
+            $response = $request($this->feedSign());
+
+            if ($response->status() === 401 || $response->status() === 403) {
+                Cache::forget($cacheKey);
+                $response = $request($this->feedSign(true));
+            }
+
+            if (!$response->successful()) {
+                throw new RuntimeException("Flashscore match info HTTP {$response->status()} ({$matchId})");
+            }
+
+            $body = $response->body();
+            $referee = null;
+            $venue = null;
+
+            if (preg_match('/MIT÷REF¬MIV÷([^¬~]*)/', $body, $found)) {
+                $referee = $this->clean($found[1]);
+            }
+
+            if (preg_match('/MIT÷VEN¬MIV÷([^¬~]*)/', $body, $found)) {
+                $venue = $this->clean($found[1]);
+            }
+
+            $updates = [];
+            if ($referee && !$match->referee) $updates['referee'] = $referee;
+            if ($venue && !$match->venue) $updates['venue'] = $venue;
+
+            if ($updates) {
+                $updates['flashscore_updated_at'] = now();
+                $match->update($updates);
+            }
+
+            return 1;
+        } catch (Throwable $e) {
+            Cache::forget($cacheKey);
+            Log::notice('Flashscore match info fetch failed', [
+                'match_id' => $matchId,
+                'message' => $e->getMessage(),
+            ]);
+
+            return 0;
+        }
+    }
+
     private function parseMatchFeed(string $body): array
     {
         $header = [];
