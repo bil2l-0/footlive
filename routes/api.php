@@ -315,6 +315,110 @@ Route::post('/bot/update-match-statuses', function (
     ]);
 });
 
+// KoraLive Puppeteer trial: matches eligible for source matching.
+Route::get('/bot/koralive-candidates', function (Request $request) use ($authenticateBot) {
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $matches = MatchGame::query()
+        ->with(['homeTeam', 'awayTeam'])
+        ->whereNotNull('starts_at')
+        ->whereBetween('starts_at', [
+            now()->subHours(24),
+            now()->addHours(48),
+        ])
+        ->where(function ($query) {
+            $query->whereIn('status', ['scheduled', 'live'])
+                ->orWhereNotNull('koralive_match_id');
+        })
+        ->orderBy('starts_at')
+        ->get();
+
+    return response()->json([
+        'status' => 'success',
+        'count' => $matches->count(),
+        'matches' => $matches->map(function ($match) {
+            return [
+                'match_game_id' => $match->id,
+                'home_team_name' => $match->homeTeam?->name,
+                'away_team_name' => $match->awayTeam?->name,
+                'starts_at' => $match->starts_at?->toIso8601String(),
+                'koralive_match_id' => $match->koralive_match_id,
+            ];
+        })->values(),
+    ]);
+});
+
+// Save only approved KoraLive match fields. Team names/logos and stream_url
+// are deliberately excluded and are never changed by this endpoint.
+Route::post('/bot/save-koralive-data', function (Request $request) use ($authenticateBot) {
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $data = $request->validate([
+        'match_game_id' => ['required', 'integer', 'exists:match_games,id'],
+        'koralive_match_id' => ['required', 'string', 'max:100'],
+        'data' => ['required', 'array'],
+        'data.score' => ['nullable', 'array'],
+        'data.score.home' => ['nullable', 'integer', 'min:0', 'max:99'],
+        'data.score.away' => ['nullable', 'integer', 'min:0', 'max:99'],
+        'data.status' => ['nullable', 'in:scheduled,live,finished,postponed,cancelled,suspended'],
+        'data.minute' => ['nullable', 'integer', 'min:0', 'max:150'],
+        'data.stadium' => ['nullable', 'string', 'max:190'],
+        'data.referee' => ['nullable', 'string', 'max:190'],
+        'data.statistics' => ['nullable', 'array'],
+        'data.lineups' => ['nullable', 'array'],
+        'data.events' => ['nullable', 'array'],
+        'data.raw_text' => ['nullable', 'string', 'max:30000'],
+        'data.source_url' => ['nullable', 'url', 'max:1000'],
+        'data.updated_at' => ['nullable', 'date'],
+    ]);
+
+    $match = MatchGame::findOrFail($data['match_game_id']);
+
+    $duplicate = MatchGame::where('koralive_match_id', $data['koralive_match_id'])
+        ->where('id', '!=', $match->id)
+        ->exists();
+
+    if ($duplicate) {
+        return response()->json([
+            'status' => 'duplicate_source_match',
+            'match_game_id' => $match->id,
+        ], 409);
+    }
+
+    $source = $data['data'];
+    $match->koralive_match_id = $data['koralive_match_id'];
+    $match->koralive_data = $source;
+
+    if (!empty($source['stadium'])) $match->stadium = $source['stadium'];
+    if (!empty($source['referee'])) $match->referee = $source['referee'];
+    if (isset($source['minute'])) $match->live_minute = $source['minute'];
+    if (isset($source['score']['home'])) $match->home_score = $source['score']['home'];
+    if (isset($source['score']['away'])) $match->away_score = $source['score']['away'];
+
+    // Never regress a finished match and never touch stream_url.
+    $sourceStatus = $source['status'] ?? null;
+    if ($match->status !== 'finished' && in_array($sourceStatus, [
+        'scheduled', 'live', 'finished', 'postponed', 'cancelled', 'suspended',
+    ], true)) {
+        $match->status = $sourceStatus;
+    }
+
+    $match->save();
+
+    return response()->json([
+        'status' => 'success',
+        'match_game_id' => $match->id,
+        'updated_at' => $match->updated_at?->toIso8601String(),
+        'has_score' => isset($source['score']['home'], $source['score']['away']),
+        'lineups_count' => count($source['lineups'] ?? []),
+        'events_count' => count($source['events'] ?? []),
+    ]);
+});
+
 // Run Laravel Scheduler from GitHub Actions
 Route::post('/bot/run-scheduler', function (
     Request $request
