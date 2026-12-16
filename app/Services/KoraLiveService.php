@@ -92,6 +92,11 @@ class KoraLiveService
             $text = preg_replace('/\\n{2,}/u', "\n", $text) ?? $text;
             $text = trim($text);
 
+            $lineups = $this->extractSection($text, 'Expected lineups', ['Match statistics', 'Statistics', 'Live text', 'Match insights']);
+            if (empty($lineups)) {
+                $lineups = $this->extractSection($text, 'Lineups', ['Statistics', 'Live text', 'Match insights']);
+            }
+
             $data = [
                 'source' => 'koralive',
                 'source_url' => $url,
@@ -99,7 +104,8 @@ class KoraLiveService
                 'raw_text' => Str::limit($text, 30000, ''),
                 'channels' => $this->extractSection($text, 'TV channels', ['live text', 'match insights']),
                 'events' => $this->extractEvents($text),
-                'lineups' => $this->extractSection($text, 'Expected lineups', ['Match statistics', 'Statistics', 'Live text', 'Match insights']),
+                'lineups' => $lineups,
+                'statistics_text' => $this->extractSection($text, 'Statistics', ['Lineups', 'Expected lineups', 'Live text', 'Match insights']),
                 'statistics' => $this->extractStatistics($text),
                 'insights' => $this->extractSection($text, 'Match insights', ['last updated']),
                 'updated_at' => now()->toIso8601String(),
