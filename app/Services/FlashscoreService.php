@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\Competition;
-use App\\Models\\MatchGame;
-use App\\Models\\Team;
-use Carbon\\Carbon;
-use Illuminate\\Support\\Facades\\Cache;
-use Illuminate\\Support\\Facades\\Http;
-use Illuminate\\Support\\Facades\\Log;
+use App\Models\Competition;
+use App\Models\MatchGame;
+use App\Models\Team;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
@@ -97,7 +97,7 @@ class FlashscoreService
                     'Accept-Language' => 'en-US,en;q=0.9',
                 ])->timeout(20)->get(self::SITE . '/');
 
-                if ($response->successful() && preg_match('/feed_sign\\s*[:=]\\s*["\\']([A-Za-z0-9_-]{4,32})["\\']/', $response->body(), $match)) {
+                if ($response->successful() && preg_match('/feed_sign\s*[:=]\s*["\']([A-Za-z0-9_-]{4,32})["\']/', $response->body(), $match)) {
                     return $match[1];
                 }
             } catch (Throwable $e) {
@@ -333,19 +333,19 @@ class FlashscoreService
         $value = $this->clean($value);
         if (!$value) return null;
         if (str_starts_with($value, 'http://') || str_starts_with($value, 'https://')) return $value;
-        if (!preg_match('/\\.(png|jpe?g|webp|svg)$/i', $value)) return null;
+        if (!preg_match('/\.(png|jpe?g|webp|svg)$/i', $value)) return null;
         return 'https://static.flashscore.com/res/image/data/' . ltrim($value, '/');
     }
 
     private function clean(?string $value): ?string
     {
-        $value = trim(str_replace("\\xc2\\xa0", ' ', (string) $value));
+        $value = trim(str_replace("\xc2\xa0", ' ', (string) $value));
         return in_array($value, ['', '-', '–', '—', '?', 'N/A'], true) ? null : $value;
     }
 
     private function toInt(?string $value): ?int
     {
-        if ($value === null || trim($value) === '' || !preg_match('/-?\\d+/', $value, $match)) {
+        if ($value === null || trim($value) === '' || !preg_match('/-?\d+/', $value, $match)) {
             return null;
         }
         return (int) $match[0];
@@ -355,7 +355,7 @@ class FlashscoreService
     {
         $value = mb_strtolower(trim((string) $value));
         $value = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $value) ?: $value;
-        $value = preg_replace('/\\b(fc|cf|sc|afc|club)\\b/i', ' ', $value) ?? $value;
+        $value = preg_replace('/\b(fc|cf|sc|afc|club)\b/i', ' ', $value) ?? $value;
         return preg_replace('/[^a-z0-9]/', '', strtolower($value)) ?? '';
     }
 }
