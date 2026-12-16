@@ -17,8 +17,10 @@ async function clickMatchTab(page, label) {
       return { clicked: false, reason: "match tab not visible" };
     }
     el.scrollIntoView({ block: "center", inline: "center" });
-    el.click();
-    return { clicked: true, id: el.id, className: String(el.className || "") };
+    const target = el.closest('[role="tab"],button') || el.parentElement || el;
+    target.click();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+    return { clicked: true, id: el.id, className: String(el.className || ""), targetTag: target.tagName, targetClass: String(target.className || ""), x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
   }, key);
 }
 
@@ -155,7 +157,7 @@ function extractMatchHeader(_pageText, match, fixtureText) {
 
 function extractScore(_pageText, match, fixtureText) {
   const header = extractFixtureHeader(fixtureText, match);
-  if (!header || /\bpenalt(?:y|ies)\b/i.test(header)) return null;
+  if (!header) return null;
   const scoreText = header.replace(/\s+/g, " ").replace(/(\d)\s*[-–:]\s*(\d)/g, "$1-$2");
   const pair = scoreText.match(/(?:^|\s)(\d{1,2})-(\d{1,2})(?:\s|$)/);
   if (!pair) return null;
@@ -166,10 +168,18 @@ function extractScore(_pageText, match, fixtureText) {
   return homeAt < awayAt ? { home: first, away: second } : { home: second, away: first };
 }
 
+function extractPenaltyScore(fixtureText, match) {
+  const header = extractFixtureHeader(fixtureText, match);
+  if (!header) return null;
+  const found = header.match(/(?:has won|won)\s+(\d{1,2})\s*[-–:]\s*(\d{1,2})\s+after\s+penalt(?:y|ies)/i);
+  if (!found) return null;
+  return { home: Number(found[1]), away: Number(found[2]) };
+}
+
 function extractStatus(_pageText, match, fixtureText) {
   const header = extractFixtureHeader(fixtureText, match);
   if (!header) return null;
-  if (/\b(After Penalties|Ended|Finished|Full Time|FT)\b/i.test(header)) return "finished";
+  if (/\b(After Penalties|Just Ended|Ended|Finished|Full Time|FT)\b/i.test(header)) return "finished";
   if (/\b(Penalties|Penalty Shootout|\d{1,3}:\d{2}|\d{1,3}\s*(?:'|′|’)|Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\b/i.test(header)) return "live";
   if (/\b(Postponed)\b/i.test(header)) return "postponed";
   if (/\b(Suspended)\b/i.test(header)) return "suspended";
@@ -185,10 +195,12 @@ function extractMinute(text) {
 function extractStatistics(text) {
   const stats = {};
   // Use the actual match Stats panel, not Key Players or Shot Map summaries.
+  const topStatsMarker = "\nTop Stats\n";
+  const topStatsStart = text.lastIndexOf(topStatsMarker);
   const marker = "\nStats\n";
-  const start = text.lastIndexOf(marker);
-  const raw = start >= 0 ? text.slice(start + marker.length) : text;
-  const endMarkers = ["\nShot Map\n", "\nPredictions\n", "\nMatch Info\n", "\nHead to Head\n"];
+  const start = topStatsStart >= 0 ? topStatsStart + topStatsMarker.length : text.lastIndexOf(marker) + marker.length;
+  const raw = start > 0 ? text.slice(start) : text;
+  const endMarkers = ["\nShot Map\n", "\nPredictions\n", "\nMatch Info\n", "\nHead to Head\n", "\nActual Play Time\n"];
   let end = raw.length;
   for (const markerText of endMarkers) {
     const at = raw.indexOf(markerText);
@@ -300,8 +312,9 @@ function extractEvents(text, homeName, awayName) {
       if (/^\d{1,3}$/.test(lines[j])) continue;
       following.push(lines[j]);
     }
-    const detail = following.find(x => /\b(goal|scor|foul|card|substitut|penalt|offside|corner|save|miss|var|kick|assist|yellow|red)\b/i.test(x))
-      || following.slice(0, 2).join(" / ");
+    const preceding = lines.slice(Math.max(0, i - 2), i);
+    const eventLines = [...preceding, ...following].filter(x => /\b(goal|scor|foul|card|substitut|penalt|offside|corner|save|miss|var|kick|assist|yellow|red)\b/i.test(x) || preceding.includes(x));
+    const detail = eventLines.slice(-3).join(" / ") || following.slice(0, 2).join(" / ");
     if (!detail || detail.length < 3) continue;
     const key = minute + "|" + detail.toLowerCase();
     if (seen.has(key)) continue;
@@ -336,13 +349,14 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
     source_match_id: id,
     raw_text: normalizedText.slice(0, 30000),
     status: extractStatus(normalizedText, match, fixtureText),
-    score: /\bpenalt(?:y|ies)\b/i.test(fixtureText || "") && !/\bAfter Penalties\b/i.test(fixtureText || "") ? { home: null, away: null } : extractScore(normalizedText, match, fixtureText),
-    minute: (() => { const header = extractMatchHeader(normalizedText, match, fixtureText); const clock = header.match(/\b(\\d{1,3}):\\d{2}\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
-    stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
+    score: extractScore(normalizedText, match, fixtureText),
+    penalty_score: extractPenaltyScore(fixtureText, match),
+    minute: (() => { const header = extractMatchHeader(normalizedText, match, fixtureText); const clock = header.match(/\b(\d{1,3}):\d{2}\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
+    stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
     referee: firstLabel(normalizedText, "Referee"),
     statistics: extractStatistics(panels.Stats || ""),
     lineups: extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name),
-    events: extractEvents(panels.Commentary || "", match.home_team_name, match.away_team_name),
+    events: extractEvents(panels.Commentary || text, match.home_team_name, match.away_team_name),
     updated_at: new Date().toISOString(),
   };
 }
@@ -461,8 +475,11 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
               console.log("Match-page tab not found (skipped):", name, "URL:", page.url(), "candidates:", clickResult?.candidates ?? 0);
               continue;
             }
-            console.log("Clicked match-page tab:", name, "candidates:", clickResult.candidates, "class:", clickResult.className);
-            await sleep(1200);
+            if (Number.isFinite(clickResult.x) && Number.isFinite(clickResult.y)) {
+              await page.mouse.click(clickResult.x, clickResult.y);
+            }
+            console.log("Clicked match-page tab:", name, "target:", clickResult.targetTag, clickResult.targetClass, "class:", clickResult.className);
+            await sleep(2200);
             const actualPath = new URL(page.url()).pathname;
             const expectedPath = new URL(expectedMatchUrl).pathname;
             if (actualPath !== expectedPath) {
