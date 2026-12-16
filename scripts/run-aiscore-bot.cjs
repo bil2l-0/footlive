@@ -4,44 +4,22 @@ const AISCORE_HOME = "https://www.365scores.com/match-fixtures";
 // Use Puppeteer as a normal browser: open pages, click visible tabs, and read rendered on-screen text.
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function clickMatchTab(page, label, expectedUrl) {
-  return page.evaluate(({ target, expectedPath }) => {
-    const norm = (value) => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
-    const wanted = norm(target);
-    const visible = (el) => {
-      const rect = el.getBoundingClientRect();
-      const style = getComputedStyle(el);
-      return rect.width > 0 && rect.height > 0 && rect.top < 900 &&
-        style.visibility !== "hidden" && style.display !== "none";
-    };
-    // 365Scores renders its match navigation as non-semantic divs on some
-    // layouts. Find the exact visible label in the match header, then click
-    // its nearest interactive/tab-like ancestor (never a footer/player link).
-    const candidates = Array.from(document.querySelectorAll("button,[role='tab'],[role='button'],a[href],[class*='tab'],[class*='Tab'],div,span"))
-      .filter(visible)
-      .filter((el) => norm(el.innerText || el.getAttribute("aria-label") || el.textContent) === wanted)
-      .map((el) => {
-        const clickable = el.closest("button,[role='tab'],[role='button'],a[href],[class*='tab'],[class*='Tab']") || el;
-        const r = clickable.getBoundingClientRect();
-        return { el: clickable, rect: r, cls: String(clickable.className || "") };
-      })
-      .filter((x) => x.rect.top >= 80 && x.rect.top <= 650 && x.rect.width < 500)
-      .filter((x) => {
-        if (x.el.matches("a[href]")) {
-          try {
-            const u = new URL(x.el.href, location.href);
-            return u.origin === location.origin && u.pathname === expectedPath;
-          } catch (_) { return false; }
-        }
-        return true;
-      })
-      .sort((a,b) => (a.rect.top-b.rect.top) || (a.rect.width-b.rect.width));
-    const chosen = candidates[0];
-    if (!chosen) return { clicked:false, candidates: candidates.length };
-    chosen.el.scrollIntoView({ block:"center", inline:"center" });
-    chosen.el.click();
-    return { clicked:true, candidates:candidates.length, className:chosen.cls.slice(0,120) };
-  }, { target: label, expectedPath: new URL(expectedUrl).pathname });
+async function clickMatchTab(page, label) {
+  const ids = { Match: "match", Stats: "stats", Lineups: "lineups", Commentary: "commentary", Trends: "trends", News: "news" };
+  const key = ids[label];
+  if (!key) return { clicked: false, reason: "unsupported match tab" };
+  return page.evaluate((tabKey) => {
+    const el = document.getElementById("navigation-tabs_game-center_" + tabKey);
+    if (!el) return { clicked: false, reason: "match tab not found" };
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    if (!rect.width || !rect.height || style.display === "none" || style.visibility === "hidden") {
+      return { clicked: false, reason: "match tab not visible" };
+    }
+    el.scrollIntoView({ block: "center", inline: "center" });
+    el.click();
+    return { clicked: true, id: el.id, className: String(el.className || "") };
+  }, key);
 }
 
 if (!TOKEN) throw new Error("FOOTLIVE_BOT_TOKEN is missing");
@@ -116,31 +94,25 @@ function matchLink(links, match) {
   const homeName = match.home_team_name;
   const awayName = match.away_team_name;
   if (!homeName || !awayName) return null;
-
-  // Prefer the match slug in the URL. Parent-card text can contain
-  // neighbouring fixtures and made unrelated links look ambiguous.
-  if (match.aiscore_match_id) {
-    const existing = links.find((x) =>
-      x.id === String(match.aiscore_match_id) ||
-      x.url === String(match.aiscore_match_id) ||
-      (x.url || "").includes("#id=" + String(match.aiscore_match_id))
-    );
-    if (existing) return existing;
-  }
-
-  const urlCandidates = links.filter((link) => {
-    const url = String(link.url || "").split("#")[0].toLowerCase();
-    return teamMatches(url, homeName) && teamMatches(url, awayName);
-  });
-  if (urlCandidates.length === 1) return urlCandidates[0];
-
-  // If the URL slug is not descriptive enough, use the link's own visible
-  // label only; never use parent context spanning multiple fixture cards.
-  const textCandidates = links.filter((link) => {
-    const source = String(link.text || "");
-    return teamMatches(source, homeName) && teamMatches(source, awayName);
-  });
-  return textCandidates.length === 1 ? textCandidates[0] : null;
+  const idMatches = (link) => match.aiscore_match_id && (
+    link.id === String(match.aiscore_match_id) ||
+    link.url === String(match.aiscore_match_id) ||
+    (link.url || "").includes("#id=" + String(match.aiscore_match_id))
+  );
+  const exactText = (link) => teamMatches(link.text, homeName) && teamMatches(link.text, awayName);
+  const exactSlug = (link) => teamMatches(link.url, homeName) && teamMatches(link.url, awayName);
+  const rank = (link) => {
+    const text = String(link.text || "").trim();
+    return (exactText(link) ? 10000 : 0) +
+      (exactSlug(link) ? 5000 : 0) +
+      (/\\b(Ended|Finished|Live|Tomorrow|Today|\\d{1,2}:\\d{2})\\b/i.test(text) ? 1000 : 0) +
+      Math.min(text.length, 500);
+  };
+  const stored = links.filter(idMatches).sort((a,b) => rank(b)-rank(a));
+  if (stored.length && (exactText(stored[0]) || exactSlug(stored[0]))) return stored[0];
+  const candidates = links.filter((link) => exactSlug(link) || exactText(link))
+    .sort((a,b) => rank(b)-rank(a));
+  return candidates.length ? candidates[0] : null;
 }
 
 function section(text, starts, ends) {
@@ -356,7 +328,7 @@ function extractEvents(text, homeName, awayName) {
   return events;
 }
 
-function parseMatch(text, url, id, match, fixtureText) {
+function parseMatch(text, url, id, match, fixtureText, panels = {}) {
   const normalizedText = text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
   return {
     source: "365scores",
@@ -368,9 +340,9 @@ function parseMatch(text, url, id, match, fixtureText) {
     minute: (() => { const header = extractMatchHeader(normalizedText, match, fixtureText); const clock = header.match(/\b(\\d{1,3}):\\d{2}\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
     stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
     referee: firstLabel(normalizedText, "Referee"),
-    statistics: extractStatistics(normalizedText),
-    lineups: extractLineups(normalizedText, match.home_team_name, match.away_team_name),
-    events: extractEvents(normalizedText, match.home_team_name, match.away_team_name),
+    statistics: extractStatistics(panels.Stats || ""),
+    lineups: extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name),
+    events: extractEvents(panels.Commentary || "", match.home_team_name, match.away_team_name),
     updated_at: new Date().toISOString(),
   };
 }
@@ -435,7 +407,9 @@ function parseMatch(text, url, id, match, fixtureText) {
           .filter(Boolean).map((n) => n.innerText || "").join(" "),
       };
     }).filter(Boolean));
-    const uniqueLinks = Array.from(new Map(links.map((x) => [x.id, x])).values());
+    // Keep duplicate anchors for a match ID: some 365Scores pages expose a
+    // competition/H2H link and a real fixture card with the same ID.
+    const uniqueLinks = links;
     console.log("365Scores homepage diagnostics:", JSON.stringify(pageDiagnostics));
     console.log("365Scores homepage loaded:", page.url(), "match links:", uniqueLinks.length);
 
@@ -472,16 +446,9 @@ function parseMatch(text, url, id, match, fixtureText) {
         // Click only tabs belonging to this exact match page. Broad text
         // matching used to click league/player "Stats" and unrelated "Live" links.
         const visibleSections = [];
+        const panels = {};
         const expectedMatchUrl = link.url;
-        const matchNavDiagnostics = await page.evaluate(() => Array.from(document.querySelectorAll("[class*=navigation-tabs], [role=tablist]"))
-          .slice(0, 20).map((el) => ({
-            tag: el.tagName,
-            className: String(el.className || "").slice(0, 180),
-            text: (el.innerText || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 400),
-            html: el.outerHTML.slice(0, 1200)
-          })));
-        console.log("MATCH NAV DIAGNOSTICS:", JSON.stringify(matchNavDiagnostics));
-        const tabNames = ["Stats", "Lineups", "Live", "More"];
+        const tabNames = ["Stats", "Lineups", "Commentary"];
 
         for (const name of tabNames) {
           try {
@@ -489,7 +456,7 @@ function parseMatch(text, url, id, match, fixtureText) {
               await page.goto(expectedMatchUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
               await sleep(1800);
             }
-            const clickResult = await clickMatchTab(page, name, expectedMatchUrl);
+            const clickResult = await clickMatchTab(page, name);
             if (!clickResult?.clicked) {
               console.log("Match-page tab not found (skipped):", name, "URL:", page.url(), "candidates:", clickResult?.candidates ?? 0);
               continue;
@@ -506,8 +473,9 @@ function parseMatch(text, url, id, match, fixtureText) {
             }
             const visibleText = await page.evaluate(() => document.body?.innerText || "");
             visibleSections.push(visibleText);
+            panels[name] = visibleText;
             console.log("Captured match-page tab:", name, "characters:", visibleText.length, "URL:", page.url());
-            if (name === "Stats") {
+            if (name === "Stats" || name === "Lineups" || name === "Commentary") {
               console.log("Match Stats text sample:", visibleText.slice(-3500));
             }
           } catch (tabError) {
@@ -516,10 +484,7 @@ function parseMatch(text, url, id, match, fixtureText) {
         }
 
         const currentVisibleText = await page.evaluate(() => document.body?.innerText || "");
-        const text = [...visibleSections, currentVisibleText]
-          .filter(Boolean)
-          .join("\n\n")
-          .slice(0, 30000);
+        const text = currentVisibleText.slice(0, 30000);
 
         console.log("Read visible browser text:", text.length, "characters. URL:", link.url);
         checked++;
@@ -528,7 +493,7 @@ function parseMatch(text, url, id, match, fixtureText) {
           continue;
         }
         console.log("Exact selected fixture link text:", JSON.stringify(link.text));
-        const data = parseMatch(text, link.url, link.id, match, link.text);
+        const data = parseMatch(text, link.url, link.id, match, link.text, panels);
         const result = await api("/api/bot/save-aiscore-data", {
           method: "POST",
           body: JSON.stringify({ match_game_id: match.match_game_id, aiscore_match_id: link.id, data }),
