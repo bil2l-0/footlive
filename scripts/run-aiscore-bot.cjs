@@ -561,7 +561,7 @@ function parseMatch(text, url, id, match, fixtureText) {
           .join("\n\n")
           .slice(0, 30000);
 
-        console.log("Read visible browser text:", text.length, "characters. URL:", link.url);
+        console.log("Read visible browser text:", text.length, "characters. URL:", link.url, "fixture row:", link.text);
         checked++;
         if (!text.trim()) {
           console.log("Empty rendered page:", link.url);
