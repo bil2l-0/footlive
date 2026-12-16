@@ -108,8 +108,8 @@ function matchLink(links, match) {
   const awayName = match.away_team_name;
   if (!homeName || !awayName) return null;
 
-  // Reuse a stored source ID when it still exists, but never let an old/stale
-  // ID prevent a fresh team-name match.
+  // Prefer the match slug in the URL. Parent-card text can contain
+  // neighbouring fixtures and made unrelated links look ambiguous.
   if (match.aiscore_match_id) {
     const existing = links.find((x) =>
       x.id === String(match.aiscore_match_id) ||
@@ -119,11 +119,19 @@ function matchLink(links, match) {
     if (existing) return existing;
   }
 
-  const candidates = links.filter((link) => {
-    const source = [link.text, link.context, link.url].filter(Boolean).join(" ");
+  const urlCandidates = links.filter((link) => {
+    const url = String(link.url || "").split("#")[0].toLowerCase();
+    return teamMatches(url, homeName) && teamMatches(url, awayName);
+  });
+  if (urlCandidates.length === 1) return urlCandidates[0];
+
+  // If the URL slug is not descriptive enough, use the link's own visible
+  // label only; never use parent context spanning multiple fixture cards.
+  const textCandidates = links.filter((link) => {
+    const source = String(link.text || "");
     return teamMatches(source, homeName) && teamMatches(source, awayName);
   });
-  return candidates.length === 1 ? candidates[0] : null;
+  return textCandidates.length === 1 ? textCandidates[0] : null;
 }
 
 function section(text, starts, ends) {
