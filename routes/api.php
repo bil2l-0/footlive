@@ -328,13 +328,9 @@ Route::get('/bot/aiscore-candidates', function (Request $request) use ($authenti
             now()->subHours(8),
             now()->addHours(18),
         ])
-        ->where(function ($query) {
-            $query->whereIn('status', ['scheduled', 'live'])
-                ->orWhere(function ($finished) {
-                    $finished->where('status', 'finished')
-                        ->whereNull('aiscore_data');
-                });
-        })
+        // Recheck recently finished matches too: a prior scrape or
+        // fallback may have marked a still-live match as finished.
+        ->whereIn('status', ['scheduled', 'live', 'finished'])
         ->orderBy('starts_at')
         ->get();
 
