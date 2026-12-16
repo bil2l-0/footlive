@@ -147,7 +147,7 @@
     // ---------- معلومات المباراة ----------
     $na = 'معلومة غير متوفرة';
 
-    $roundRaw = $match->round ?? ($apiData['fixture']['league']['round'] ?? null);
+    $roundRaw = $match->round ?? null;
     $round = $roundRaw
         ? preg_replace('/^Regular Season\s*-\s*(\d+)$/i', 'الجولة $1', $roundRaw)
         : null;
