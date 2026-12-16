@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use App\\Services\\FlashscoreService;
-use Illuminate\\Console\\Command;
-use Illuminate\\Support\\Facades\\Cache;
+use App\Services\FlashscoreService;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 class SyncFlashscoreMatches extends Command
