@@ -51,42 +51,69 @@
     $homeStats = collect($homeStatistics['statistics'] ?? [])->keyBy('type');
     $awayStats = collect($awayStatistics['statistics'] ?? [])->keyBy('type');
 
-    // During the trial, all match statistics come from KoraLive.
+    // API-Football remains the primary source; KoraLive is a fallback only.
     $koraStats = $match->koralive_data['statistics'] ?? [];
-    $koraStatMap = [
-        'Ball Possession' => 'possession',
-        'Total Shots' => 'shots',
-        'Shots on Goal' => 'shots_on_target',
-        'Corner Kicks' => 'corners',
-        'Fouls' => 'fouls',
-        'Yellow Cards' => 'yellow_cards',
-        'Red Cards' => 'red_cards',
-    ];
-    foreach ($koraStatMap as $label => $key) {
-        if (isset($koraStats[$key])) {
-            $homeStats->put($label, ['value' => $koraStats[$key]['home'] ?? null]);
-            $awayStats->put($label, ['value' => $koraStats[$key]['away'] ?? null]);
+    if ($homeStats->isEmpty() && $awayStats->isEmpty() && !empty($koraStats)) {
+        $koraStatMap = [
+            'Ball Possession' => 'possession',
+            'Total Shots' => 'shots',
+            'Shots on Goal' => 'shots_on_target',
+            'Corner Kicks' => 'corners',
+            'Fouls' => 'fouls',
+            'Yellow Cards' => 'yellow_cards',
+            'Red Cards' => 'red_cards',
+        ];
+
+        foreach ($koraStatMap as $label => $key) {
+            if (isset($koraStats[$key])) {
+                $homeStats->put($label, ['value' => $koraStats[$key]['home'] ?? null]);
+                $awayStats->put($label, ['value' => $koraStats[$key]['away'] ?? null]);
+            }
         }
     }
 
     $hasStats = $homeStats->isNotEmpty() || $awayStats->isNotEmpty();
 
-    // Convert KoraLive lineups into the structure used by this page.
-    $lineups = collect($match->koralive_data['lineups'] ?? [])->map(function ($team) {
-        return [
-            'team' => ['name' => $team['team'] ?? 'الفريق'],
-            'formation' => $team['formation'] ?? null,
-            'startXI' => collect($team['starters'] ?? [])->map(fn ($name) => [
-                'player' => ['name' => $name],
-            ])->all(),
-            'substitutes' => collect($team['substitutes'] ?? [])->map(fn ($name) => [
-                'player' => ['name' => $name],
-            ])->all(),
-        ];
-    });
+    // Prefer API-Football lineups; use stored KoraLive lineups if API has none.
+    $lineups = collect($apiData['lineups'] ?? []);
+    if ($lineups->isEmpty()) {
+        $lineups = collect($match->koralive_data['lineups'] ?? [])->map(function ($team) {
+            return [
+                'team' => ['name' => $team['team'] ?? 'الفريق'],
+                'formation' => $team['formation'] ?? null,
+                'startXI' => collect($team['starters'] ?? [])->map(fn ($name) => [
+                    'player' => ['name' => $name],
+                ])->all(),
+                'substitutes' => collect($team['substitutes'] ?? [])->map(fn ($name) => [
+                    'player' => ['name' => $name],
+                ])->all(),
+            ];
+        });
+    }
 
-    // KoraLive events are already structured by the Puppeteer scraper.
-    $events = collect($match->koralive_data['events'] ?? []);
+    // Prefer API-Football events; use structured or legacy KoraLive events as fallback.
+    $events = collect($apiData['events'] ?? []);
+    if ($events->isEmpty()) {
+        $events = collect($match->koralive_data['events'] ?? [])->map(function ($event) {
+            if (is_array($event)) {
+                return $event;
+            }
+
+            $line = preg_replace('/^\\d+\\.\\s*/u', '', (string) $event) ?? (string) $event;
+            $minute = null;
+            if (preg_match('/^(\\d{1,3})\\s*(?:\\x{27}|\\x{2032}|\\x{2019})\\s*(.*)$/u', $line, $parts)) {
+                $minute = (int) $parts[1];
+                $line = trim($parts[2]);
+            }
+
+            return [
+                'time' => ['elapsed' => $minute],
+                'type' => 'KoraLive',
+                'detail' => $line,
+                'player' => ['name' => null],
+            ];
+        });
+    }
 
     // الإحصائيات المطلوبة؛ القيم التي لا يرسلها المصدر تظهر كـ غير متوفر.
     $statRows = [
