@@ -15,6 +15,9 @@ return new class extends Migration
             if (!Schema::hasColumn('match_games', 'referee')) {
                 $table->string('referee')->nullable();
             }
+            if (!Schema::hasColumn('match_games', 'round')) {
+                $table->string('round')->nullable();
+            }
             if (!Schema::hasColumn('match_games', 'venue')) {
                 $table->string('venue')->nullable();
             }
@@ -47,6 +50,7 @@ return new class extends Migration
         $matchColumns = array_filter([
             'flashscore_match_id',
             'referee',
+            'round',
             'venue',
             'flashscore_updated_at',
         ], fn (string $column) => Schema::hasColumn('match_games', $column));
