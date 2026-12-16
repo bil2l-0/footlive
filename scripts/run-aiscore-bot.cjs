@@ -68,18 +68,48 @@ function normalize(value) {
   return aliases[name] || name;
 }
 
+function teamMatches(source, teamName) {
+  const haystack = normalize(source);
+  const team = normalize(teamName);
+  if (!haystack || !team) return false;
+
+  const variants = new Set([team]);
+  const aliases = {
+    parissaintgermain: ["psg", "paris"],
+    crystalpalace: ["palace"],
+    manchestercity: ["mancity"],
+    manchesterunited: ["manutd", "manunited"],
+    inter: ["intermilan", "internazionale"],
+    atleticomadrid: ["atletico", "atleticodemadrid", "atlmadrid"],
+    bayernmunich: ["bayernmunchen"],
+    tottenhamhotspur: ["spurs"],
+    wolverhamptonwanderers: ["wolves"],
+    alnassr: ["alnassrriyadh", "alnassrfc"],
+    alfeih: ["alfeihafc", "alfeihaclub"],
+  };
+  for (const alias of aliases[team] || []) variants.add(normalize(alias));
+  return [...variants].some((variant) => variant && haystack.includes(variant));
+}
+
 function matchLink(links, match) {
-  const home = normalize(match.home_team_name);
-  const away = normalize(match.away_team_name);
-  if (!home || !away) return null;
+  const homeName = match.home_team_name;
+  const awayName = match.away_team_name;
+  if (!homeName || !awayName) return null;
+
+  // Reuse a stored source ID when it still exists, but never let an old/stale
+  // ID prevent a fresh team-name match.
   if (match.aiscore_match_id) {
-    const existing = links.find((x) => x.id === String(match.aiscore_match_id) || x.url === String(match.aiscore_match_id));
+    const existing = links.find((x) =>
+      x.id === String(match.aiscore_match_id) ||
+      x.url === String(match.aiscore_match_id) ||
+      (x.url || "").includes("#id=" + String(match.aiscore_match_id))
+    );
     if (existing) return existing;
-    return null;
   }
+
   const candidates = links.filter((link) => {
-    const context = normalize(link.text + " " + link.context);
-    return context.includes(home) && context.includes(away);
+    const source = [link.text, link.context, link.url].filter(Boolean).join(" ");
+    return teamMatches(source, homeName) && teamMatches(source, awayName);
   });
   return candidates.length === 1 ? candidates[0] : null;
 }
@@ -358,12 +388,14 @@ function parseMatch(text, url, id, match) {
 
         for (const names of tabNames) {
           let opened = false;
+          let openedName = null;
           for (const name of names) {
             try {
               const clicked = await clickVisibleText(page, name);
               if (!clicked) throw new Error("Visible tab not found");
               await sleep(650);
               opened = true;
+              openedName = name;
               console.log("Opened visible 365Scores section:", name);
               break;
             } catch (_) {
@@ -374,7 +406,7 @@ function parseMatch(text, url, id, match) {
           if (opened) {
             const visibleText = await page.evaluate(() => document.body?.innerText || "");
             visibleSections.push(visibleText);
-            if (/stats|statistics/i.test(name)) {
+            if (/stats|statistics/i.test(openedName || "")) {
               console.log("365Scores Stats tab opened; rendered text sample:", visibleText.slice(-5000));
             }
           }
