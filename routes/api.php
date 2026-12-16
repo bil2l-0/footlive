@@ -404,9 +404,13 @@ Route::post('/bot/save-aiscore-data', function (Request $request) use ($authenti
 
     // Never regress a finished match and never touch stream_url.
     $sourceStatus = $source['status'] ?? null;
+    // Trust an explicit current 365Scores LIVE signal even if an earlier
+    // scrape or fallback incorrectly marked this match as finished.
+    // Otherwise never downgrade a genuinely finished match.
+    $mayCorrectFalseFinished = $match->status === 'finished' && $sourceStatus === 'live';
     $mustNotRegressLive = $match->status === 'live' && $sourceStatus === 'scheduled';
     if (
-        $match->status !== 'finished'
+        ($match->status !== 'finished' || $mayCorrectFalseFinished)
         && !$mustNotRegressLive
         && in_array($sourceStatus, [
             'scheduled', 'live', 'finished', 'postponed', 'cancelled', 'suspended',
