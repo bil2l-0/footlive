@@ -1,6 +1,8 @@
 name: FootLive AiScore Browser Bot
 
 on:
+  schedule:
+    - cron: '*/10 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -34,6 +36,6 @@ jobs:
 
       - name: Scrape AiScore and update FootLive
         env:
-          FOOTLIVE_BASE_URL: https://footlive.ethiodeploy.app
+          FOOTLIVE_BASE_URL: https://footlive.ethiodeploy.xyz
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: node scripts/run-aiscore-bot.cjs
