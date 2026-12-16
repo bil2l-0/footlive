@@ -51,48 +51,42 @@
     $homeStats = collect($homeStatistics['statistics'] ?? [])->keyBy('type');
     $awayStats = collect($awayStatistics['statistics'] ?? [])->keyBy('type');
 
-    // KoraLive fallback: use its live stat snapshots only when API-Football has none.
+    // During the trial, all match statistics come from KoraLive.
     $koraStats = $match->koralive_data['statistics'] ?? [];
-    if ($homeStats->isEmpty() && $awayStats->isEmpty() && !empty($koraStats)) {
-        $koraStatMap = [
-            'Ball Possession' => 'possession',
-            'Total Shots' => 'shots',
-            'Shots on Goal' => 'shots_on_target',
-            'Corner Kicks' => 'corners',
-        ];
-
-        foreach ($koraStatMap as $label => $key) {
-            if (isset($koraStats[$key])) {
-                $homeStats->put($label, ['value' => $koraStats[$key]['home'] ?? null]);
-                $awayStats->put($label, ['value' => $koraStats[$key]['away'] ?? null]);
-            }
+    $koraStatMap = [
+        'Ball Possession' => 'possession',
+        'Total Shots' => 'shots',
+        'Shots on Goal' => 'shots_on_target',
+        'Corner Kicks' => 'corners',
+        'Fouls' => 'fouls',
+        'Yellow Cards' => 'yellow_cards',
+        'Red Cards' => 'red_cards',
+    ];
+    foreach ($koraStatMap as $label => $key) {
+        if (isset($koraStats[$key])) {
+            $homeStats->put($label, ['value' => $koraStats[$key]['home'] ?? null]);
+            $awayStats->put($label, ['value' => $koraStats[$key]['away'] ?? null]);
         }
     }
 
     $hasStats = $homeStats->isNotEmpty() || $awayStats->isNotEmpty();
 
-    $lineups = collect($apiData['lineups'] ?? []);
-    $events  = collect($apiData['events'] ?? []);
+    // Convert KoraLive lineups into the structure used by this page.
+    $lineups = collect($match->koralive_data['lineups'] ?? [])->map(function ($team) {
+        return [
+            'team' => ['name' => $team['team'] ?? 'الفريق'],
+            'formation' => $team['formation'] ?? null,
+            'startXI' => collect($team['starters'] ?? [])->map(fn ($name) => [
+                'player' => ['name' => $name],
+            ])->all(),
+            'substitutes' => collect($team['substitutes'] ?? [])->map(fn ($name) => [
+                'player' => ['name' => $name],
+            ])->all(),
+        ];
+    });
 
-    // Use KoraLive live text as a fallback when API-Football has no events.
-    if ($events->isEmpty()) {
-        $events = collect($match->koralive_data['events'] ?? [])->map(function ($line) {
-            $line = preg_replace('/^\\d+\\.\\s*/u', '', (string) $line) ?? (string) $line;
-            $minute = null;
-
-            if (preg_match('/^(\\d{1,3})\\s*(?:\\x{27}|\\x{2032}|\\x{2019})\\s*(.*)$/u', $line, $parts)) {
-                $minute = (int) $parts[1];
-                $line = trim($parts[2]);
-            }
-
-            return [
-                'time' => ['elapsed' => $minute],
-                'type' => 'KoraLive',
-                'detail' => $line,
-                'player' => ['name' => null],
-            ];
-        });
-    }
+    // KoraLive events are already structured by the Puppeteer scraper.
+    $events = collect($match->koralive_data['events'] ?? []);
 
     // الإحصائيات المطلوبة (تظهر دائماً، وبقيمة 0 إذا لم تتوفر بيانات)
     $statRows = [
@@ -149,15 +143,12 @@
         $statusClass = 'is-unknown';
     }
 
-    $homeScore = $match->home_score ?? 0;
-    $awayScore = $match->away_score ?? 0;
-    if ($isScheduled) {
-        $homeScore = 0;
-        $awayScore = 0;
-    }
+    // لا نظهر نتيجة افتراضية؛ إذا لم يرسل المصدر النتيجة نعرض "غير متوفر".
+    $na = 'غير متوفر';
+    $homeScore = $match->home_score ?? $na;
+    $awayScore = $match->away_score ?? $na;
 
     // ---------- معلومات المباراة ----------
-    $na = 'معلومة غير متوفرة';
 
     $roundRaw = $match->round ?? ($apiData['fixture']['league']['round'] ?? null);
     $round = $roundRaw
@@ -816,8 +807,8 @@
                     $hp = $sum > 0 ? round(($hn / $sum) * 100) : 0;
                     $ap = $sum > 0 ? round(($an / $sum) * 100) : 0;
 
-                    $hShow = $row['pct'] ? (int) $hn . '%' : (int) $hn;
-                    $aShow = $row['pct'] ? (int) $an . '%' : (int) $an;
+                    $hShow = $hv === null ? 'غير متوفر' : ($row['pct'] ? (int) $hn . '%' : (int) $hn);
+                    $aShow = $av === null ? 'غير متوفر' : ($row['pct'] ? (int) $an . '%' : (int) $an);
                 @endphp
 
                 <div class="mp-stat">
@@ -832,7 +823,7 @@
             @unless($hasStats)
                 <div class="mp-note">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
-                    الإحصائيات غير متوفرة حالياً
+                    الإحصائيات: غير متوفر
                 </div>
             @endunless
         </section>
@@ -1011,7 +1002,7 @@
                     @endforeach
                 </div>
             @else
-                <p class="mp-empty">التشكيلة غير متوفرة</p>
+                <p class="mp-empty">التشكيلة: غير متوفر</p>
             @endif
         </section>
 
@@ -1054,7 +1045,7 @@
                     </div>
                 @endforeach
             @else
-                <p class="mp-empty">لا توجد أحداث متوفرة حالياً</p>
+                <p class="mp-empty">الأحداث: غير متوفر</p>
             @endif
         </section>
 
@@ -1132,7 +1123,7 @@ document.addEventListener('DOMContentLoaded', function () {
         applyTab();
     });
 
-    const REFRESH_MS = 60 * 1000;
+    const REFRESH_MS = 10 * 60 * 1000;
 
     setInterval(function () {
         if (document.hidden) return;
