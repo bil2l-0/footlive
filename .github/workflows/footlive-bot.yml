@@ -2,6 +2,11 @@
 name: FootLive Automatic Bot
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/Services/TvsiirMatchImporter.php'
+      - '.github/workflows/footlive-bot.yml'
   schedule:
     - cron: '7,37 * * * *'
   workflow_dispatch:
