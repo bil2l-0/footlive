@@ -191,8 +191,10 @@ function extractEvents(text, homeName, awayName) {
     let scorerText = detail;
     for (const teamName of [homeName, awayName]) {
       if (teamName) {
-        const escapedTeam = teamName.replace(/[.*+?^$|()[\]\\]/g, "\\$&");
-        scorerText = scorerText.replace(new RegExp(escapedTeam, "ig"), " ");
+        const teamIndex = scorerText.toLowerCase().indexOf(teamName.toLowerCase());
+        if (teamIndex >= 0) {
+          scorerText = scorerText.slice(0, teamIndex) + " " + scorerText.slice(teamIndex + teamName.length);
+        }
       }
     }
     scorerText = scorerText
