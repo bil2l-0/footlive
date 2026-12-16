@@ -5,7 +5,7 @@ const AISCORE_HOME = "https://www.365scores.com/match-fixtures";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function clickMatchTab(page, label, expectedUrl) {
-  return page.evaluate(({ target, expectedPath }) => {
+  return page.evaluate(({ target, expectedPath, expectedHash }) => {
     const norm = (value) => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
     const wanted = norm(target);
     const visible = (el) => {
@@ -14,34 +14,46 @@ async function clickMatchTab(page, label, expectedUrl) {
       return rect.width > 0 && rect.height > 0 && rect.top < 900 &&
         style.visibility !== "hidden" && style.display !== "none";
     };
-    // 365Scores renders its match navigation as non-semantic divs on some
-    // layouts. Find the exact visible label in the match header, then click
-    // its nearest interactive/tab-like ancestor (never a footer/player link).
-    const candidates = Array.from(document.querySelectorAll("button,[role='tab'],[role='button'],a[href],[class*='tab'],[class*='Tab'],div,span"))
+
+    // Only use controls whose own destination remains on this exact match.
+    // This prevents the global/league "Stats" links from being mistaken for
+    // the match's Stats tab.
+    const candidates = Array.from(document.querySelectorAll("a[href],button,[role='tab'],[role='button']"))
       .filter(visible)
       .filter((el) => norm(el.innerText || el.getAttribute("aria-label") || el.textContent) === wanted)
       .map((el) => {
-        const clickable = el.closest("button,[role='tab'],[role='button'],a[href],[class*='tab'],[class*='Tab']") || el;
-        const r = clickable.getBoundingClientRect();
-        return { el: clickable, rect: r, cls: String(clickable.className || "") };
-      })
-      .filter((x) => x.rect.top >= 80 && x.rect.top <= 650 && x.rect.width < 500)
-      .filter((x) => {
-        if (x.el.matches("a[href]")) {
+        const anchor = el.matches("a[href]") ? el : el.closest("a[href]");
+        const control = anchor || el.closest("button,[role='tab'],[role='button']") || el;
+        const rect = control.getBoundingClientRect();
+        let sameMatch = false;
+        if (anchor) {
           try {
-            const u = new URL(x.el.href, location.href);
-            return u.origin === location.origin && u.pathname === expectedPath;
-          } catch (_) { return false; }
+            const u = new URL(anchor.href, location.href);
+            sameMatch = u.origin === location.origin &&
+              u.pathname === expectedPath &&
+              (!expectedHash || !u.hash || u.hash === expectedHash);
+          } catch (_) { sameMatch = false; }
+        } else {
+          // Non-link controls are accepted only when explicitly marked as a
+          // tab/button and nested in a match navigation container.
+          const nav = control.closest("[class*='navigation-tabs'],[class*='match-tabs'],[role='tablist']");
+          sameMatch = !!nav && (control.matches("button,[role='tab'],[role='button']"));
         }
-        return true;
+        return { control, rect, sameMatch, cls: String(control.className || "") };
       })
-      .sort((a,b) => (a.rect.top-b.rect.top) || (a.rect.width-b.rect.width));
+      .filter((x) => x.sameMatch && x.rect.top >= 60 && x.rect.top <= 850 && x.rect.width < 600)
+      .sort((a,b) => (a.rect.top-b.rect.top) || (a.rect.left-b.rect.left));
+
     const chosen = candidates[0];
-    if (!chosen) return { clicked:false, candidates: candidates.length };
-    chosen.el.scrollIntoView({ block:"center", inline:"center" });
-    chosen.el.click();
+    if (!chosen) return { clicked:false, candidates:candidates.length };
+    chosen.control.scrollIntoView({ block:"center", inline:"center" });
+    chosen.control.click();
     return { clicked:true, candidates:candidates.length, className:chosen.cls.slice(0,120) };
-  }, { target: label, expectedPath: new URL(expectedUrl).pathname });
+  }, {
+    target: label,
+    expectedPath: new URL(expectedUrl).pathname,
+    expectedHash: new URL(expectedUrl).hash
+  });
 }
 
 if (!TOKEN) throw new Error("FOOTLIVE_BOT_TOKEN is missing");
