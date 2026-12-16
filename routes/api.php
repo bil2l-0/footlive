@@ -397,9 +397,14 @@ Route::post('/bot/save-aiscore-data', function (Request $request) use ($authenti
 
     if (!empty($source['stadium'])) $match->stadium = $source['stadium'];
     if (!empty($source['referee'])) $match->referee = $source['referee'];
-    if (isset($source['minute'])) $match->live_minute = $source['minute'];
-    if (isset($source['score']['home'])) $match->home_score = $source['score']['home'];
-    if (isset($source['score']['away'])) $match->away_score = $source['score']['away'];
+    // Explicit nulls clear stale values when the source confirms that a
+    // match is in a penalty shootout (no match minute / regular-time score
+    // must not be replaced by unrelated historical values).
+    if (array_key_exists('minute', $source)) $match->live_minute = $source['minute'];
+    if (array_key_exists('score', $source) && is_array($source['score'])) {
+        if (array_key_exists('home', $source['score'])) $match->home_score = $source['score']['home'];
+        if (array_key_exists('away', $source['score'])) $match->away_score = $source['score']['away'];
+    }
 
     // Never regress a finished match and never touch stream_url.
     $sourceStatus = $source['status'] ?? null;
