@@ -164,7 +164,7 @@ class FlashscoreService
 
         if (
             !$match ||
-            (!$match->referee && !$match->venue) ||
+            ($match->referee && $match->venue) ||
             !$match->starts_at ||
             !$match->starts_at->between(now('UTC')->subHours(24), now('UTC')->addHours(24))
         ) {
@@ -231,7 +231,7 @@ class FlashscoreService
                 'message' => $e->getMessage(),
             ]);
 
-            return 0;
+            return 1;
         }
     }
 
