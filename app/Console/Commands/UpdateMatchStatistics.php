@@ -39,7 +39,7 @@ class UpdateMatchStatistics extends Command
                 return self::FAILURE;
             }
 
-            // 1. ربط مباريات Admin مع API-Football.
+            // 1. ربط مباريات FootLive مع API-Football باستعمال Fixture ID فقط.
             $linked = 0;
 
             if ($api->remainingRequests() > 0) {
@@ -251,7 +251,7 @@ class UpdateMatchStatistics extends Command
         $expectedLiveMinutesPerMatch = 120;
         $interval = 5;
 
-        // نختارو أصغر فاصل 5 دقائق كيضمن عدم تجاوز 70 طلباً
+        // نختارو أصغر فاصل 5 دقائق كيضمن عدم تجاوز 35 طلباً
         // حتى إلا احتاجات كل مباراة 120 دقيقة من الإحصائيات.
         while (
             $dailyMatchCount *
