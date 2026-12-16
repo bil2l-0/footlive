@@ -67,7 +67,7 @@ class MatchGame extends Model
             'postponed' => 'مؤجلة',
             'cancelled' => 'أُلغيت',
             'interrupted' => 'متوقفة',
-            default => !empty($this->stream_url) && $this->starts_at?->isFuture() ? 'البث جاهز' : 'لم تبدأ',
+            default => !empty($this->stream_url) && $this->starts_at?->isFuture() ? 'تبدأ قريباً' : 'لم تبدأ',
         };
     }
 }
