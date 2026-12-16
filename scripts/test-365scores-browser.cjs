@@ -1,5 +1,19 @@
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function clickVisibleText(page, label) {
+  return page.evaluate((target) => {
+    const norm = (value) => String(value || "").replace(/\\s+/g, " ").trim().toLowerCase();
+    const nodes = Array.from(document.querySelectorAll("a,button,[role='tab'],[role='button']"));
+    const node = nodes.find((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && norm(el.innerText || el.textContent) === norm(target);
+    });
+    if (!node) return false;
+    node.click();
+    return true;
+  }, label);
+}
+
 (async () => {
   const puppeteer = (await import("puppeteer")).default;
   const browser = await puppeteer.launch({headless:true,args:["--no-sandbox","--disable-setuid-sandbox","--disable-dev-shm-usage"]});
@@ -23,7 +37,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     console.log("MATCH INITIAL TEXT:",initial.slice(0,10000));
     for(const label of ["Lineups","Stats","Commentary"]) {
       try {
-        await page.getByText(label,{exact:true}).first().click({timeout:2500});
+        const clicked = await clickVisibleText(page, label);
+        if (!clicked) throw new Error("Visible tab not found");
         await sleep(1200);
         const visible = await page.evaluate(()=>document.body?.innerText||"");
         console.log("SECTION "+label+" CLICKED; TEXT LENGTH:",visible.length);
