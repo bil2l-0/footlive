@@ -452,6 +452,22 @@ async function findPlayer(page) {
 
         await sleep(4000);
 
+        const pageDiagnostics = await page.evaluate(() => ({
+            title: document.title,
+            url: location.href,
+            readyState: document.readyState,
+            bodyText: (document.body?.innerText || '').slice(0, 5000),
+            ayMatchCount: document.querySelectorAll('.AY_Match').length,
+            tmNameCount: document.querySelectorAll('.TM_Name').length,
+            sampleClasses: [...document.querySelectorAll('[class]')]
+                .slice(0, 120)
+                .map(el => String(el.className || '').toString().slice(0, 120)),
+            sampleLinks: [...document.querySelectorAll('a[href]')]
+                .slice(0, 30)
+                .map(a => ({ text: (a.innerText || '').trim().slice(0, 100), href: a.href }))
+        }));
+        console.error('SIRTV PAGE DIAGNOSTICS:', JSON.stringify(pageDiagnostics));
+
         console.error(
             `Searching: ${homeNames.join(' / ')} vs ${awayNames.join(' / ')}`
         );
