@@ -1,8 +1,8 @@
 name: FootLive KoraLive Scraper
 
 on:
-  schedule:
-    - cron: '*/10 * * * *'
+  # Keep the KoraLive trial available for manual runs only until access
+  # to its pages and the FootLive host connection are restored.
   workflow_dispatch:
 
 concurrency:
