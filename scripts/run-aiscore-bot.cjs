@@ -7,7 +7,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function clickLineupTeam(page, teamName) {
   return page.evaluate((name) => {
     const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";};
-    const exact=e=>(e.innerText||e.textContent||"").trim().replace(/\\s+/g," ")===name;
+    const exact=e=>(e.innerText||e.textContent||"").trim().replace(/\s+/g," ")===name;
     const nav=[...document.querySelectorAll("*")].find(e=>visible(e)&&exact(e)&&String(e.className||"").includes("navigation-tabs"));
     const y=nav?nav.getBoundingClientRect().top:0;
     const candidates=[...document.querySelectorAll("button,[role=tab],[tabindex],a,div,span")].filter(e=>visible(e)&&exact(e)&&e.getBoundingClientRect().top>=y);
@@ -275,14 +275,14 @@ function extractStatistics(text) {
 }
 
 function extractOneLineupTeam(text, teamName) {
-  const lines=String(text||"").replace(/\\u00a0/g," ").split(/\\n+/).map(x=>x.trim()).filter(Boolean);
+  const lines=String(text||"").replace(/\u00a0/g," ").split(/\n+/).map(x=>x.trim()).filter(Boolean);
   const nav=lines.findIndex(x=>/^Lineups$/i.test(x));
   const commentary=lines.findIndex((x,i)=>i>nav&&/^Commentary$/i.test(x));
   const team=lines.findIndex((x,i)=>i>commentary&&teamMatches(x,teamName));
   if(nav<0||commentary<0||team<0) return null;
-  const fi=lines.findIndex((x,i)=>i>team&&/\\b[3-5]\\s*-\\s*[1-5]\\s*-\\s*[1-5](?:\\s*-\\s*[1-5])?\\b/.test(x));
+  const fi=lines.findIndex((x,i)=>i>team&&/\b[3-5]\s*-\s*[1-5]\s*-\s*[1-5](?:\s*-\s*[1-5])?\b/.test(x));
   if(fi<0) return null;
-  const fm=lines[fi].match(/([3-5])\\s*-\\s*([1-5])\\s*-\\s*([1-5])(?:\\s*-\\s*([1-5]))?/);
+  const fm=lines[fi].match(/([3-5])\s*-\s*([1-5])\s*-\s*([1-5])(?:\s*-\s*([1-5]))?/);
   const parts=fm.slice(1).filter(Boolean).map(Number), formation=parts.join("-");
   const starters=[], substitutes=[], ignored=/^(Nationality|Goalkeeper|Defender|Centre Back|Left Back|Right Back|Midfielder|Attacking Midfield|Left Forward|Right Forward|Centre Forward|Forward)$/i;
   let bench=false, coach=null;
@@ -292,20 +292,17 @@ function extractOneLineupTeam(text, teamName) {
     if(/^(Substitution|XI Score|Lineups Strength|Missing Players|About)$/i.test(v)) break;
     if(/^Coach$/i.test(v)){coach=lines[i+1]||null;continue;}
     if(!bench){
-      const n=v.match(/^(\\d{1,2})$/), rating=lines[i+1]?.match(/^(\\d(?:\\.\\d{1,2})?)$/), name=lines[i+2]?.trim();
+      const n=v.match(/^(\d{1,2})$/), rating=lines[i+1]?.match(/^(\d(?:\.\d{1,2})?)$/), name=lines[i+2]?.trim();
       if(n&&rating&&name&&name.length>1&&!ignored.test(name)){starters.push({name,number:+n[1],rating:+rating[1],pos:null,grid:null});i+=2;if(starters.length===11) break;}
     }
   }
   const bi=lines.findIndex((x,i)=>i>fi&&/^Bench$/i.test(x));
   if(bi>=0) for(let i=bi+1;i<lines.length;i++){
-    const n=lines[i].match(/^(\\d{1,2})$/), name=lines[i+1]?.trim(), pos=lines[i+2]?.trim();
+    const n=lines[i].match(/^(\d{1,2})$/), name=lines[i+1]?.trim(), pos=lines[i+2]?.trim();
     if(n&&name&&name.length>1&&pos&&ignored.test(pos)){substitutes.push({name,number:+n[1],pos});i+=2;}
     if(/^(Missing Players|About|Lineups Strength)$/i.test(lines[i])) break;
   }
-  if(starters.length===11){
-    const rows=[1,...parts];let k=0;
-    rows.forEach((count,r)=>{for(let c=0;c<count&&k<11;c++,k++){starters[k].grid=(r+1)+":"+(c+1);starters[k].pos=r===0?"Goalkeeper":r===1?"Defender":r===rows.length-1?"Forward":"Midfielder";}});
-  }
+  // Do not fabricate pitch coordinates; keep only source-provided positions.
   if(!starters.length&&!substitutes.length)return null;
   return {team:teamName,formation,starters,substitutes,coach};
 }
