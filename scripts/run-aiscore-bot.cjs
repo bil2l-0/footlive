@@ -168,55 +168,36 @@ function firstLabel(text, label) {
   return value || null;
 }
 
-function extractFixtureHeader(text, match) {
-  const lines = String(text || "").replace(/\r/g, "").split(/\n+/).map(x => x.trim()).filter(Boolean);
-  const pairs = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (/\bvs\b/i.test(lines[i])) continue;
-    if (!teamMatches(lines[i], match?.home_team_name)) continue;
-    for (let j = Math.max(0, i - 2); j < Math.min(lines.length, i + 10); j++) {
-      if (j === i || !teamMatches(lines[j], match?.away_team_name)) continue;
-      const start = Math.min(i, j), end = Math.max(i, j);
-      const snippet = lines.slice(Math.max(0, start - 2), Math.min(lines.length, end + 3)).join("\n");
-      const score = /(?:^|\n)\s*\d{1,2}\s*(?:\n\s*[-–]\s*\n|[-–])\s*\d{1,2}(?:\n|$)/m.test(snippet);
-      const status = /\b(Ended|Finished|Full Time|FT|Live|In Play|Halftime|HT)\b/i.test(snippet);
-      pairs.push({ snippet, distance: end - start, score, status });
-    }
-  }
-  pairs.sort((a,b) => Number(b.score) - Number(a.score) || Number(b.status) - Number(a.status) || a.distance - b.distance);
-  return pairs[0]?.snippet || "";
+function extractFixtureHeader(fixtureText, match) {
+  // Only trust the text attached to the exact fixture link selected on the
+  // fixtures page. Never search the whole match page/H2H for a similar team pair.
+  const header = String(fixtureText || "").replace(/\r/g, "").replace(/\u00a0/g, " ").trim();
+  if (!header) return "";
+  if (!teamMatches(header, match?.home_team_name) || !teamMatches(header, match?.away_team_name)) return "";
+  return header;
 }
 
-function extractMatchHeader(text, match) {
-  // Prefer the exact fixture row: the page may include other live scores
-  // (for example Liverpool 4-2) above the requested match.
-  const fixture = extractFixtureHeader(text, match);
-  if (fixture) return fixture;
-  const lines = String(text || "").replace(/\r/g, "").split(/\n+/);
-  const home = normalize(match?.home_team_name);
-  const away = normalize(match?.away_team_name);
-  const titleIndex = lines.findIndex((line) => {
-    const value = normalize(line);
-    return value.includes(home) && value.includes(away) && /\bvs\b/i.test(line);
-  });
-  return titleIndex >= 0 ? lines.slice(titleIndex, titleIndex + 10).join("\n").slice(0, 900) : "";
+function extractMatchHeader(_pageText, match, fixtureText) {
+  return extractFixtureHeader(fixtureText, match);
 }
 
-function extractScore(text, match) {
-  const header = extractMatchHeader(text, match);
-  const matchScore = header.match(/(?:^|\n)\s*(\d{1,2})\s*(?:\n\s*[-–]\s*\n|[-–])\s*(\d{1,2})(?:\n|$)/m);
-  if (matchScore) return { home: Number(matchScore[1]), away: Number(matchScore[2]) };
-  return null;
+function extractScore(_pageText, match, fixtureText) {
+  const header = extractFixtureHeader(fixtureText, match);
+  if (!header || /\bpenalt(?:y|ies)\b/i.test(header)) return null;
+  const pair = header.match(/(?:^|\s)(\d{1,2})\s*[-–:]\s*(\d{1,2})(?:\s|$)/);
+  if (!pair) return null;
+  const homeAt = normalize(header).indexOf(normalize(match.home_team_name));
+  const awayAt = normalize(header).indexOf(normalize(match.away_team_name));
+  if (homeAt < 0 || awayAt < 0 || homeAt === awayAt) return null;
+  const first = Number(pair[1]), second = Number(pair[2]);
+  return homeAt < awayAt ? { home: first, away: second } : { home: second, away: first };
 }
 
-function extractStatus(text, match) {
-  const header = extractMatchHeader(text, match);
+function extractStatus(_pageText, match, fixtureText) {
+  const header = extractFixtureHeader(fixtureText, match);
   if (!header) return null;
-  // Do not let the global "Live" navigation tab override this match's result.
-  if (/\b(Ended|Finished|Full Time|FT|After Penalties)\b/i.test(header)) return "finished";
-  if (/\b\d{1,3}:\d{2}\b/.test(header) ||
-      /\b\d{1,3}\s*(?:'|′|’)\s*(?:\+\s*\d+)?/.test(header) ||
-      /\b(Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\b/i.test(header)) return "live";
+  if (/\b(After Penalties|Ended|Finished|Full Time|FT)\b/i.test(header)) return "finished";
+  if (/\b(Penalties|Penalty Shootout|\d{1,3}:\d{2}|\d{1,3}\s*(?:'|′|’)|Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\b/i.test(header)) return "live";
   if (/\b(Postponed)\b/i.test(header)) return "postponed";
   if (/\b(Suspended)\b/i.test(header)) return "suspended";
   if (/\b(Cancelled|Canceled)\b/i.test(header)) return "cancelled";
@@ -374,16 +355,16 @@ function extractEvents(text, homeName, awayName) {
   return events;
 }
 
-function parseMatch(text, url, id, match) {
+function parseMatch(text, url, id, match, fixtureText) {
   const normalizedText = text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
   return {
     source: "365scores",
     source_url: url,
     source_match_id: id,
     raw_text: normalizedText.slice(0, 30000),
-    status: extractStatus(normalizedText, match),
-    score: extractScore(normalizedText, match),
-    minute: (() => { const header = extractMatchHeader(normalizedText, match); const clock = header.match(/\\b(\\d{1,3}):\\d{2}\\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
+    status: extractStatus(normalizedText, match, fixtureText),
+    score: /\\bpenalt(?:y|ies)\\b/i.test(fixtureText || "") && !/\\bAfter Penalties\\b/i.test(fixtureText || "") ? { home: null, away: null } : extractScore(normalizedText, match, fixtureText),
+    minute: (() => { const header = extractMatchHeader(normalizedText, match, fixtureText); const clock = header.match(/\\b(\\d{1,3}):\\d{2}\\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
     stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
     referee: firstLabel(normalizedText, "Referee"),
     statistics: extractStatistics(normalizedText),
@@ -537,7 +518,7 @@ function parseMatch(text, url, id, match) {
           console.log("Empty rendered page:", link.url);
           continue;
         }
-        const data = parseMatch(text, link.url, link.id, match);
+        console.log("Exact selected fixture link text:", JSON.stringify(link.text));\n        const data = parseMatch(text, link.url, link.id, match, link.text);
         const result = await api("/api/bot/save-aiscore-data", {
           method: "POST",
           body: JSON.stringify({ match_game_id: match.match_game_id, aiscore_match_id: link.id, data }),
