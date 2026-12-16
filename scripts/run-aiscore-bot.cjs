@@ -4,6 +4,22 @@ const AISCORE_HOME = "https://www.365scores.com/match-fixtures";
 // Use Puppeteer as a normal browser: open pages, click visible tabs, and read rendered on-screen text.
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function clickLineupTeam(page, teamName) {
+  return page.evaluate((name) => {
+    const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";};
+    const exact=e=>(e.innerText||e.textContent||"").trim().replace(/\\s+/g," ")===name;
+    const nav=[...document.querySelectorAll("*")].find(e=>visible(e)&&exact(e)&&String(e.className||"").includes("navigation-tabs"));
+    const y=nav?nav.getBoundingClientRect().top:0;
+    const candidates=[...document.querySelectorAll("button,[role=tab],[tabindex],a,div,span")].filter(e=>visible(e)&&exact(e)&&e.getBoundingClientRect().top>=y);
+    candidates.sort((a,b)=>a.getBoundingClientRect().width*a.getBoundingClientRect().height-b.getBoundingClientRect().width*b.getBoundingClientRect().height);
+    if(!candidates.length)return {clicked:false,reason:"team selector not found"};
+    let target=candidates.find(e=>e.tagName==="BUTTON"||e.getAttribute("role")==="tab"||e.hasAttribute("tabindex"))||candidates[0];
+    for(let i=0;i<3&&target.parentElement;i++){const p=target.parentElement;if(p.tagName==="BUTTON"||p.getAttribute("role")==="tab"||getComputedStyle(p).cursor==="pointer"){target=p;break;}}
+    target.click();target.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,view:window}));
+    return {clicked:true,tag:target.tagName,className:String(target.className||"")};
+  },teamName);
+}
+
 async function clickMatchTab(page, label) {
   const ids = { Match: "match", Stats: "stats", Lineups: "lineups", Commentary: "commentary", Trends: "trends", News: "news" };
   const key = ids[label];
@@ -258,51 +274,50 @@ function extractStatistics(text) {
   return stats;
 }
 
-function extractLineups(text, homeName, awayName) {
-  // Restrict parsing to the Lineups panel. The previous broad section included
-  // commentary, key players and unrelated page text as fake player names.
-  const lines = text.replace(/\u00a0/g, " ").split(/\n+/).map(x => x.trim()).filter(Boolean);
-  const navIndex = lines.findIndex((x) => /^Lineups$/i.test(x));
-  if (navIndex < 0) return [];
-  // The first "Stats" after Lineups is navigation, not the end of the lineup.
-  const contentIndex = lines.findIndex((x, i) => i > navIndex && /^Commentary$/i.test(x));
-  if (contentIndex < 0) return [];
-  const start = contentIndex + 1;
-  const firstTeamIndex = lines.findIndex((x, i) => i >= start &&
-    (teamMatches(x, homeName) || teamMatches(x, awayName)));
-  if (firstTeamIndex < 0) return [];
-  // 365Scores exposes one selected team's XI in the rendered text; keep it
-  // attached to the home/away heading actually shown, never fabricate the other XI.
-  const selectedTeam = teamMatches(lines[firstTeamIndex], homeName) ? homeName : awayName;
-  const current = { team: selectedTeam, formation: null, starters: [], substitutes: [] };
-  let mode = "starters";
-  let startedPlayers = false;
-  const stopLabels = /^(XI Score|Lineups Strength|Goals|Minutes Played|Points Earned|Based on .*|Missing Players|About|Coach)$/i;
-  const ignored = /^(Nationality|Substitution|Goalkeeper|Defender|Centre Back|Left Back|Right Back|Midfielder|Attacking Midfield|Left Forward|Right Forward|Centre Forward|Forward|Bench|Missing Players|Coach|XI Score|Lineups Strength|Goals|Minutes Played|Points Earned)$/i;
-  for (let i = firstTeamIndex + 1; i < lines.length; i++) {
-    const clean = lines[i].replace(/\s+/g, " ").trim();
-    if (stopLabels.test(clean)) {
-      if (/^Coach$/i.test(clean)) mode = "coach";
-      if (/^(Missing Players|About)$/i.test(clean)) break;
-      continue;
-    }
-    if (/^Bench$/i.test(clean)) { mode = "subs"; continue; }
-    if (/^Substitution$/i.test(clean)) { mode = "subs"; continue; }
-    const formation = clean.match(/\b([3-5])\s*-\s*(\d)\s*-\s*(\d)(?:\s*-\s*(\d))?\b/);
-    if (formation) { current.formation = formation.slice(1).filter(Boolean).join("-"); continue; }
-    if (teamMatches(clean, homeName) || teamMatches(clean, awayName)) continue;
-    if (/^\d+(?:\.\d+)?%?$/.test(clean) || /^\d{1,3}\s*['′’]?$/.test(clean) || ignored.test(clean)) continue;
-    if (clean.length < 3 || clean.length > 55 || /\b(appearances|assists|goals\s*\(|based on)\b/i.test(clean)) continue;
-    if (mode === "coach") continue;
-    if (/^(?:[A-ZÀ-ÖØ-Þ][\p{L}'’. -]+(?:\s+[A-ZÀ-ÖØ-Þ][\p{L}'’. -]+){0,3})$/u.test(clean)) {
-      const target = mode === "subs" ? current.substitutes : current.starters;
-      if (!target.includes(clean)) target.push(clean);
-      startedPlayers = true;
+function extractOneLineupTeam(text, teamName) {
+  const lines=String(text||"").replace(/\\u00a0/g," ").split(/\\n+/).map(x=>x.trim()).filter(Boolean);
+  const nav=lines.findIndex(x=>/^Lineups$/i.test(x));
+  const commentary=lines.findIndex((x,i)=>i>nav&&/^Commentary$/i.test(x));
+  const team=lines.findIndex((x,i)=>i>commentary&&teamMatches(x,teamName));
+  if(nav<0||commentary<0||team<0) return null;
+  const fi=lines.findIndex((x,i)=>i>team&&/\\b[3-5]\\s*-\\s*[1-5]\\s*-\\s*[1-5](?:\\s*-\\s*[1-5])?\\b/.test(x));
+  if(fi<0) return null;
+  const fm=lines[fi].match(/([3-5])\\s*-\\s*([1-5])\\s*-\\s*([1-5])(?:\\s*-\\s*([1-5]))?/);
+  const parts=fm.slice(1).filter(Boolean).map(Number), formation=parts.join("-");
+  const starters=[], substitutes=[], ignored=/^(Nationality|Goalkeeper|Defender|Centre Back|Left Back|Right Back|Midfielder|Attacking Midfield|Left Forward|Right Forward|Centre Forward|Forward)$/i;
+  let bench=false, coach=null;
+  for(let i=fi+1;i<lines.length;i++){
+    const v=lines[i].trim();
+    if(/^Bench$/i.test(v)){bench=true;continue;}
+    if(/^(Substitution|XI Score|Lineups Strength|Missing Players|About)$/i.test(v)) break;
+    if(/^Coach$/i.test(v)){coach=lines[i+1]||null;continue;}
+    if(!bench){
+      const n=v.match(/^(\\d{1,2})$/), rating=lines[i+1]?.match(/^(\\d(?:\\.\\d{1,2})?)$/), name=lines[i+2]?.trim();
+      if(n&&rating&&name&&name.length>1&&!ignored.test(name)){starters.push({name,number:+n[1],rating:+rating[1],pos:null,grid:null});i+=2;if(starters.length===11) break;}
     }
   }
-  return startedPlayers ? [current] : [];
+  const bi=lines.findIndex((x,i)=>i>fi&&/^Bench$/i.test(x));
+  if(bi>=0) for(let i=bi+1;i<lines.length;i++){
+    const n=lines[i].match(/^(\\d{1,2})$/), name=lines[i+1]?.trim(), pos=lines[i+2]?.trim();
+    if(n&&name&&name.length>1&&pos&&ignored.test(pos)){substitutes.push({name,number:+n[1],pos});i+=2;}
+    if(/^(Missing Players|About|Lineups Strength)$/i.test(lines[i])) break;
+  }
+  if(starters.length===11){
+    const rows=[1,...parts];let k=0;
+    rows.forEach((count,r)=>{for(let c=0;c<count&&k<11;c++,k++){starters[k].grid=(r+1)+":"+(c+1);starters[k].pos=r===0?"Goalkeeper":r===1?"Defender":r===rows.length-1?"Forward":"Midfielder";}});
+  }
+  if(!starters.length&&!substitutes.length)return null;
+  return {team:teamName,formation,starters,substitutes,coach};
 }
-
+function extractLineups(panel, homeName, awayName) {
+  const result=[];
+  for(const name of [homeName,awayName]){
+    const txt=panel&&typeof panel==="object"?(panel[name]||""):String(panel||"");
+    const lineup=extractOneLineupTeam(txt,name);
+    if(lineup)result.push(lineup);
+  }
+  return result;
+}
 function extractEvents(text, homeName, awayName) {
   const lines = text.replace(/\u00a0/g, " ").split(/\n+/).map(x => x.trim()).filter(Boolean);
   const events = [];
@@ -500,6 +515,19 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
             const visibleText = await page.evaluate(() => document.body?.innerText || "");
             visibleSections.push(visibleText);
             panels[name] = visibleText;
+            if (name === "Lineups") {
+              const teamPanels = {};
+              for (const teamName of [match.home_team_name, match.away_team_name]) {
+                const switched = await clickLineupTeam(page, teamName);
+                console.log("365Scores lineup selector:", teamName, JSON.stringify(switched));
+                if (switched.clicked) {
+                  await sleep(1000);
+                  teamPanels[teamName] = await page.evaluate(() => document.body?.innerText || "");
+                  console.log("365Scores team lineup captured:", teamName, teamPanels[teamName].length);
+                }
+              }
+              if (Object.keys(teamPanels).length) panels.Lineups = teamPanels;
+            }
             console.log("Captured match-page tab:", name, "characters:", visibleText.length, "URL:", page.url());
             if (name === "Stats" || name === "Lineups" || name === "Commentary") {
               console.log("Match Stats text sample:", visibleText.slice(-3500));
