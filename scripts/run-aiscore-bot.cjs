@@ -226,6 +226,8 @@ function extractStatus(_pageText, match, fixtureText) {
   if (/\b(Suspended)\b/i.test(header)) return "suspended";
   if (/\b(Cancelled|Canceled)\b/i.test(header)) return "cancelled";
   if (/\b(Not started|Scheduled|Upcoming|Tomorrow|Today)\b/i.test(header)) return "scheduled";
+  // Fixture-card kickoff time (for example 20:00) is also scheduled, never LIVE.
+  if (/\b(?:[01]?\d|2[0-3]):[0-5]\d\b/.test(header)) return "scheduled";
   return null;
 }
 function extractMinute(text) {
