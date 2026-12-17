@@ -199,11 +199,28 @@ function firstLabel(text, label) {
 }
 
 function extractFixtureHeader(fixtureText, match) {
-  // Only trust the text attached to the exact fixture link selected on the
-  // fixtures page. Never search the whole match page/H2H for a similar team pair.
-  const header = String(fixtureText || "").replace(/\r/g, "").replace(/\u00a0/g, " ").trim();
-  if (!header) return "";
-  if (!teamMatches(header, match?.home_team_name) || !teamMatches(header, match?.away_team_name)) return "";
+  // Accept only a compact, nearby header containing BOTH confirmed teams.
+  // 365Scores sometimes exposes the match ID on a clock-only anchor, while
+  // the actual team names and score are rendered in adjacent page text.
+  const lines = String(fixtureText || "")
+    .replace(/\r/g, "")
+    .replace(/\u00a0/g, " ")
+    .split(/\n+/)
+    .map(line => line.trim())
+    .filter(Boolean);
+  if (!lines.length || !match?.home_team_name || !match?.away_team_name) return "";
+  const home = lines.map((line, index) => teamMatches(line, match.home_team_name) ? index : -1).filter(index => index >= 0);
+  const away = lines.map((line, index) => teamMatches(line, match.away_team_name) ? index : -1).filter(index => index >= 0);
+  let best = null;
+  for (const h of home) for (const a of away) {
+    const distance = Math.abs(h - a);
+    if (distance <= 10 && (!best || distance < best.distance)) best = { h, a, distance };
+  }
+  if (!best) return "";
+  const start = Math.max(0, Math.min(best.h, best.a) - 2);
+  const end = Math.min(lines.length, Math.max(best.h, best.a) + 3);
+  const header = lines.slice(start, end).join(" ");
+  if (!teamMatches(header, match.home_team_name) || !teamMatches(header, match.away_team_name)) return "";
   return header;
 }
 
@@ -240,7 +257,7 @@ function extractStatus(_pageText, match, fixtureText) {
   if (/\b(After Penalties|Just Ended|Ended|Finished|Full Time|FT)\b/i.test(header)) return "finished";
   // A clock such as 20:00 on a fixture card is kickoff time, not a live match clock.
   // 365Scores displays match elapsed time with a prime (e.g. 45'), or explicit live labels.
-  if (/\b(Penalties|Penalty Shootout|\d{1,3}\s*(?:'|′|’)|Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\b/i.test(header)) return "live";
+  if (/\b\d{1,2}:\d{2}:\d{2}\b/.test(header) || /\b(Penalties|Penalty Shootout|\d{1,3}\s*(?:'|′|’)|Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\b/i.test(header)) return "live";
   if (/\b(Postponed)\b/i.test(header)) return "postponed";
   if (/\b(Suspended)\b/i.test(header)) return "suspended";
   if (/\b(Cancelled|Canceled)\b/i.test(header)) return "cancelled";
@@ -358,7 +375,7 @@ function extractEvents(text, homeName, awayName, lineups = []) {
   const minuteMatch = (line) => line.match(/^(?:\+\s*)?(\d{1,3})(?:\s*\+\s*(\d+))?\s*(?:'|′|’|\/)(?:\s*(.*))?$/);
   const isNoise = (line) => /^(?:Commentary|Live|All|Top|Halftime|Fulltime|Match Events|Key Players|See All|Timeline|Head to Head)$/i.test(line)
     || /^\d{1,3}$/.test(line);
-  const eventPattern = /\b(goal|scor(?:e|ed|ing)?|own goal|penalt(?:y|ies)|missed|saved|yellow card|red card|booked|sent off|substitut(?:ion|ed|ion)|replaced|offside|corner|save|var|video assistant|assist|kick[- ]off|shot|shoots|lets fly|effort|header|wide|off target|on target|hits the post|crossbar)\b/i;
+  const eventPattern = /\b(goal!?|scored|scores|own goal|penalt(?:y|ies)|missed|saved by|yellow card|red card|booked|sent off|substitution|substituted|replaced|offside|corner kick|save by|var|video assistant|assist(?:ed)?|shot|shoots|lets fly|effort|header|wide|off target|on target|hits the post|crossbar|full time|half time)\b/i;
   const playerIndex = [];
   for (const lineup of lineups || []) {
     for (const player of [...(lineup.starters || []), ...(lineup.substitutes || [])]) {
@@ -383,7 +400,8 @@ function extractEvents(text, homeName, awayName, lineups = []) {
     const relevant = block.filter(line => eventPattern.test(line));
     if (!relevant.length) continue;
     const detail = relevant.join(" / ").replace(/\s+/g, " ").trim();
-    if (detail.length < 3) continue;
+    // Reject long SEO/preview paragraphs accidentally attached to a minute marker.
+    if (detail.length < 3 || detail.length > 180 || /365Scores|in-depth look|pre-game|don't miss|favored to win|other exciting/i.test(detail)) continue;
     const lower = detail.toLowerCase();
     const playerHits = playerIndex.filter(item => lower.includes(item.name.toLowerCase()));
     const playerHit = playerHits[0] || null;
@@ -451,11 +469,18 @@ function extractEvents(text, homeName, awayName, lineups = []) {
 }
 function parseMatch(text, url, id, match, fixtureText, panels = {}) {
   const normalizedText = text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
-  const status = extractStatus(normalizedText, match, fixtureText);
+  const fixtureEvidence = [
+    fixtureText,
+    panels.Match || "",
+    panels.MatchPage || "",
+    normalizedText,
+  ].map(value => extractFixtureHeader(value, match)).find(Boolean) || fixtureText;
+  const status = extractStatus(normalizedText, match, fixtureEvidence);
   // Never persist a score from a scheduled/unknown fixture card.
-  // This prevents kickoff times or unrelated numbers from becoming results.
+  // Use the compact, team-confirmed match header when the homepage link itself
+  // contains only a clock or the match ID.
   const score = ["live", "finished"].includes(status)
-    ? extractScore(normalizedText, match, fixtureText)
+    ? extractScore(normalizedText, match, fixtureEvidence)
     : null;
   return {
     source: "365scores",
@@ -464,11 +489,11 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
     raw_text: normalizedText.slice(0, 30000),
     status,
     score,
-    penalty_score: status === "finished" ? extractPenaltyScore(fixtureText, match) : null,
-    minute: extractMinute(extractMatchHeader(normalizedText, match, fixtureText)),
+    penalty_score: status === "finished" ? extractPenaltyScore(fixtureEvidence, match) : null,
+    minute: extractMinute(extractMatchHeader(normalizedText, match, fixtureEvidence)),
     stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
     referee: firstLabel(normalizedText, "Referee"),
-    statistics: extractStatistics(panels.Stats || ""),
+    statistics: extractStatistics([panels.Stats || "", panels.Match || "", panels.MatchPage || ""].filter(Boolean).join("\n")),
     lineups: extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name),
     // Resolve player and team ownership from the confirmed match lineups.
     // Never parse events from the whole page: it contains other matches and widgets.
@@ -672,7 +697,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         // Preserve the match page before opening secondary tabs; events are often rendered here.
         panels.MatchPage = await page.evaluate(() => document.body?.innerText || "");
         console.log("Captured initial match page:", panels.MatchPage.length, "characters");
-        const tabNames = ["Match", "Stats", "Probable Lineups"];
+        const tabNames = ["Match", "Stats", "Lineups"];
 
         for (const name of tabNames) {
           try {
