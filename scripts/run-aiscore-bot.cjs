@@ -124,6 +124,7 @@ function teamMatches(source, teamName) {
     ["alhilal", "alhilalriyadh", "alhilalfc", "alhilalclub"],
     ["abha", "abhaclub"],
     ["alfeiha", "alfeih", "alfeihafc", "alfeihaclub", "alfaeha", "alfaeih"],
+    ["ittihad", "alittihad", "ittihadjeddah", "alittihadjeddah", "alittihadclub", "ittihadclub"],
   ];
   const variants = new Set([team]);
   for (const group of groups) {
@@ -142,10 +143,11 @@ function matchLink(links, match) {
     link.url === String(match.aiscore_match_id) ||
     (link.url || "").includes("#id=" + String(match.aiscore_match_id))
   );
-  const exactText = (link) => teamMatches(link.text, homeName) && teamMatches(link.text, awayName);
+  const searchableText = (link) => [link.text, link.context].filter(Boolean).join(" ");
+  const exactText = (link) => teamMatches(searchableText(link), homeName) && teamMatches(searchableText(link), awayName);
   const exactSlug = (link) => teamMatches(link.url, homeName) && teamMatches(link.url, awayName);
   const rank = (link) => {
-    const text = String(link.text || "").trim();
+    const text = searchableText(link).trim();
     return (exactText(link) ? 10000 : 0) +
       (exactSlug(link) ? 5000 : 0) +
       (/\\b(Ended|Finished|Live|Tomorrow|Today|\\d{1,2}:\\d{2})\\b/i.test(text) ? 1000 : 0) +
@@ -464,12 +466,14 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     const links = await page.evaluate(() => Array.from(document.querySelectorAll("a[href]")).map((a) => {
-      const m = a.href.match(/\/football\/match\/[^/]+\/([^/?#]+)/i);
-      if (!m) return null;
-      const idMatch = a.href.match(/#id=(\d+)/i);
+      const href = a.href || "";
+      const idMatch = href.match(/#id=(\d+)/i);
+      const routeMatch = href.match(/\/football\/match\/[^/]+\/([^/?#]+)/i);
+      // Some 365Scores fixture cards expose only #id=<fixtureId> in href.
+      if (!idMatch && !routeMatch) return null;
       return {
-        id: idMatch ? idMatch[1] : m[1],
-        url: a.href,
+        id: idMatch ? idMatch[1] : routeMatch[1],
+        url: href,
         text: a.innerText || a.textContent || "",
         context: [a.parentElement, a.parentElement?.parentElement, a.parentElement?.parentElement?.parentElement]
           .filter(Boolean).map((n) => n.innerText || "").join(" "),
@@ -507,11 +511,12 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
           "stored_id:", match.aiscore_match_id, "link_diagnostics:", JSON.stringify(diagnostics));
         continue;
       }
-      const confirmedFixture = extractFixtureHeader(link.text, match);
+      const fixtureCardText = [link.text, link.context].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+      const confirmedFixture = extractFixtureHeader(fixtureCardText, match);
       if (!confirmedFixture) {
         console.log("Skipped unsafe 365Scores match candidate: fixture card text did not confirm both teams.", {
           match: match.match_game_id, home: match.home_team_name, away: match.away_team_name,
-          source_link_text: link.text, source_url: link.url
+          source_link_text: link.text, source_link_context: link.context, source_url: link.url
         });
         continue;
       }
@@ -670,7 +675,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
           continue;
         }
         console.log("Exact selected fixture link text:", JSON.stringify(link.text));
-        const data = parseMatch(text, link.url, link.id, match, link.text, panels);
+        const data = parseMatch(text, link.url, link.id, match, fixtureCardText, panels);
         // A fixture must have a source-confirmed state before anything is persisted.
         if (!["scheduled", "live", "finished", "postponed", "cancelled", "suspended"].includes(data.status)) {
           console.log("Skipped save: 365Scores fixture status could not be confirmed.", {
