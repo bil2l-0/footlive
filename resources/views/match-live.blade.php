@@ -22,6 +22,10 @@
     $homeLogo = $logoUrl($h->logo);
     $awayLogo = $logoUrl($a->logo);
 
+    $competitionLogo = $c ? $logoUrl($c->logo) : null;
+    $competitionFlag = $c?->country_flag;
+    $competitionLabel = $c?->name ?? 'مباراة كرة القدم';
+
     $others = \App\Models\MatchGame::with(['homeTeam', 'awayTeam', 'competition'])
         ->where('competition_id', $match->competition_id)
         ->where('id', '!=', $match->id)
@@ -742,7 +746,16 @@
     {{-- HERO: الفريقان + النتيجة + الحالة (يتحدث تلقائياً) --}}
     <div id="mp-hero">
         <section class="mp-hero">
-            <div class="mp-comp">{{ $c->name ?? 'مباراة كرة القدم' }}</div>
+            <div class="mp-comp" style="display:flex;align-items:center;justify-content:center;gap:9px;">
+                @if($c?->competition_type === 'domestic' && $competitionFlag)
+                    <img src="{{ $competitionFlag }}" alt="{{ $c->country ?? 'Country' }}" style="width:30px;height:21px;object-fit:cover;border-radius:4px;">
+                @elseif($c?->competition_type !== 'domestic' && $competitionLogo)
+                    <span style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:3px;background:#fff;border-radius:6px;">
+                        <img src="{{ $competitionLogo }}" alt="{{ $competitionLabel }}" style="width:100%;height:100%;object-fit:contain;">
+                    </span>
+                @endif
+                <span>{{ $competitionLabel }}</span>
+            </div>
 
             <div class="mp-score-row">
                 <div class="mp-team home">
