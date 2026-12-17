@@ -119,7 +119,7 @@ class PendingMatchController extends Controller
     /**
      * البحث عن البطولة أو إنشاؤها.
      */
-    private function findOrCreateCompetition($name, $logo, $country = null, $countryFlag = null)
+    private function findOrCreateCompetition($name, $logo, $country = null, $countryFlag = null, $competitionType = null)
     {
         $normalized = $this->normalizeName($name);
 
@@ -198,6 +198,9 @@ class PendingMatchController extends Controller
                 if ($countryFlag && !$competition->country_flag) {
                     $updates['country_flag'] = $countryFlag;
                 }
+                if ($competitionType && $competition->competition_type !== $competitionType) {
+                    $updates['competition_type'] = $competitionType;
+                }
 
                 if (!empty($updates)) {
                     $competition->update($updates);
@@ -211,6 +214,7 @@ class PendingMatchController extends Controller
             'name' => $name,
             'country' => $country,
             'country_flag' => $countryFlag,
+            'competition_type' => $competitionType ?? null,
             'logo' => $competitionLogo,
             'is_active' => true,
         ]);
@@ -250,7 +254,8 @@ class PendingMatchController extends Controller
                     $pendingMatch->competition_name,
                     $pendingMatch->competition_type === 'domestic' ? null : $pendingMatch->competition_logo,
                     $pendingMatch->country ?: ($apiCompetition['country'] ?? null),
-                    $pendingMatch->country_flag ?: ($apiCompetition['flag'] ?? null)
+                    $pendingMatch->country_flag ?: ($apiCompetition['flag'] ?? null),
+                    $pendingMatch->competition_type
                 );
             }
 
