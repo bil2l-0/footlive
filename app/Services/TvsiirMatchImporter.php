@@ -349,55 +349,25 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        // SirTV ما كيعطيش البطولة؛ كنطابقو الفريقين والتاريخ
-                        // مع لائحة API-Football المخزنة ساعة فـ Cache.
-                        $apiFixture = null;
-                        $competitionLogo = null;
-                        $competitionCountry = null;
-                        $competitionFlag = null;
-                        $competitionDiagnostic = [
-                            'source' => 'api-football',
-                            'status' => 'not_matched',
-                        ];
-
-                        $fixtureDate = $startsAt
-                            ->copy()
-                            ->timezone('Africa/Casablanca')
-                            ->toDateString();
-
-                        $apiFixture = $this->apiFootball->findFixtureForTeamsOnDate(
-                            $fixtureDate,
-                            $slugNames['home'],
-                            $slugNames['away'],
-                            $competitionName
-                        );
-
-                        if ($apiFixture) {
-                            $league = $apiFixture['league'] ?? [];
-                            $apiCompetitionName = trim((string) ($league['name'] ?? ''));
-
-                            if ($apiCompetitionName !== '') {
-                                $competitionName = $apiCompetitionName;
-                                $competitionSourceName = $apiCompetitionName;
-                            }
-
-                            $competitionLogo = $league['logo'] ?? null;
-                            $competitionCountry = $league['country'] ?? null;
-                            $competitionFlag = $league['flag'] ?? null;
-
-                            $competitionDiagnostic = [
-                                'source' => 'api-football',
-                                'status' => 'matched',
-                                'fixture_id' => $apiFixture['fixture']['id'] ?? null,
-                                'competition' => $competitionName,
-                                'country' => $competitionCountry,
-                            ];
+                        // Competition details are enriched separately by the 365Scores browser bot.
+                        // Keep existing 365Scores metadata on every repeated SirTV fixture import.
+                        $competitionLogo = $existing?->competition_logo;
+                        $competitionCountry = $existing?->country;
+                        $competitionFlag = $existing?->country_flag;
+                        $competitionType = $existing?->competition_type;
+                        if ($existing?->competition_name) {
+                            $competitionName = $existing->competition_name;
+                            $competitionSourceName = $existing->competition_source_name ?: $existing->competition_name;
                         }
 
                         $result['competition_diagnostics'][] = [
                             'external_id' => $externalId,
                             'competition' => $competitionName,
-                            'diagnostic' => $competitionDiagnostic,
+                            'diagnostic' => [
+                                'source' => '365scores',
+                                'status' => $competitionType ? 'matched' : 'pending_match',
+                                'competition_type' => $competitionType,
+                            ],
                         ];
 
                         $data = [
@@ -410,19 +380,21 @@ class TvsiirMatchImporter
                             'competition_name' => $competitionName,
                             'competition_source_name' => $competitionSourceName,
                             'competition_logo' => $competitionLogo,
+                            'country' => $competitionCountry,
+                            'country_flag' => $competitionFlag,
+                            'competition_type' => $competitionType,
                             'starts_at' => $startsAt,
                             'source_url' => $sourceUrl,
                             'last_seen_at' => now(),
-                            'raw_data' => [
-                                'source' => 'tvsiir',
-                                'day_page' => $day,
-                                'source_title' => $sourceTitle,
-                                'api_competition' => [
-                                    'country' => $competitionCountry,
-                                    'flag' => $competitionFlag,
-                                    'fixture_id' => $apiFixture['fixture']['id'] ?? null,
-                                ],
-                            ],
+                            'raw_data' => array_merge(
+                                $existing && is_array($existing->raw_data) ? $existing->raw_data : [],
+                                [
+                                    'source' => 'tvsiir',
+                                    'day_page' => $day,
+                                    'source_title' => $sourceTitle,
+                                    'competition_source' => '365scores',
+                                ]
+                            ),
                         ];
 
                         if ($existing) {
