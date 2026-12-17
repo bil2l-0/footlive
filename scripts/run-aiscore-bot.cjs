@@ -121,6 +121,8 @@ function teamMatches(source, teamName) {
     ["tottenhamhotspur", "spurs"],
     ["wolverhamptonwanderers", "wolves"],
     ["alnassr", "alnassrriyadh", "alnassrfc", "alnassrfcriyadh"],
+    ["alhilal", "alhilalriyadh", "alhilalfc", "alhilalclub"],
+    ["abha", "abhaclub"],
     ["alfeiha", "alfeih", "alfeihafc", "alfeihaclub", "alfaeha", "alfaeih"],
   ];
   const variants = new Set([team]);
@@ -295,36 +297,31 @@ function extractStatistics(text) {
 }
 
 function extractOneLineupTeam(text, teamName) {
-  const lines=String(text||"").replace(/\u00a0/g," ").split(/\n+/).map(x=>x.trim()).filter(Boolean);
-  const nav=lines.findIndex(x=>/^Lineups$/i.test(x));
-  const commentary=lines.findIndex((x,i)=>i>nav&&/^Commentary$/i.test(x));
-  const team=lines.findIndex((x,i)=>i>commentary&&teamMatches(x,teamName));
-  if(nav<0||commentary<0||team<0) return null;
-  const fi=lines.findIndex((x,i)=>i>team&&/\b[3-5]\s*-\s*[1-5]\s*-\s*[1-5](?:\s*-\s*[1-5])?\b/.test(x));
-  if(fi<0) return null;
-  const fm=lines[fi].match(/([3-5])\s*-\s*([1-5])\s*-\s*([1-5])(?:\s*-\s*([1-5]))?/);
-  const parts=fm.slice(1).filter(Boolean).map(Number), formation=parts.join("-");
-  const starters=[], substitutes=[], ignored=/^(Nationality|Goalkeeper|Defender|Centre Back|Left Back|Right Back|Midfielder|Attacking Midfield|Left Forward|Right Forward|Centre Forward|Forward)$/i;
-  let bench=false, coach=null;
-  for(let i=fi+1;i<lines.length;i++){
-    const v=lines[i].trim();
-    if(/^Bench$/i.test(v)){bench=true;continue;}
-    if(/^(Substitution|XI Score|Lineups Strength|Missing Players|About)$/i.test(v)) break;
-    if(/^Coach$/i.test(v)){coach=lines[i+1]||null;continue;}
-    if(!bench){
-      const n=v.match(/^(\d{1,2})$/), rating=lines[i+1]?.match(/^(\d(?:\.\d{1,2})?)$/), name=lines[i+2]?.trim();
-      if(n&&rating&&name&&name.length>1&&!ignored.test(name)){starters.push({name,number:+n[1],rating:+rating[1],pos:null,grid:null});i+=2;if(starters.length===11) break;}
-    }
+  const lines = String(text || "").replace(/\u00a0/g, " ").split(/\n+/).map(x => x.trim()).filter(Boolean);
+  const nav = lines.findIndex(x => /^Lineups$/i.test(x));
+  if (nav < 0) return null;
+  const team = lines.findIndex((x, i) => i > nav && teamMatches(x, teamName));
+  if (team < 0) return null;
+  const starters = [], substitutes = [];
+  const ignored = /^(Nationality|Goalkeeper|Defender|Centre Back|Left Back|Right Back|Midfielder|Attacking Midfield|Left Forward|Right Forward|Centre Forward|Forward|XI Score|Lineups Strength|Goals|Minutes Played|Points Earned|Coach|Missing Players)$/i;
+  let bench = false, coach = null;
+  for (let i = team + 1; i < lines.length; i++) {
+    const value = lines[i];
+    if (/^Bench$/i.test(value)) { bench = true; continue; }
+    if (/^(Substitution|XI Score|Lineups Strength|Missing Players|About)$/i.test(value)) break;
+    if (/^Coach$/i.test(value)) { coach = lines[i + 1] || null; continue; }
+    const number = value.match(/^(\d{1,2})$/);
+    if (!number || ignored.test(lines[i + 1] || "")) continue;
+    const name = (lines[i + 1] || "").trim();
+    if (!name || name.length < 2 || /^\d+(?:\.\d+)?%?$/.test(name)) continue;
+    const player = { name, number: Number(number[1]), rating: null, pos: null, grid: null };
+    if (bench) substitutes.push(player);
+    else starters.push(player);
+    i++;
+    if (!bench && starters.length === 11) break;
   }
-  const bi=lines.findIndex((x,i)=>i>fi&&/^Bench$/i.test(x));
-  if(bi>=0) for(let i=bi+1;i<lines.length;i++){
-    const n=lines[i].match(/^(\d{1,2})$/), name=lines[i+1]?.trim(), pos=lines[i+2]?.trim();
-    if(n&&name&&name.length>1&&pos&&ignored.test(pos)){substitutes.push({name,number:+n[1],pos});i+=2;}
-    if(/^(Missing Players|About|Lineups Strength)$/i.test(lines[i])) break;
-  }
-  // Do not fabricate pitch coordinates; keep only source-provided positions.
-  if(!starters.length&&!substitutes.length)return null;
-  return {team:teamName,formation,starters,substitutes,coach};
+  if (!starters.length && !substitutes.length) return null;
+  return { team: teamName, formation: null, starters, substitutes, coach };
 }
 function extractLineups(panel, homeName, awayName) {
   const result=[];
@@ -398,12 +395,13 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
     status,
     score,
     penalty_score: status === "finished" ? extractPenaltyScore(fixtureText, match) : null,
-    minute: (() => { const header = extractMatchHeader(normalizedText, match, fixtureText); const clock = header.match(/\b(\d{1,3}):\d{2}\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
+    minute: extractMinute(extractMatchHeader(normalizedText, match, fixtureText)),
     stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
     referee: firstLabel(normalizedText, "Referee"),
     statistics: extractStatistics(panels.Stats || ""),
     lineups: extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name),
-    events: extractEvents(panels.Commentary || text, match.home_team_name, match.away_team_name),
+    // Never parse events from the whole page: it contains other matches and widgets.
+    events: panels.Commentary ? extractEvents(panels.Commentary, match.home_team_name, match.away_team_name) : [],
     updated_at: new Date().toISOString(),
   };
 }
@@ -498,6 +496,14 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         }));
         console.log("No unambiguous 365Scores match:", match.match_game_id, match.home_team_name, "vs", match.away_team_name,
           "stored_id:", match.aiscore_match_id, "link_diagnostics:", JSON.stringify(diagnostics));
+        continue;
+      }
+      const confirmedFixture = extractFixtureHeader(link.text, match);
+      if (!confirmedFixture) {
+        console.log("Skipped unsafe 365Scores match candidate: fixture card text did not confirm both teams.", {
+          match: match.match_game_id, home: match.home_team_name, away: match.away_team_name,
+          source_link_text: link.text, source_url: link.url
+        });
         continue;
       }
       try {
@@ -641,6 +647,13 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         }
         console.log("Exact selected fixture link text:", JSON.stringify(link.text));
         const data = parseMatch(text, link.url, link.id, match, link.text, panels);
+        // A fixture must have a source-confirmed state before anything is persisted.
+        if (!["scheduled", "live", "finished", "postponed", "cancelled", "suspended"].includes(data.status)) {
+          console.log("Skipped save: 365Scores fixture status could not be confirmed.", {
+            match: match.match_game_id, fixture: link.text, status: data.status
+          });
+          continue;
+        }
         const lineupLayouts = panels.LineupLayout || {};
         const lineupDomStarters = panels.LineupStarters || {};
         for (const lineup of data.lineups) {
