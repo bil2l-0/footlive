@@ -1,4 +1,4 @@
-name: FootLive AiScore Browser Bot
+name: FootLive 365Scores Browser Bot
 
 on:
   schedule:
@@ -12,7 +12,7 @@ on:
       - '.github/workflows/aiscore-bot.yml'
 
 concurrency:
-  group: footlive-aiscore-scraper
+  group: footlive-365scores-scraper
   cancel-in-progress: false
 
 jobs:
@@ -35,7 +35,7 @@ jobs:
       - name: Install Puppeteer browser
         run: npx puppeteer browsers install chrome
 
-      - name: Scrape AiScore and update FootLive
+      - name: Scrape 365Scores and update FootLive
         env:
           FOOTLIVE_BASE_URL: https://footlive.ethiodeploy.xyz
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
