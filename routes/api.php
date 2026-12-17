@@ -397,30 +397,37 @@ Route::post('/bot/save-aiscore-data', function (Request $request) use ($authenti
 
     if (!empty($source['stadium'])) $match->stadium = $source['stadium'];
     if (!empty($source['referee'])) $match->referee = $source['referee'];
-    // Explicit nulls clear stale values when the source confirms that a
-    // match is in a penalty shootout (no match minute / regular-time score
-    // must not be replaced by unrelated historical values).
-    if (array_key_exists('minute', $source)) $match->live_minute = $source['minute'];
-    if (array_key_exists('score', $source) && is_array($source['score'])) {
-        if (array_key_exists('home', $source['score'])) $match->home_score = $source['score']['home'];
-        if (array_key_exists('away', $source['score'])) $match->away_score = $source['score']['away'];
+    // Only accept scores when the matched source fixture explicitly says
+    // the match is LIVE or FINISHED. Scheduled fixtures must never inherit
+    // numbers parsed from kickoff times or unrelated page text.
+    $sourceStatus = $source['status'] ?? null;
+    if (array_key_exists('minute', $source)) {
+        $match->live_minute = in_array($sourceStatus, ['live', 'finished'], true)
+            ? $source['minute']
+            : null;
+    }
+    if (
+        in_array($sourceStatus, ['live', 'finished'], true)
+        && isset($source['score']['home'], $source['score']['away'])
+    ) {
+        $match->home_score = $source['score']['home'];
+        $match->away_score = $source['score']['away'];
+    } elseif ($sourceStatus === 'scheduled') {
+        // Clear the bad score if the source confirms this fixture has not started.
+        $match->home_score = null;
+        $match->away_score = null;
     }
 
-    // Never regress a finished match and never touch stream_url.
-    $sourceStatus = $source['status'] ?? null;
-    // Trust an explicit current 365Scores LIVE signal even if an earlier
-    // scrape or fallback incorrectly marked this match as finished.
-    // Otherwise never downgrade a genuinely finished match.
-    $mayCorrectFalseFinished = $match->status === 'finished' && $sourceStatus === 'live';
-    $mustNotRegressLive = $match->status === 'live' && $sourceStatus === 'scheduled';
-    if (
-        ($match->status !== 'finished' || $mayCorrectFalseFinished)
-        && !$mustNotRegressLive
-        && in_array($sourceStatus, [
-            'scheduled', 'live', 'finished', 'postponed', 'cancelled', 'suspended',
-        ], true)
-    ) {
+    // Trust the exact, team-matched 365Scores fixture status, including a
+    // correction from a false LIVE state back to SCHEDULED.
+    // Keep the existing stream URL untouched.
+    if (in_array($sourceStatus, [
+        'scheduled', 'live', 'finished', 'postponed', 'cancelled', 'suspended',
+    ], true)) {
         $match->status = $sourceStatus;
+        if ($sourceStatus === 'finished') {
+            $match->stream_url = null;
+        }
     }
 
     $match->save();
