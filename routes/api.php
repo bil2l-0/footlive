@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Artisan;
 use App\Services\TvsiirMatchImporter;
 use App\Models\MatchGame;
-use App\Models\PendingMatch;
 
 $authenticateBot = function (Request $request): bool {
     $token = config('services.footlive.bot_token');
