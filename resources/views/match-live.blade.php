@@ -967,7 +967,7 @@
 
                     $homeRows = $homeLineup ? $buildRows($homeLineup) : null;
                     $awayRows = $awayLineup ? $buildRows($awayLineup) : null;
-                    $singlePitch = $homeRows && $awayRows;
+                    $singlePitch = (bool) ($homeRows || $awayRows);
 
                     $ratingClass = static function ($r) {
                         $r = (float) $r;
@@ -977,13 +977,22 @@
 
                 @if($singlePitch)
                     <div class="mp-pitch-heads">
-                        @foreach([$homeLineup, $awayLineup] as $lu)
+                        @foreach([
+                            ['team' => $h, 'logo' => $homeLogo, 'lineup' => $homeLineup],
+                            ['team' => $a, 'logo' => $awayLogo, 'lineup' => $awayLineup],
+                        ] as $pitchTeam)
                             <div class="mp-pitch-head">
-                                @if(!empty($lu['team']['logo']))<img src="{{ $lu['team']['logo'] }}" alt="" onerror="this.style.display='none'">@endif
+                                @if($pitchTeam['logo'])<img src="{{ $pitchTeam['logo'] }}" alt="" onerror="this.style.display='none'">@endif
                                 <div>
-                                    <b>{{ $lu['team']['name'] ?? 'الفريق' }}</b>
-                                    <span class="mp-formation" dir="ltr">{{ $lu['formation'] ?? '' }}</span>
-                                    @if(!empty($lu['coach']['name']))<div class="mp-coach">المدرب: {{ $lu['coach']['name'] }}</div>@endif
+                                    <b>{{ $pitchTeam['team']->name }}</b>
+                                    @if(!empty($pitchTeam['lineup']['formation']))
+                                        <span class="mp-formation" dir="ltr">{{ $pitchTeam['lineup']['formation'] }}</span>
+                                    @endif
+                                    @if(!empty($pitchTeam['lineup']['coach']['name']))
+                                        <div class="mp-coach">المدرب: {{ $pitchTeam['lineup']['coach']['name'] }}</div>
+                                    @elseif(empty($pitchTeam['lineup']))
+                                        <div class="mp-coach">في انتظار إعلان التشكيلة</div>
+                                    @endif
                                 </div>
                             </div>
                         @endforeach
@@ -995,14 +1004,14 @@
                         <div class="pl-mid"></div>
                         <div class="pl-circle"></div>
 
-                        @if(!empty($homeLineup['team']['logo']))
-                            <img class="pl-logo h" src="{{ $homeLineup['team']['logo'] }}" alt="" onerror="this.style.display='none'">
+                        @if($homeLogo)
+                            <img class="pl-logo h" src="{{ $homeLogo }}" alt="" onerror="this.style.display='none'">
                         @endif
-                        @if(!empty($awayLineup['team']['logo']))
-                            <img class="pl-logo a" src="{{ $awayLineup['team']['logo'] }}" alt="" onerror="this.style.display='none'">
+                        @if($awayLogo)
+                            <img class="pl-logo a" src="{{ $awayLogo }}" alt="" onerror="this.style.display='none'">
                         @endif
 
-                        @foreach([['rows' => $homeRows, 'side' => 'home'], ['rows' => $awayRows, 'side' => 'away']] as $team)
+                        @foreach([['rows' => $homeRows ?? [], 'side' => 'home'], ['rows' => $awayRows ?? [], 'side' => 'away']] as $team)
                             @php $rowCount = count($team['rows']); @endphp
                             @foreach($team['rows'] as $ri => $players)
                                 @php
