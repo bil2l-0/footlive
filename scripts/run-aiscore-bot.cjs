@@ -540,8 +540,27 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         id: idMatch ? idMatch[1] : routeMatch[1],
         url: href,
         text: a.innerText || a.textContent || "",
-        context: [a.parentElement, a.parentElement?.parentElement, a.parentElement?.parentElement?.parentElement]
+        context: [a.parentElement, a.parentElement?.parentElement, a.parentElement?.parentElement?.parentElement, a.parentElement?.parentElement?.parentElement?.parentElement]
           .filter(Boolean).map((n) => n.innerText || "").join(" "),
+        competition: (() => {
+          let node = a;
+          for (let depth = 0; depth < 7 && node; depth++, node = node.parentElement) {
+            const links = [...node.querySelectorAll('a[href]')].filter(x => x !== a && /league|cup|champions|premier|serie|bundesliga|liga|botola|afc|uefa/i.test(x.href + ' ' + (x.innerText || x.textContent || '')));
+            const candidate = links.find(x => (x.innerText || x.textContent || '').trim().length > 2);
+            if (candidate) {
+              const imgs = [...node.querySelectorAll('img')].map(img => ({
+                src: img.currentSrc || img.src || img.getAttribute('data-src') || '',
+                alt: img.alt || img.title || ''
+              })).filter(x => /^https?:/i.test(x.src));
+              return {
+                name: (candidate.innerText || candidate.textContent || '').trim(),
+                url: candidate.href,
+                images: imgs
+              };
+            }
+          }
+          return null;
+        })(),
       };
     }).filter(Boolean));
     // Keep duplicate anchors for a match ID: some 365Scores pages expose a
@@ -549,6 +568,45 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
     const uniqueLinks = links;
     console.log("365Scores homepage diagnostics:", JSON.stringify(pageDiagnostics));
     console.log("365Scores homepage loaded:", page.url(), "match links:", uniqueLinks.length);
+
+    // Enrich SirTV pending fixtures with the competition and country shown on the exact 365Scores fixture card.
+    const pendingResponse = await api("/api/bot/pending-competition-candidates");
+    const pendingMatches = pendingResponse.matches || [];
+    let enrichedPending = 0;
+    for (const pending of pendingMatches) {
+      const fixture = matchLink(uniqueLinks, pending);
+      if (!fixture || !fixture.competition?.name) {
+        console.log("Pending competition not matched on 365Scores:", pending.external_id, pending.home_team_name, "vs", pending.away_team_name);
+        continue;
+      }
+      const competitionText = String(fixture.competition.name).trim();
+      const competitionUrl = String(fixture.competition.url || "");
+      const international = /uefa|champions league|europa league|conference league|world cup|africa cup|afcon|asian cup|copa|libertadores|club world cup|nations league/i.test(competitionText + " " + competitionUrl);
+      const images = fixture.competition.images || [];
+      const competitionLogo = images.find(x => /logo|league|cup|competition/i.test(x.alt))?.src || images[0]?.src || null;
+      const countryFlag = images.find(x => /flag|country/i.test(x.alt))?.src || null;
+      const country = images.find(x => /flag|country/i.test(x.alt))?.alt || null;
+      try {
+        await api("/api/bot/save-pending-competition", {
+          method: "POST",
+          body: JSON.stringify({
+            external_id: pending.external_id,
+            competition_name: competitionText,
+            competition_logo: competitionLogo,
+            country,
+            country_flag: countryFlag,
+            competition_type: international ? "international" : "domestic",
+            source_url: fixture.url,
+            source_match_id: fixture.id
+          })
+        });
+        enrichedPending++;
+        console.log("Enriched pending competition:", pending.external_id, competitionText, international ? "international" : "domestic");
+      } catch (error) {
+        console.log("Pending competition save failed:", pending.external_id, error.message);
+      }
+    }
+    console.log("365Scores pending competition enrichment:", enrichedPending, "/", pendingMatches.length);
 
     const candidateResponse = await api("/api/bot/aiscore-candidates");
     const matches = candidateResponse.matches || [];
