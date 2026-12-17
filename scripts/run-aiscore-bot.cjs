@@ -473,7 +473,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
     // Resolve player and team ownership from the confirmed match lineups.
     // Never parse events from the whole page: it contains other matches and widgets.
     events: extractEvents(
-      [panels.Commentary || "", panels.MatchPage || ""].filter(Boolean).join("\n"),
+      [panels.Match || "", panels.Commentary || "", panels.MatchPage || ""].filter(Boolean).join("\n"),
       match.home_team_name,
       match.away_team_name,
       extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name)
@@ -614,7 +614,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         // Preserve the match page before opening secondary tabs; events are often rendered here.
         panels.MatchPage = await page.evaluate(() => document.body?.innerText || "");
         console.log("Captured initial match page:", panels.MatchPage.length, "characters");
-        const tabNames = ["Stats", "Lineups", "Commentary"];
+        const tabNames = ["Match", "Stats", "Probable Lineups"];
 
         for (const name of tabNames) {
           try {
@@ -643,7 +643,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
             const visibleText = await page.evaluate(() => document.body?.innerText || "");
             visibleSections.push(visibleText);
             panels[name] = visibleText;
-            if (name === "Lineups") {
+            if (name === "Lineups" || name === "Probable Lineups") {
               const teamPanels = {};
               const teamLayouts = {};
               const teamDomStarters = {};
@@ -737,7 +737,8 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                   samplePlayers: layout.players.slice(0, 3),
                 }));
               }
-              if (Object.keys(teamPanels).length) panels.Lineups = teamPanels;
+              if (Object.keys(teamPanels).length) panels.LineupTeamPanels = teamPanels;
+              panels.Lineups = [visibleText, ...Object.values(teamPanels)].filter(Boolean).join("\n");
               panels.LineupLayout = teamLayouts;
               panels.LineupStarters = teamDomStarters;
               panels.LineupFormation = teamFormations;
@@ -811,8 +812,9 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
             minute: event.time?.elapsed, type: event.type, team: event.team?.name,
             player: event.player?.name, detail: event.detail,
           })),
+          matchPanelCharacters: (panels.Match || "").length,
+          matchPanelSample: (panels.Match || "").slice(-2400),
           commentaryCharacters: (panels.Commentary || "").length,
-          commentarySample: (panels.Commentary || "").slice(-1800),
           stadium: !!data.stadium,
           referee: !!data.referee,
           result: result.status,
