@@ -574,7 +574,22 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                     const shirt = lines.find((line) => /^\d{1,2}$/.test(line));
                     const rating = [...lines].reverse().find((line) => /^\d(?:\.\d{1,2})$/.test(line));
                     const r = e.getBoundingClientRect();
-                    return { name, number: shirt ? Number(shirt) : null, rating: rating ? Number(rating) : null, x: r.x + r.width / 2, y: r.y + r.height / 2 };
+                    // Read the player's visible portrait from the same 365Scores player card.
+                    let photo = null;
+                    let card = e;
+                    for (let depth = 0; depth < 5 && card; depth++, card = card.parentElement) {
+                      const candidates = [...card.querySelectorAll("img")];
+                      const portrait = candidates.find((img) => {
+                        const src = img.currentSrc || img.src || img.getAttribute("data-src") || "";
+                        const box = img.getBoundingClientRect();
+                        return /^https?:\/\//i.test(src) && box.width >= 24 && box.height >= 24;
+                      });
+                      if (portrait) {
+                        photo = portrait.currentSrc || portrait.src || portrait.getAttribute("data-src") || null;
+                        break;
+                      }
+                    }
+                    return { name, number: shirt ? Number(shirt) : null, rating: rating ? Number(rating) : null, photo, x: r.x + r.width / 2, y: r.y + r.height / 2 };
                   }).filter((player) => player.name);
                   const foundNames = new Set(players.map((player) => player.name));
                   const missing = names.filter((name) => !foundNames.has(name));
@@ -664,6 +679,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
               name: player.name,
               number: player.number,
               rating: player.rating,
+              photo: player.photo || null,
               pos: null,
               grid: player.grid,
             }));
