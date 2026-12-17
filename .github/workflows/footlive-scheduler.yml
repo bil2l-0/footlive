@@ -19,4 +19,4 @@ jobs:
             --request POST \
             --header "Authorization: Bearer ${FOOTLIVE_BOT_TOKEN}" \
             --header "Accept: application/json" \
-            https://footlive.ethiodeploy.app/api/bot/run-scheduler
+            https://footlive.ethiodeploy.xyz/api/bot/run-scheduler
