@@ -11,6 +11,6 @@ Artisan::command('inspire', function () {
 
 // API-Football is the single source for match results and match details.
 Schedule::command('footlive:update-statistics')
-    ->everyFiveMinutes()
+    ->everyMinute()
     ->withoutOverlapping();
 
