@@ -227,7 +227,7 @@
         if ($type === 'Goal') {
             if (!empty($event['own_goal']) || str_contains($detail, 'own goal')) return '🔴';
             if (!empty($event['penalty']) || str_contains($detail, 'penalty')) return '🟢';
-            return '⚪';
+            return '⚽';
         }
         if ($type === 'Card') {
             return (($event['card'] ?? null) === 'Red' || str_contains($detail, 'red') || str_contains($detail, 'sent off')) ? '🟥' : '🟨';
@@ -251,7 +251,10 @@
             };
         }
         if ($type === 'Card') {
-            return str_contains($detail, 'Red') ? 'بطاقة حمراء' : 'بطاقة صفراء';
+            $lower = mb_strtolower($detail);
+            return (($event['card'] ?? null) === 'Red' || str_contains($lower, 'red') || str_contains($lower, 'sent off'))
+                ? 'بطاقة حمراء'
+                : 'بطاقة صفراء';
         }
         if ($type === 'subst') return 'تبديل';
         if ($type === 'Var') return 'تقنية الفيديو (VAR)';
@@ -1068,8 +1071,10 @@
                                     @php $pl = $p['player'] ?? []; @endphp
                                     <div class="mp-pl">
                                         <span class="mp-num">{{ $pl['number'] ?? '-' }}</span>
-                                        @if(!empty($pl['id']))
-                                            <img src="https://media.api-sports.io/football/players/{{ $pl['id'] }}.png" alt="" loading="lazy" onerror="this.style.display='none'">
+                                        @if(!empty($pl['photo']))
+                                            <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
+                                        @elseif(!empty($pl['id']))
+                                            <img src="https://media.api-sports.io/football/players/{{ $pl['id'] }}.png" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" onerror="this.remove()">
                                         @endif
                                         <span class="nm">{{ $pl['name'] ?? 'لاعب' }}
                                             @if(!empty($pl['pos']))<span class="pos">({{ $pl['pos'] }})</span>@endif
@@ -1120,21 +1125,18 @@
                                 </div>
                                 <div class="ic">{{ $eventIcon($event) }}</div>
                                 <div>
-                                    <div class="who">
-                                        @if(!empty($event['player']['name']))
-                                            {{ $event['player']['name'] }}
-                                        @else
-                                            {{ $eventLabel($event) }}
+                                    @if(($event['type'] ?? '') === 'subst')
+                                        <div class="who">🔄 تبديل</div>
+                                        <div class="mp-player-out">{{ $event['player']['name'] ?? 'اللاعب الخارج' }}</div>
+                                        @if(!empty($event['assist']['name']))
+                                            <div class="mp-player-in">{{ $event['assist']['name'] }}</div>
                                         @endif
-                                        @if(($event['type'] ?? '') === 'subst')
-                                            <span class="mp-player-out">— {{ $event['player']['name'] ?? 'لاعب' }}</span>
-                                            @if(!empty($event['assist']['name']))
-                                                <span class="mp-player-in">+ {{ $event['assist']['name'] }}</span>
-                                            @endif
-                                        @elseif(!empty($event['player']['name']))
-                                            — {{ $eventLabel($event) }}
-                                        @endif
-                                    </div>
+                                    @else
+                                        <div class="who">
+                                            {{ $event['player']['name'] ?? $eventLabel($event) }}
+                                            @if(!empty($event['player']['name'])) — {{ $eventLabel($event) }} @endif
+                                        </div>
+                                    @endif
                                     @if(!empty($event['comments']) || (($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name'])))
                                         <div class="sub">
                                             @if(($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name']))
