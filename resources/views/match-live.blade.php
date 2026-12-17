@@ -132,8 +132,9 @@
         $eventTeam = trim((string) data_get($event, 'team.name', ''));
         return $eventTeam !== '' && mb_strtolower($eventTeam) === mb_strtolower(trim($teamName));
     };
-    $homeEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $h->name))->sortBy(fn ($event) => (int) data_get($event, 'time.elapsed', 0))->values();
-    $awayEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $a->name))->sortBy(fn ($event) => (int) data_get($event, 'time.elapsed', 0))->values();
+    $eventSortKey = static fn ($event) => ((int) data_get($event, 'time.elapsed', 0) * 1000) + (int) data_get($event, 'time.extra', 0);
+    $homeEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $h->name))->sortBy($eventSortKey)->values();
+    $awayEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $a->name))->sortBy($eventSortKey)->values();
     $unassignedEvents = $events->reject(fn ($event) => $eventBelongsTo($event, $h->name) || $eventBelongsTo($event, $a->name))->values();
 
     // الإحصائيات المطلوبة؛ القيم التي لا يرسلها المصدر تظهر كـ غير متوفر.
