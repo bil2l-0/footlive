@@ -333,37 +333,46 @@ function extractLineups(panel, homeName, awayName) {
   return result;
 }
 function extractEvents(text, homeName, awayName) {
-  const lines = text.replace(/\u00a0/g, " ").split(/\n+/).map(x => x.trim()).filter(Boolean);
+  const lines = String(text || "").replace(/\u00a0/g, " ").split(/\n+/).map(x => x.trim()).filter(Boolean);
   const events = [];
   const seen = new Set();
   const isMinute = (line) => {
     const m = line.match(/^(?:\+\s*)?(\d{1,3})\s*(?:'|′|’)(?:\s*\+\s*\d+)?$/);
     return m ? Number(m[1]) : null;
   };
+  const isNoise = (line) => /^(?:Commentary|Live|All|Top|Halftime|Fulltime|Match Events|Key Players|See All|Timeline)$/i.test(line)
+    || /^\d{1,3}$/.test(line);
+  const eventPattern = /\b(goal|scor(?:e|ed|ing)?|own goal|penalt(?:y|ies)|missed|saved|yellow card|red card|booked|sent off|foul|substitut(?:ion|ed)|replaced|offside|corner|save|var|video assistant|assist|kick[- ]off)\b/i;
+
   for (let i = 0; i < lines.length; i++) {
     const minute = isMinute(lines[i]);
     if (minute === null || minute > 150) continue;
-    const following = [];
-    for (let j = i + 1; j < Math.min(lines.length, i + 5); j++) {
+
+    // A timeline event belongs only to the text after its own minute marker.
+    // Never pull preceding lines: they may belong to the previous event/team.
+    const block = [];
+    for (let j = i + 1; j < lines.length && block.length < 6; j++) {
       if (isMinute(lines[j]) !== null) break;
-      if (/^(?:Commentary|Live|All|Top|Halftime|Match Events|Key Players|See All)$/i.test(lines[j])) continue;
-      if (/^\d{1,3}$/.test(lines[j])) continue;
-      following.push(lines[j]);
+      if (!isNoise(lines[j])) block.push(lines[j]);
     }
-    const preceding = lines.slice(Math.max(0, i - 2), i);
-    const eventLines = [...preceding, ...following].filter(x => /\b(goal|scor|foul|card|substitut|penalt|offside|corner|save|miss|var|kick|assist|yellow|red)\b/i.test(x) || preceding.includes(x));
-    const detail = eventLines.slice(-3).join(" / ") || following.slice(0, 2).join(" / ");
-    if (!detail || detail.length < 3) continue;
-    const key = minute + "|" + detail.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
+
+    const relevant = block.filter(line => eventPattern.test(line));
+    if (!relevant.length) continue;
+    const detail = relevant.join(" / ").replace(/\s+/g, " ").trim();
+    if (detail.length < 3) continue;
+
+    const teamName = teamMatches(detail, homeName) ? homeName
+      : (teamMatches(detail, awayName) ? awayName : null);
     const lower = detail.toLowerCase();
     let type = "Other";
-    if (/\b(goal|scored|scores|own goal)\b/.test(lower)) type = "Goal";
-    else if (/\b(yellow card|red card|booked)\b/.test(lower)) type = "Card";
-    else if (/\b(substitution|substituted|replaced)\b/.test(lower)) type = "subst";
-    else if (/\b(var|video assistant)\b/.test(lower)) type = "Var";
-    const teamName = teamMatches(detail, homeName) ? homeName : (teamMatches(detail, awayName) ? awayName : null);
+    if (/\b(goal|scored|scores|own goal)\b/i.test(lower)) type = "Goal";
+    else if (/\b(yellow card|red card|booked|sent off)\b/i.test(lower)) type = "Card";
+    else if (/\b(substitution|substituted|replaced)\b/i.test(lower)) type = "subst";
+    else if (/\b(var|video assistant)\b/i.test(lower)) type = "Var";
+
+    const key = minute + "|" + (teamName || "") + "|" + detail.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
     events.push({
       time: { elapsed: minute, extra: null },
       type,
@@ -372,13 +381,13 @@ function extractEvents(text, homeName, awayName) {
       team: { name: teamName },
       comments: null,
       own_goal: /\bown goal\b/i.test(detail),
-      penalty: /\bpenalt\b/i.test(detail),
+      penalty: /\bpenalt/i.test(detail),
       missed_penalty: /\b(penalty|pen\.)\b.*\b(missed|saved|miss)\b/i.test(detail),
     });
   }
-  return events;
-}
 
+  return events.sort((a, b) => (a.time?.elapsed ?? 0) - (b.time?.elapsed ?? 0));
+}
 function parseMatch(text, url, id, match, fixtureText, panels = {}) {
   const normalizedText = text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
   const status = extractStatus(normalizedText, match, fixtureText);
