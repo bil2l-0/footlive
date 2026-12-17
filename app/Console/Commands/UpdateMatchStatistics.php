@@ -13,7 +13,7 @@ class UpdateMatchStatistics extends Command
 {
     protected $signature = 'footlive:update-statistics';
 
-    protected $description = 'Smart API-Football statistics updater';
+    protected $description = 'API-Football match results, statistics, events and lineups updater';
 
     public function handle(ApiFootballService $api): int
     {
