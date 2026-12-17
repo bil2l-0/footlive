@@ -219,7 +219,9 @@ function extractStatus(_pageText, match, fixtureText) {
   const header = extractFixtureHeader(fixtureText, match);
   if (!header) return null;
   if (/\b(After Penalties|Just Ended|Ended|Finished|Full Time|FT)\b/i.test(header)) return "finished";
-  if (/\b(Penalties|Penalty Shootout|\d{1,3}:\d{2}|\d{1,3}\s*(?:'|′|’)|Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\b/i.test(header)) return "live";
+  // A clock such as 20:00 on a fixture card is kickoff time, not a live match clock.
+  // 365Scores displays match elapsed time with a prime (e.g. 45'), or explicit live labels.
+  if (/\b(Penalties|Penalty Shootout|\d{1,3}\s*(?:'|′|’)|Halftime|Half Time|HT|Live|In Play|1st Half|2nd Half|Extra Time)\b/i.test(header)) return "live";
   if (/\b(Postponed)\b/i.test(header)) return "postponed";
   if (/\b(Suspended)\b/i.test(header)) return "suspended";
   if (/\b(Cancelled|Canceled)\b/i.test(header)) return "cancelled";
@@ -378,14 +380,20 @@ function extractEvents(text, homeName, awayName) {
 
 function parseMatch(text, url, id, match, fixtureText, panels = {}) {
   const normalizedText = text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
+  const status = extractStatus(normalizedText, match, fixtureText);
+  // Never persist a score from a scheduled/unknown fixture card.
+  // This prevents kickoff times or unrelated numbers from becoming results.
+  const score = ["live", "finished"].includes(status)
+    ? extractScore(normalizedText, match, fixtureText)
+    : null;
   return {
     source: "365scores",
     source_url: url,
     source_match_id: id,
     raw_text: normalizedText.slice(0, 30000),
-    status: extractStatus(normalizedText, match, fixtureText),
-    score: extractScore(normalizedText, match, fixtureText),
-    penalty_score: extractPenaltyScore(fixtureText, match),
+    status,
+    score,
+    penalty_score: status === "finished" ? extractPenaltyScore(fixtureText, match) : null,
     minute: (() => { const header = extractMatchHeader(normalizedText, match, fixtureText); const clock = header.match(/\b(\d{1,3}):\d{2}\b/); return clock ? Number(clock[1]) : extractMinute(header); })(),
     stadium: firstLabel(normalizedText, "Venue") || firstLabel(normalizedText, "Stadium") || (() => { const lines = normalizedText.split("\n").map(x => x.trim()).filter(Boolean); const i = lines.findIndex(x => /^Referee:?$/i.test(x)); const value = i >= 0 ? lines.slice(i + 1).find(x => x && !/^Capacity:/i.test(x) && !/^(Predictions|Head to Head|Match Info)$/i.test(x)) : null; return value || null; })(),
     referee: firstLabel(normalizedText, "Referee"),
