@@ -118,6 +118,16 @@
         $events = collect($apiData['events'] ?? []);
     }
 
+    // Split the match timeline into the two teams. Events without a confirmed
+    // team stay in a separate group instead of being incorrectly assigned.
+    $eventBelongsTo = static function ($event, $teamName) {
+        $eventTeam = trim((string) data_get($event, 'team.name', ''));
+        return $eventTeam !== '' && mb_strtolower($eventTeam) === mb_strtolower(trim($teamName));
+    };
+    $homeEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $h->name))->sortBy(fn ($event) => (int) data_get($event, 'time.elapsed', 0))->values();
+    $awayEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $a->name))->sortBy(fn ($event) => (int) data_get($event, 'time.elapsed', 0))->values();
+    $unassignedEvents = $events->reject(fn ($event) => $eventBelongsTo($event, $h->name) || $eventBelongsTo($event, $a->name))->values();
+
     // الإحصائيات المطلوبة؛ القيم التي لا يرسلها المصدر تظهر كـ غير متوفر.
     $statRows = [
         ['key' => 'Ball Possession', 'label' => 'الاستحواذ',            'pct' => true],
@@ -207,7 +217,7 @@
         $type = $event['type'] ?? '';
         $detail = $event['detail'] ?? '';
         if ($type === 'Goal') return '⚽';
-        if ($type === 'Card') return str_contains($detail, 'Red') ? '🟥' : '🟨';
+        if ($type === 'Card') return str_contains(mb_strtolower($detail), 'red') ? '🟥' : '🟨';
         if ($type === 'subst') return '🔄';
         if ($type === 'Var') return '📺';
         return '•';
@@ -651,6 +661,10 @@
     padding: 9px 0; border-bottom: 1px solid var(--mp-line); font-size: 13px;
 }
 .mp-ev:last-child { border-bottom: 0; }
+.mp-event-team { margin: 14px 0 18px; }
+.mp-event-team-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 4px; border: 1px solid var(--mp-line); border-radius: 12px; background: var(--mp-card-2); font-weight: 900; }
+.mp-event-team-head img { width: 30px; height: 30px; object-fit: contain; }
+.mp-event-team-head .ph { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--mp-bg); }
 .mp-ev .min { color: var(--mp-green); font-weight: 900; }
 .mp-ev .ic { font-size: 22px; text-align: center; }
 .mp-ev .who { font-weight: 800; }
@@ -1061,32 +1075,67 @@
             </div>
 
             @if($events->isNotEmpty())
-                @foreach($events as $event)
-                    <div class="mp-ev">
-                        <div class="min">
-                            {{ $event['time']['elapsed'] ?? '?' }}'@if(!empty($event['time']['extra']))+{{ $event['time']['extra'] }}@endif
+                @foreach([
+                    ['name' => $h->name, 'logo' => $homeLogo, 'events' => $homeEvents],
+                    ['name' => $a->name, 'logo' => $awayLogo, 'events' => $awayEvents],
+                ] as $teamGroup)
+                    <div class="mp-event-team">
+                        <div class="mp-event-team-head">
+                            @if($teamGroup['logo'])
+                                <img src="{{ $teamGroup['logo'] }}" alt="{{ $teamGroup['name'] }}">
+                            @else
+                                <span class="ph">{{ mb_substr($teamGroup['name'], 0, 1) }}</span>
+                            @endif
+                            <span>{{ $teamGroup['name'] }}</span>
                         </div>
-                        <div class="ic">{{ $eventIcon($event) }}</div>
-                        <div>
-                            <div class="who">
-                                {{ $eventLabel($event) }}
-                                @if(($event['type'] ?? '') === 'subst')
-                                    — خروج: {{ $event['player']['name'] ?? '' }}
-                                    @if(!empty($event['assist']['name'])) / دخول: {{ $event['assist']['name'] }} @endif
-                                @elseif(!empty($event['player']['name']))
-                                    — {{ $event['player']['name'] }}
-                                @endif
+                        @forelse($teamGroup['events'] as $event)
+                            <div class="mp-ev">
+                                <div class="min">
+                                    {{ $event['time']['elapsed'] ?? '?' }}'@if(!empty($event['time']['extra']))+{{ $event['time']['extra'] }}@endif
+                                </div>
+                                <div class="ic">{{ $eventIcon($event) }}</div>
+                                <div>
+                                    <div class="who">
+                                        @if(!empty($event['player']['name']))
+                                            {{ $event['player']['name'] }}
+                                        @else
+                                            {{ $eventLabel($event) }}
+                                        @endif
+                                        @if(($event['type'] ?? '') === 'subst')
+                                            — خروج
+                                            @if(!empty($event['assist']['name'])) / دخول: {{ $event['assist']['name'] }} @endif
+                                        @elseif(!empty($event['player']['name']))
+                                            — {{ $eventLabel($event) }}
+                                        @endif
+                                    </div>
+                                    @if(!empty($event['comments']) || (($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name'])))
+                                        <div class="sub">
+                                            @if(($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name']))
+                                                تمريرة حاسمة: {{ $event['assist']['name'] }}
+                                            @endif
+                                            @if(!empty($event['comments'])) {{ $event['comments'] }} @endif
+                                        </div>
+                                    @endif
+                                </div>
                             </div>
-                            <div class="sub">
-                                {{ $event['team']['name'] ?? '' }}
-                                @if(($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name']))
-                                    • تمريرة حاسمة: {{ $event['assist']['name'] }}
-                                @endif
-                                @if(!empty($event['comments'])) • {{ $event['comments'] }} @endif
-                            </div>
-                        </div>
+                        @empty
+                            <p class="mp-empty">لا توجد أحداث مسجلة لهذا الفريق</p>
+                        @endforelse
                     </div>
                 @endforeach
+
+                @if($unassignedEvents->isNotEmpty())
+                    <div class="mp-event-team">
+                        <div class="mp-event-team-head"><span>⚽</span><span>أحداث غير مصنفة</span></div>
+                        @foreach($unassignedEvents as $event)
+                            <div class="mp-ev">
+                                <div class="min">{{ $event['time']['elapsed'] ?? '?' }}'</div>
+                                <div class="ic">{{ $eventIcon($event) }}</div>
+                                <div class="who">{{ $event['player']['name'] ?? $eventLabel($event) }} — {{ $eventLabel($event) }}</div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
             @else
                 <p class="mp-empty">الأحداث: غير متوفر</p>
             @endif
