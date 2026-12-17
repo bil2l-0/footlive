@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Competition;
 use App\Models\MatchGame;
 use App\Services\ApiFootballService;
 use Illuminate\Console\Command;
@@ -325,27 +326,101 @@ class UpdateMatchStatistics extends Command
                 ->timezone('Africa/Casablanca')
                 ->toDateString();
 
-            $fixtureId = $api->findFixtureIdForTeamsOnDate(
+            $fixture = $api->findFixtureForTeamsOnDate(
                 $date,
                 $match->homeTeam->name,
                 $match->awayTeam->name,
                 $match->competition?->name
             );
 
-            if ($fixtureId) {
-                $match->update([
-                    'api_fixture_id' => $fixtureId,
-                ]);
+            $fixtureId = (int) ($fixture['fixture']['id'] ?? 0);
+
+            if ($fixtureId > 0) {
+                $this->saveCompetitionMetadata($match, $fixture);
+                $match->api_fixture_id = $fixtureId;
+                $match->save();
 
                 $linked++;
 
                 $this->info(
-                    "Linked Admin match {$match->id} => fixture {$fixtureId}"
+                    "Linked Admin match {$match->id} => fixture {$fixtureId}; competition: " .
+                    ($match->competition?->name ?? 'unknown')
                 );
             }
         }
 
         return $linked;
+    }
+
+    /**
+     * حفظ اسم البطولة وشعارها وبلدها اعتماداً على Fixture مؤكد من API-Football.
+     * البطولات المحلية تعرض علم الدولة، أما البطولات الدولية فتعرض شعار البطولة.
+     */
+    private function saveCompetitionMetadata(MatchGame $match, array $fixture): void
+    {
+        $league = $fixture['league'] ?? [];
+
+        $leagueName = trim((string) ($league['name'] ?? ''));
+        $leagueCountry = trim((string) ($league['country'] ?? ''));
+        $leagueLogo = $league['logo'] ?? null;
+        $countryFlag = $league['flag'] ?? null;
+
+        if ($leagueName === '') {
+            return;
+        }
+
+        $homeCountry = trim((string) ($match->homeTeam?->country ?? ''));
+        $awayCountry = trim((string) ($match->awayTeam?->country ?? ''));
+
+        $normalizeCountry = static function (string $country): string {
+            return mb_strtolower(trim(\Illuminate\Support\Str::ascii($country)));
+        };
+
+        $homeCountryKey = $normalizeCountry($homeCountry);
+        $awayCountryKey = $normalizeCountry($awayCountry);
+        $leagueCountryKey = $normalizeCountry($leagueCountry);
+
+        $knownInternationalCountries = [
+            'world',
+            'international',
+            'europe',
+            'asia',
+            'africa',
+            'south america',
+            'north america',
+            'oceania',
+        ];
+
+        $teamsFromDifferentCountries = $homeCountryKey !== '' &&
+            $awayCountryKey !== '' &&
+            $homeCountryKey !== $awayCountryKey;
+
+        $isInternational = in_array(
+            $leagueCountryKey,
+            $knownInternationalCountries,
+            true
+        ) || $teamsFromDifferentCountries;
+
+        $competitionType = $isInternational ? 'international' : 'domestic';
+
+        $competition = $match->competition;
+
+        $values = [
+            'name' => $leagueName,
+            'country' => $leagueCountry !== '' ? $leagueCountry : ($competition?->country),
+            'country_flag' => $countryFlag ?: ($competition?->country_flag),
+            'competition_type' => $competitionType,
+            'logo' => $leagueLogo ?: ($competition?->logo),
+        ];
+
+        if (!$competition) {
+            $competition = Competition::create($values);
+            $match->competition_id = $competition->id;
+            $match->setRelation('competition', $competition);
+        } else {
+            $competition->update($values);
+            $match->setRelation('competition', $competition);
+        }
     }
 
     /**
@@ -456,6 +531,10 @@ class UpdateMatchStatistics extends Command
                 }
 
                 $match = $matchesByFixture->get((int) $fixtureId);
+
+                // Keep competition name, country, flag and logo in sync for
+                // already-linked matches as well as newly linked matches.
+                $this->saveCompetitionMetadata($match, $fixture);
 
                 $apiStatus = $fixture['fixture']['status']['short'] ?? null;
 
