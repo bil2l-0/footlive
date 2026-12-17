@@ -75,13 +75,21 @@
         }
     }
 
-    $hasStats = $homeStats->isNotEmpty() || $awayStats->isNotEmpty();
+    // Missing statistics are displayed as zero, never as "غير متوفر".
+    $hasStats = true;
 
-    // Prefer the current 365Scores lineup; use old API data only when unavailable.
-    $lineups = collect($match->aiscore_data['lineups'] ?? [])->map(function ($team) {
+    // Normalize 365Scores lineup data and attach the trusted local team badges.
+    $lineups = collect($match->aiscore_data['lineups'] ?? [])->map(function ($team) use ($h, $a) {
+        $teamName = trim((string) ($team['team'] ?? 'الفريق'));
+        $isHome = mb_strtolower($teamName) === mb_strtolower(trim($h->name));
+        $isAway = mb_strtolower($teamName) === mb_strtolower(trim($a->name));
         return [
-            'team' => ['name' => $team['team'] ?? 'الفريق'],
+            'team' => [
+                'name' => $teamName,
+                'logo' => $team['logo'] ?? ($isHome ? $h->logo : ($isAway ? $a->logo : null)),
+            ],
             'formation' => $team['formation'] ?? null,
+            'coach' => ['name' => $team['coach'] ?? null],
             'startXI' => collect($team['starters'] ?? [])->map(fn ($player) => [
                 'player' => is_array($player) ? $player : ['name' => $player],
             ])->all(),
@@ -215,9 +223,15 @@
 
     $eventIcon = static function ($event) {
         $type = $event['type'] ?? '';
-        $detail = $event['detail'] ?? '';
-        if ($type === 'Goal') return '⚽';
-        if ($type === 'Card') return str_contains(mb_strtolower($detail), 'red') ? '🟥' : '🟨';
+        $detail = mb_strtolower((string) ($event['detail'] ?? ''));
+        if ($type === 'Goal') {
+            if (!empty($event['own_goal']) || str_contains($detail, 'own goal')) return '🔴';
+            if (!empty($event['penalty']) || str_contains($detail, 'penalty')) return '🟢';
+            return '⚪';
+        }
+        if ($type === 'Card') {
+            return (($event['card'] ?? null) === 'Red' || str_contains($detail, 'red') || str_contains($detail, 'sent off')) ? '🟥' : '🟨';
+        }
         if ($type === 'subst') return '🔄';
         if ($type === 'Var') return '📺';
         return '•';
@@ -756,6 +770,17 @@
         width: min(100vw, 177.7778vh); height: min(100vh, 56.25vw); aspect-ratio: 16 / 9;
     }
 }
+
+<style>
+/* Match event columns: home team on the right, away team on the left. */
+.mp-event-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; direction:ltr; }
+.mp-event-team { margin:0; min-width:0; direction:rtl; }
+.mp-event-team.home { grid-column:2; }
+.mp-event-team.away { grid-column:1; }
+.mp-player-out { color:#fb7185; display:block; }
+.mp-player-in { color:#4ade80; display:block; margin-top:4px; }
+@media (max-width:650px) { .mp-event-columns { grid-template-columns:1fr; } .mp-event-team.home,.mp-event-team.away { grid-column:1; } }
+</style>
 </style>
 @endpush
 
@@ -852,8 +877,8 @@
 
             @foreach($statRows as $row)
                 @php
-                    $hv = $hasStats ? ($homeStats->get($row['key'])['value'] ?? null) : null;
-                    $av = $hasStats ? ($awayStats->get($row['key'])['value'] ?? null) : null;
+                    $hv = $homeStats->get($row['key'])['value'] ?? 0;
+                    $av = $awayStats->get($row['key'])['value'] ?? 0;
 
                     $hn = $toNumber($hv);
                     $an = $toNumber($av);
@@ -862,8 +887,8 @@
                     $hp = $sum > 0 ? round(($hn / $sum) * 100) : 0;
                     $ap = $sum > 0 ? round(($an / $sum) * 100) : 0;
 
-                    $hShow = $hv === null ? 'غير متوفر' : ($row['pct'] ? (int) $hn . '%' : (int) $hn);
-                    $aShow = $av === null ? 'غير متوفر' : ($row['pct'] ? (int) $an . '%' : (int) $an);
+                    $hShow = $row['pct'] ? (int) $hn . '%' : (int) $hn;
+                    $aShow = $row['pct'] ? (int) $an . '%' : (int) $an;
                 @endphp
 
                 <div class="mp-stat">
@@ -875,12 +900,7 @@
                 </div>
             @endforeach
 
-            @unless($hasStats)
-                <div class="mp-note">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
-                    الإحصائيات: غير متوفر
-                </div>
-            @endunless
+
         </section>
 
         {{-- LINEUPS --}}
@@ -898,12 +918,16 @@
                 @php
                     // ترتيب الفريقين: المستضيف أولاً (يُطابق بـ api_team_id ثم بالترتيب)
                     $homeLineup = $lineups->first(function ($l) use ($h) {
-                        return (int) ($l['team']['id'] ?? 0) === (int) ($h->api_team_id ?? -1);
+                        $nameMatches = mb_strtolower(trim((string) data_get($l, 'team.name', ''))) === mb_strtolower(trim($h->name));
+                        $idMatches = $h->api_team_id && (int) data_get($l, 'team.id', 0) === (int) $h->api_team_id;
+                        return $nameMatches || $idMatches;
                     }) ?? $lineups->get(0);
 
                     $awayLineup = $lineups->first(function ($l) use ($a) {
-                        return (int) ($l['team']['id'] ?? 0) === (int) ($a->api_team_id ?? -1);
-                    }) ?? $lineups->get(1);
+                        $nameMatches = mb_strtolower(trim((string) data_get($l, 'team.name', ''))) === mb_strtolower(trim($a->name));
+                        $idMatches = $a->api_team_id && (int) data_get($l, 'team.id', 0) === (int) $a->api_team_id;
+                        return $nameMatches || $idMatches;
+                    }) ?? $lineups->first(fn ($l) => $l !== $homeLineup);
 
                     if ($homeLineup && $awayLineup && $homeLineup === $awayLineup) {
                         $awayLineup = $lineups->get(1);
@@ -1074,12 +1098,13 @@
                 <div></div>
             </div>
 
-            @if($events->isNotEmpty())
+            @if($homeEvents->isNotEmpty() || $awayEvents->isNotEmpty())
+                <div class="mp-event-columns">
                 @foreach([
-                    ['name' => $h->name, 'logo' => $homeLogo, 'events' => $homeEvents],
-                    ['name' => $a->name, 'logo' => $awayLogo, 'events' => $awayEvents],
+                    ['side' => 'home', 'name' => $h->name, 'logo' => $homeLogo, 'events' => $homeEvents],
+                    ['side' => 'away', 'name' => $a->name, 'logo' => $awayLogo, 'events' => $awayEvents],
                 ] as $teamGroup)
-                    <div class="mp-event-team">
+                    <div class="mp-event-team {{ $teamGroup['side'] }}">
                         <div class="mp-event-team-head">
                             @if($teamGroup['logo'])
                                 <img src="{{ $teamGroup['logo'] }}" alt="{{ $teamGroup['name'] }}">
@@ -1102,8 +1127,10 @@
                                             {{ $eventLabel($event) }}
                                         @endif
                                         @if(($event['type'] ?? '') === 'subst')
-                                            — خروج
-                                            @if(!empty($event['assist']['name'])) / دخول: {{ $event['assist']['name'] }} @endif
+                                            <span class="mp-player-out">— {{ $event['player']['name'] ?? 'لاعب' }}</span>
+                                            @if(!empty($event['assist']['name']))
+                                                <span class="mp-player-in">+ {{ $event['assist']['name'] }}</span>
+                                            @endif
                                         @elseif(!empty($event['player']['name']))
                                             — {{ $eventLabel($event) }}
                                         @endif
@@ -1123,21 +1150,9 @@
                         @endforelse
                     </div>
                 @endforeach
-
-                @if($unassignedEvents->isNotEmpty())
-                    <div class="mp-event-team">
-                        <div class="mp-event-team-head"><span>⚽</span><span>أحداث غير مصنفة</span></div>
-                        @foreach($unassignedEvents as $event)
-                            <div class="mp-ev">
-                                <div class="min">{{ $event['time']['elapsed'] ?? '?' }}'</div>
-                                <div class="ic">{{ $eventIcon($event) }}</div>
-                                <div class="who">{{ $event['player']['name'] ?? $eventLabel($event) }} — {{ $eventLabel($event) }}</div>
-                            </div>
-                        @endforeach
-                    </div>
-                @endif
+                </div>
             @else
-                <p class="mp-empty">الأحداث: غير متوفر</p>
+                <p class="mp-empty">لا توجد أحداث مسجلة لهذه المباراة حالياً</p>
             @endif
         </section>
 
@@ -1215,7 +1230,7 @@ document.addEventListener('DOMContentLoaded', function () {
         applyTab();
     });
 
-    const REFRESH_MS = 10 * 60 * 1000;
+    const REFRESH_MS = 60 * 1000;
 
     setInterval(function () {
         if (document.hidden) return;
