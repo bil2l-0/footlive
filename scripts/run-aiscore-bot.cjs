@@ -573,7 +573,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         // Preserve the match page before opening secondary tabs; events are often rendered here.
         panels.MatchPage = await page.evaluate(() => document.body?.innerText || "");
         console.log("Captured initial match page:", panels.MatchPage.length, "characters");
-        const tabNames = ["Stats", "Lineups"];
+        const tabNames = ["Stats", "Lineups", "Commentary"];
 
         for (const name of tabNames) {
           try {
