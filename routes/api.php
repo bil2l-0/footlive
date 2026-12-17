@@ -354,6 +354,22 @@ Route::post('/bot/save-aiscore-data', function (Request $request) use ($authenti
         if ($value === null || $value === '') {
             continue;
         }
+
+        // Lineups are published team-by-team. Merge by team name so a scrape
+        // that sees only one selector never erases the other confirmed XI.
+        if ($key === 'lineups' && !empty($value)) {
+            $mergedLineups = collect($existingSource['lineups'] ?? [])
+                ->keyBy(fn ($lineup) => mb_strtolower(trim((string) ($lineup['team'] ?? ''))));
+            foreach ($value as $lineup) {
+                $teamName = mb_strtolower(trim((string) ($lineup['team'] ?? '')));
+                if ($teamName !== '') {
+                    $mergedLineups->put($teamName, $lineup);
+                }
+            }
+            $existingSource['lineups'] = $mergedLineups->values()->all();
+            continue;
+        }
+
         $existingSource[$key] = $value;
     }
     $match->aiscore_data = $existingSource;
