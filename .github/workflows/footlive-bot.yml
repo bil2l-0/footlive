@@ -29,4 +29,4 @@ jobs:
             -X POST \
             -H "Authorization: Bearer ${BOT_TOKEN}" \
             -H "Accept: application/json" \
-            https://footlive.ethiodeploy.app/api/bot/import-matches
+            https://footlive.ethiodeploy.xyz/api/bot/import-matches
