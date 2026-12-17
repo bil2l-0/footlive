@@ -387,7 +387,26 @@ function extractEvents(text, homeName, awayName, lineups = []) {
     const lower = detail.toLowerCase();
     const playerHits = playerIndex.filter(item => lower.includes(item.name.toLowerCase()));
     const playerHit = playerHits[0] || null;
+
+    // Team badges/names are often separate lines in the 365Scores event feed.
+    const teamFromBlock = block.find(line => {
+      const clean = line.trim();
+      return clean.length > 1 && clean.length < 45
+        && (teamMatches(clean, homeName) || teamMatches(clean, awayName));
+    });
+    let teamFromContext = null;
+    if (teamFromBlock) {
+      teamFromContext = teamMatches(teamFromBlock, homeName) ? homeName : awayName;
+    } else {
+      for (let back = Math.max(0, i - 6); back < i; back++) {
+        const clean = lines[back].trim();
+        if (!clean || clean.length > 45 || minuteMatch(clean)) continue;
+        if (teamMatches(clean, homeName)) { teamFromContext = homeName; break; }
+        if (teamMatches(clean, awayName)) { teamFromContext = awayName; break; }
+      }
+    }
     const teamName = playerHit?.team
+      || teamFromContext
       || (teamMatches(detail, homeName) ? homeName : (teamMatches(detail, awayName) ? awayName : null));
     let type = "Other";
     if (/\b(own goal|goal|scored|scores)\b/i.test(lower)) type = "Goal";
@@ -450,7 +469,12 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
     lineups: extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name),
     // Resolve player and team ownership from the confirmed match lineups.
     // Never parse events from the whole page: it contains other matches and widgets.
-    events: extractEvents(panels.Commentary || panels.MatchPage || "", match.home_team_name, match.away_team_name, extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name)),
+    events: extractEvents(
+      [panels.Commentary || "", panels.MatchPage || ""].filter(Boolean).join("\n"),
+      match.home_team_name,
+      match.away_team_name,
+      extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name)
+    ),
     updated_at: new Date().toISOString(),
   };
 }
@@ -780,6 +804,12 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
           stats: Object.keys(data.statistics),
           lineups: data.lineups.map((team) => ({ team: team.team, formation: team.formation, starters: team.starters.length, substitutes: team.substitutes.length, starterNames: team.starters.map((player) => player.name) })),
           events: data.events.length,
+          eventSamples: data.events.slice(0, 8).map(event => ({
+            minute: event.time?.elapsed, type: event.type, team: event.team?.name,
+            player: event.player?.name, detail: event.detail,
+          })),
+          commentaryCharacters: (panels.Commentary || "").length,
+          commentarySample: (panels.Commentary || "").slice(-1800),
           stadium: !!data.stadium,
           referee: !!data.referee,
           result: result.status,
