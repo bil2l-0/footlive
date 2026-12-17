@@ -606,6 +606,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
               const teamPanels = {};
               const teamLayouts = {};
               const teamDomStarters = {};
+              const teamFormations = {};
               const matchPath = new URL(expectedMatchUrl).pathname;
               for (const teamName of [match.home_team_name, match.away_team_name]) {
                 const switched = await clickLineupTeam(page, teamName, matchPath);
@@ -678,8 +679,12 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                     players: players.map((player) => ({ name: player.name, number: player.number, rating: player.rating, photo: player.photo || null, grid: grid[player.name] || null })),
                   };
                 }, parsedTeam.starters.map((player) => player.name));
+                if (!parsedTeam.formation && layout.rows.length > 1) {
+                  parsedTeam.formation = layout.rows.slice(1).join("-");
+                }
                 teamLayouts[teamName] = layout.grid;
                 teamDomStarters[teamName] = layout.players;
+                teamFormations[teamName] = parsedTeam.formation;
                 console.log("365Scores confirmed team lineup:", JSON.stringify({
                   team: teamName,
                   formation: parsedTeam.formation,
@@ -694,6 +699,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
               if (Object.keys(teamPanels).length) panels.Lineups = teamPanels;
               panels.LineupLayout = teamLayouts;
               panels.LineupStarters = teamDomStarters;
+              panels.LineupFormation = teamFormations;
               if (new URL(page.url()).pathname !== matchPath) {
                 console.log("Rejected lineup capture after leaving match page:", page.url());
                 await page.goto(expectedMatchUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
@@ -731,6 +737,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         const lineupDomStarters = panels.LineupStarters || {};
         for (const lineup of data.lineups) {
           const teamGrid = lineupLayouts[lineup.team] || {};
+          lineup.formation = panels.LineupFormation?.[lineup.team] || lineup.formation || null;
           const domPlayers = lineupDomStarters[lineup.team] || [];
           if (domPlayers.length === 11 && domPlayers.every((player) => player.grid)) {
             lineup.starters = domPlayers.map((player) => ({
