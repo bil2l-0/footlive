@@ -334,61 +334,64 @@ function extractLineups(panel, homeName, awayName) {
   }
   return result;
 }
-function extractEvents(text, homeName, awayName) {
+function extractEvents(text, homeName, awayName, lineups = []) {
   const lines = String(text || "").replace(/\u00a0/g, " ").split(/\n+/).map(x => x.trim()).filter(Boolean);
   const events = [];
   const seen = new Set();
-  const isMinute = (line) => {
-    const m = line.match(/^(?:\+\s*)?(\d{1,3})\s*(?:'|′|’)(?:\s*\+\s*\d+)?$/);
-    return m ? Number(m[1]) : null;
-  };
-  const isNoise = (line) => /^(?:Commentary|Live|All|Top|Halftime|Fulltime|Match Events|Key Players|See All|Timeline)$/i.test(line)
+  const minuteMatch = (line) => line.match(/^(?:\+\s*)?(\d{1,3})\s*(?:'|′|’)(?:\s*\+\s*(\d+))?\s*(.*)$/);
+  const isNoise = (line) => /^(?:Commentary|Live|All|Top|Halftime|Fulltime|Match Events|Key Players|See All|Timeline|Head to Head)$/i.test(line)
     || /^\d{1,3}$/.test(line);
-  const eventPattern = /\b(goal|scor(?:e|ed|ing)?|own goal|penalt(?:y|ies)|missed|saved|yellow card|red card|booked|sent off|foul|substitut(?:ion|ed)|replaced|offside|corner|save|var|video assistant|assist|kick[- ]off)\b/i;
+  const eventPattern = /\b(goal|scor(?:e|ed|ing)?|own goal|penalt(?:y|ies)|missed|saved|yellow card|red card|booked|sent off|foul|substitut(?:ion|ed|ion)|replaced|offside|corner|save|var|video assistant|assist|kick[- ]off)\b/i;
+  const playerIndex = [];
+  for (const lineup of lineups || []) {
+    for (const player of [...(lineup.starters || []), ...(lineup.substitutes || [])]) {
+      const name = typeof player === "string" ? player : player?.name;
+      if (name && String(name).trim().length > 2) playerIndex.push({ name: String(name).trim(), team: lineup.team });
+    }
+  }
+  playerIndex.sort((a, b) => b.name.length - a.name.length);
 
   for (let i = 0; i < lines.length; i++) {
-    const minute = isMinute(lines[i]);
-    if (minute === null || minute > 150) continue;
-
-    // A timeline event belongs only to the text after its own minute marker.
-    // Never pull preceding lines: they may belong to the previous event/team.
+    const first = minuteMatch(lines[i]);
+    if (!first) continue;
+    const minute = Number(first[1]);
+    if (!Number.isFinite(minute) || minute > 150) continue;
+    const extra = first[2] ? Number(first[2]) : null;
     const block = [];
-    for (let j = i + 1; j < lines.length && block.length < 6; j++) {
-      if (isMinute(lines[j]) !== null) break;
+    if (first[3] && !isNoise(first[3])) block.push(first[3]);
+    for (let j = i + 1; j < lines.length && block.length < 8; j++) {
+      if (minuteMatch(lines[j])) break;
       if (!isNoise(lines[j])) block.push(lines[j]);
     }
-
     const relevant = block.filter(line => eventPattern.test(line));
     if (!relevant.length) continue;
     const detail = relevant.join(" / ").replace(/\s+/g, " ").trim();
     if (detail.length < 3) continue;
-
-    const teamName = teamMatches(detail, homeName) ? homeName
-      : (teamMatches(detail, awayName) ? awayName : null);
     const lower = detail.toLowerCase();
+    const playerHit = playerIndex.find(item => lower.includes(item.name.toLowerCase()));
+    const teamName = playerHit?.team
+      || (teamMatches(detail, homeName) ? homeName : (teamMatches(detail, awayName) ? awayName : null));
     let type = "Other";
-    if (/\b(goal|scored|scores|own goal)\b/i.test(lower)) type = "Goal";
+    if (/\b(own goal|goal|scored|scores)\b/i.test(lower)) type = "Goal";
     else if (/\b(yellow card|red card|booked|sent off)\b/i.test(lower)) type = "Card";
     else if (/\b(substitution|substituted|replaced)\b/i.test(lower)) type = "subst";
     else if (/\b(var|video assistant)\b/i.test(lower)) type = "Var";
-
     const key = minute + "|" + (teamName || "") + "|" + detail.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     events.push({
-      time: { elapsed: minute, extra: null },
+      time: { elapsed: minute, extra },
       type,
       detail,
-      player: { name: null },
-      team: { name: teamName },
+      player: { name: playerHit?.name || null },
+      team: { name: teamName || null },
       comments: null,
       own_goal: /\bown goal\b/i.test(detail),
       penalty: /\bpenalt/i.test(detail),
       missed_penalty: /\b(penalty|pen\.)\b.*\b(missed|saved|miss)\b/i.test(detail),
     });
   }
-
-  return events.sort((a, b) => (a.time?.elapsed ?? 0) - (b.time?.elapsed ?? 0));
+  return events.sort((a, b) => (a.time?.elapsed ?? 0) - (b.time?.elapsed ?? 0) || (a.time?.extra ?? 0) - (b.time?.extra ?? 0));
 }
 function parseMatch(text, url, id, match, fixtureText, panels = {}) {
   const normalizedText = text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
@@ -411,8 +414,9 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
     referee: firstLabel(normalizedText, "Referee"),
     statistics: extractStatistics(panels.Stats || ""),
     lineups: extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name),
+    // Resolve player and team ownership from the confirmed match lineups.
     // Never parse events from the whole page: it contains other matches and widgets.
-    events: panels.Commentary ? extractEvents(panels.Commentary, match.home_team_name, match.away_team_name) : [],
+    events: panels.Commentary ? extractEvents(panels.Commentary, match.home_team_name, match.away_team_name, extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name)) : [],
     updated_at: new Date().toISOString(),
   };
 }
