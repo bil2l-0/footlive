@@ -328,8 +328,8 @@ Route::get('/bot/aiscore-candidates', function (Request $request) use ($authenti
         // conversion or imported late. 365Scores itself is the authority for
         // the current match status, so recently finished rows must be rechecked.
         ->whereBetween('starts_at', [
-            now()->subHours(36),
-            now()->addHours(36),
+            now()->subHours(8),
+            now()->addHours(30),
         ])
         // Recheck recently finished matches too: a prior scrape or
         // fallback may have marked a still-live match as finished.
@@ -393,7 +393,20 @@ Route::post('/bot/save-aiscore-data', function (Request $request) use ($authenti
 
     $source = $data['data'];
     $match->aiscore_match_id = $data['aiscore_match_id'];
-    $match->aiscore_data = $source;
+
+    // Keep previously confirmed details when a page/tab is unavailable in a
+    // particular scrape. Empty arrays must not erase valid stats, lineups or events.
+    $existingSource = is_array($match->aiscore_data) ? $match->aiscore_data : [];
+    foreach ($source as $key => $value) {
+        if (in_array($key, ['statistics', 'lineups', 'events'], true) && empty($value)) {
+            continue;
+        }
+        if ($value === null || $value === '') {
+            continue;
+        }
+        $existingSource[$key] = $value;
+    }
+    $match->aiscore_data = $existingSource;
 
     if (!empty($source['stadium'])) $match->stadium = $source['stadium'];
     if (!empty($source['referee'])) $match->referee = $source['referee'];
