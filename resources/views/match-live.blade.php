@@ -507,12 +507,12 @@
 /* ---------- STATS ---------- */
 .mp-stat {
     display: grid;
-    grid-template-columns: 44px 1fr 140px 1fr 44px;
+    grid-template-columns: minmax(76px, .7fr) minmax(0, 1fr) minmax(120px, 1.2fr) minmax(0, 1fr) minmax(76px, .7fr);
     align-items: center;
     gap: 10px;
     margin-bottom: 12px;
 }
-.mp-stat .val { font-weight: 900; font-size: 14px; }
+.mp-stat .val { font-weight: 900; font-size: clamp(10px, 1vw, 14px); white-space: nowrap; }
 .mp-stat .val.away { text-align: left; }
 .mp-stat .lbl { text-align: center; font-size: 13px; font-weight: 700; color: var(--mp-text); }
 .mp-track { height: 7px; border-radius: 10px; background: #14233b; display: flex; overflow: hidden; }
