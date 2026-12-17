@@ -51,80 +51,10 @@
     $homeStats = collect($homeStatistics['statistics'] ?? [])->keyBy('type');
     $awayStats = collect($awayStatistics['statistics'] ?? [])->keyBy('type');
 
-    // Keep API stats when present, but fill any missing values from 365Scores.
-    // This matters for individual rows such as red cards when API data is partial.
-    $koraStats = $match->aiscore_data['statistics'] ?? [];
-    $koraStatMap = [
-        'Ball Possession' => 'possession',
-        'Total Shots' => 'shots',
-        'Shots on Goal' => 'shots_on_target',
-        'Corner Kicks' => 'corners',
-        'Fouls' => 'fouls',
-        'Yellow Cards' => 'yellow_cards',
-        'Red Cards' => 'red_cards',
-    ];
-    foreach ($koraStatMap as $label => $key) {
-        if (!isset($koraStats[$key])) continue;
-        $homeItem = $homeStats->get($label);
-        $awayItem = $awayStats->get($label);
-        if (!is_array($homeItem) || !array_key_exists('value', $homeItem) || $homeItem['value'] === null) {
-            $homeStats->put($label, ['value' => $koraStats[$key]['home'] ?? null]);
-        }
-        if (!is_array($awayItem) || !array_key_exists('value', $awayItem) || $awayItem['value'] === null) {
-            $awayStats->put($label, ['value' => $koraStats[$key]['away'] ?? null]);
-        }
-    }
-
-    // Missing statistics are displayed as zero, never as "غير متوفر".
-    $hasStats = true;
-
-    // Normalize 365Scores lineup data and attach the trusted local team badges.
-    $lineups = collect($match->aiscore_data['lineups'] ?? [])->map(function ($team) use ($h, $a) {
-        $teamName = trim((string) ($team['team'] ?? 'الفريق'));
-        $isHome = mb_strtolower($teamName) === mb_strtolower(trim($h->name));
-        $isAway = mb_strtolower($teamName) === mb_strtolower(trim($a->name));
-        return [
-            'team' => [
-                'name' => $teamName,
-                'logo' => $team['logo'] ?? ($isHome ? $h->logo : ($isAway ? $a->logo : null)),
-            ],
-            'formation' => $team['formation'] ?? null,
-            'coach' => ['name' => $team['coach'] ?? null],
-            'startXI' => collect($team['starters'] ?? [])->map(fn ($player) => [
-                'player' => is_array($player) ? $player : ['name' => $player],
-            ])->all(),
-            'substitutes' => collect($team['substitutes'] ?? [])->map(fn ($player) => [
-                'player' => is_array($player) ? $player : ['name' => $player],
-            ])->all(),
-        ];
-    });
-    if ($lineups->isEmpty()) {
-        $lineups = collect($apiData['lineups'] ?? []);
-    }
-
-    // Prefer current 365Scores events; old API data is only a fallback.
-    $events = collect($match->aiscore_data['events'] ?? [])->map(function ($event) {
-            if (is_array($event)) {
-                return $event;
-            }
-
-            $line = preg_replace('/^\\d+\\.\\s*/u', '', (string) $event) ?? (string) $event;
-            $minute = null;
-            if (preg_match('/^(\\d{1,3})\\s*(?:\\x{27}|\\x{2032}|\\x{2019})\\s*(.*)$/u', $line, $parts)) {
-                $minute = (int) $parts[1];
-                $line = trim($parts[2]);
-            }
-
-            return [
-                'time' => ['elapsed' => $minute],
-                'type' => 'AiScore',
-                'detail' => $line,
-                'player' => ['name' => null],
-            ];
-        });
-    if ($events->isEmpty()) {
-        $events = collect($apiData['events'] ?? []);
-    }
+    // API-Football is the only source for match statistics, lineups and events.
+    $hasStats = $homeStats->isNotEmpty() || $awayStats->isNotEmpty();
+    $lineups = collect($apiData['lineups'] ?? []);
+    $events = collect($apiData['events'] ?? []);
 
     // Split the match timeline into the two teams. Events without a confirmed
     // team stay in a separate group instead of being incorrectly assigned.
@@ -209,7 +139,7 @@
     $na = 'غير متوفر';
     $homeScore = $match->home_score ?? 0;
     $awayScore = $match->away_score ?? 0;
-    $penaltyScore = $match->aiscore_data['penalty_score'] ?? null;
+    $penaltyScore = $apiData['fixture']['score']['penalty'] ?? null;
 
     // ---------- معلومات المباراة ----------
 
