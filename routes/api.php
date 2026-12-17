@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Artisan;
 use App\Services\TvsiirMatchImporter;
 use App\Models\MatchGame;
+use App\Models\PendingMatch;
 
 $authenticateBot = function (Request $request): bool {
     $token = config('services.footlive.bot_token');
@@ -60,7 +61,7 @@ Route::get('/bot/pending-competition-candidates', function (Request $request) us
         return response()->json(['message' => 'Unauthorized'], 401);
     }
 
-    $matches = \\App\\Models\\PendingMatch::query()
+    $matches = PendingMatch::query()
         ->where('review_status', 'pending')
         ->whereBetween('starts_at', [now()->subHours(8), now()->addDays(2)])
         ->where(function ($query) {
@@ -100,7 +101,7 @@ Route::post('/bot/save-pending-competition', function (Request $request) use ($a
         'source_match_id' => ['nullable', 'string', 'max:100'],
     ]);
 
-    $pending = \\App\\Models\\PendingMatch::where('external_id', $data['external_id'])
+    $pending = PendingMatch::where('external_id', $data['external_id'])
         ->where('review_status', 'pending')
         ->firstOrFail();
 
