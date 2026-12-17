@@ -387,6 +387,9 @@ function extractEvents(text, homeName, awayName, lineups = []) {
     const lower = detail.toLowerCase();
     const playerHits = playerIndex.filter(item => lower.includes(item.name.toLowerCase()));
     const playerHit = playerHits[0] || null;
+    // When a team lineup has not been published yet, the commentary sentence
+    // itself still commonly starts with the player's name ("Ruiz lets fly...").
+    const inferredPlayer = detail.match(/^(?:goal!?\s*)?([A-ZÀ-ÖØ-Þ][\p{L}'’. -]{1,38}?)\s+(?:scores?|scored|shoots?|lets fly|fires|hits|heads|is booked|receives|is shown|misses|missed|replaces|comes on|came on|is substituted|was substituted)\b/u)?.[1]?.trim() || null;
 
     // Team badges/names are often separate lines in the 365Scores event feed.
     const teamFromBlock = block.find(line => {
@@ -434,7 +437,7 @@ function extractEvents(text, homeName, awayName, lineups = []) {
       time: { elapsed: minute, extra },
       type,
       detail,
-      player: { name: outgoing || playerHit?.name || null },
+      player: { name: outgoing || playerHit?.name || inferredPlayer || null },
       assist: incoming ? { name: incoming } : null,
       team: { name: teamName || null },
       comments: null,
