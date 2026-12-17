@@ -144,7 +144,7 @@
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isScheduled = in_array($status, $scheduledStatuses, true);
     $isFinished = in_array($status, $finishedStatuses, true);
-    $isLive = in_array($status, $liveStatuses, true) || ($hasStream && $kickoffReached);
+    $isLive = $hasStream && $kickoffReached && !$isFinished;
     $isReady = $hasStream && !$kickoffReached && !$isFinished;
 
     if ($isReady) {
