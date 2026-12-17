@@ -35,7 +35,7 @@ async function clickLineupTeam(page, teamName, expectedPath) {
 }
 
 async function clickMatchTab(page, label) {
-  const ids = { Match: "match", Stats: "stats", Lineups: "lineups", Commentary: "commentary", Trends: "trends", News: "news" };
+  const ids = { Match: "match", Stats: "stats", Lineups: "lineups", "Probable Lineups": "lineups", Commentary: "commentary", Trends: "trends", News: "news" };
   const key = ids[label];
   if (!key) return { clicked: false, reason: "unsupported match tab" };
   return page.evaluate((tabKey, tabLabel) => {
@@ -550,7 +550,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         const visibleSections = [];
         const panels = {};
         const expectedMatchUrl = link.url;
-        const tabNames = ["Stats", "Lineups", "Commentary"];
+        const tabNames = ["Stats", "Probable Lineups", "Match"];
 
         for (const name of tabNames) {
           try {
@@ -578,8 +578,8 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
             }
             const visibleText = await page.evaluate(() => document.body?.innerText || "");
             visibleSections.push(visibleText);
-            panels[name] = visibleText;
-            if (name === "Lineups") {
+            panels[name === "Probable Lineups" ? "Lineups" : name === "Match" ? "Commentary" : name] = visibleText;
+            if (name === "Probable Lineups") {
               const teamPanels = {};
               const teamLayouts = {};
               const teamDomStarters = {};
@@ -678,7 +678,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
               }
             }
             console.log("Captured match-page tab:", name, "characters:", visibleText.length, "URL:", page.url());
-            if (name === "Stats" || name === "Lineups" || name === "Commentary") {
+            if (name === "Stats" || name === "Probable Lineups" || name === "Match") {
               console.log("Match Stats text sample:", visibleText.slice(-3500));
             }
           } catch (tabError) {
