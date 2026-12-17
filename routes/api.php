@@ -53,6 +53,77 @@ Route::post('/bot/import-matches', function (
     }
 });
 
+
+// Pending fixtures awaiting 365Scores competition enrichment.
+Route::get('/bot/pending-competition-candidates', function (Request $request) use ($authenticateBot) {
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $matches = \\App\\Models\\PendingMatch::query()
+        ->where('review_status', 'pending')
+        ->whereBetween('starts_at', [now()->subHours(8), now()->addDays(2)])
+        ->where(function ($query) {
+            $query->whereNull('competition_name')
+                ->orWhereNull('country_flag')
+                ->orWhereNull('competition_type');
+        })
+        ->orderBy('starts_at')
+        ->limit(150)
+        ->get();
+
+    return response()->json([
+        'status' => 'success',
+        'matches' => $matches->map(fn ($match) => [
+            'external_id' => $match->external_id,
+            'home_team_name' => $match->home_team_name,
+            'away_team_name' => $match->away_team_name,
+            'starts_at' => $match->starts_at?->toIso8601String(),
+            'source_url' => $match->source_url,
+        ])->values(),
+    ]);
+});
+
+Route::post('/bot/save-pending-competition', function (Request $request) use ($authenticateBot) {
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $data = $request->validate([
+        'external_id' => ['required', 'string', 'max:100', 'exists:pending_matches,external_id'],
+        'competition_name' => ['required', 'string', 'max:190'],
+        'competition_logo' => ['nullable', 'url', 'max:2000'],
+        'country' => ['nullable', 'string', 'max:100'],
+        'country_flag' => ['nullable', 'url', 'max:2000'],
+        'competition_type' => ['required', 'in:domestic,international'],
+        'source_url' => ['nullable', 'url', 'max:1000'],
+        'source_match_id' => ['nullable', 'string', 'max:100'],
+    ]);
+
+    $pending = \\App\\Models\\PendingMatch::where('external_id', $data['external_id'])
+        ->where('review_status', 'pending')
+        ->firstOrFail();
+
+    $raw = is_array($pending->raw_data) ? $pending->raw_data : [];
+    $raw['365scores_competition'] = [
+        'source_match_id' => $data['source_match_id'] ?? null,
+        'source_url' => $data['source_url'] ?? null,
+        'matched_at' => now()->toIso8601String(),
+    ];
+
+    $pending->update([
+        'competition_name' => $data['competition_name'],
+        'competition_source_name' => $data['competition_name'],
+        'competition_logo' => $data['competition_type'] === 'international' ? ($data['competition_logo'] ?? null) : null,
+        'country' => $data['country'] ?? null,
+        'country_flag' => $data['country_flag'] ?? null,
+        'competition_type' => $data['competition_type'],
+        'raw_data' => $raw,
+    ]);
+
+    return response()->json(['status' => 'success', 'external_id' => $pending->external_id]);
+});
+
 // Get eligible matches for SirTV bot
 Route::get('/bot/stream-candidates', function (
     Request $request
