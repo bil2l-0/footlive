@@ -52,11 +52,24 @@ async function clickMatchTab(page, label) {
       if (!target && visible(root) && exact(root)) target = root;
     }
     if (!target) {
-      target = [...document.querySelectorAll('[class*="navigation-tabs_button"],[role="tab"],button,a')]
-        .find(e => visible(e) && exact(e)) || null;
+      const tabCandidates = [...document.querySelectorAll('[class*="navigation-tabs"],[role="tab"],button,a,[tabindex]')]
+        .filter(e => visible(e));
+      target = tabCandidates.find(e => exact(e)) || null;
+      if (!target) {
+        target = tabCandidates.find(e => {
+          const label = (e.innerText || e.textContent || "").trim().replace(/\\s+/g, " ").toLowerCase();
+          return label.length <= 40 && label.includes(tabLabel.toLowerCase());
+        }) || null;
+      }
     }
-    if (!target) return { clicked: false, reason: "exact match tab control not found" };
-    const clickable = target.closest('[role="tab"],button,a') || target;
+    if (!target) {
+      const diagnostics = [...document.querySelectorAll('[class*="navigation-tabs"],[role="tab"],button,a,[tabindex]')]
+        .filter(visible)
+        .map(e => (e.innerText || e.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 60))
+        .filter(Boolean).slice(0, 30);
+      return { clicked: false, reason: "match tab control not found", candidates: diagnostics };
+    }
+    const clickable = target.closest('[class*="navigation-tabs_button"],[role="tab"],button,a') || target;
     clickable.scrollIntoView({ block: "center", inline: "center" });
     clickable.click();
     return { clicked: true, tag: clickable.tagName, role: clickable.getAttribute("role"), className: String(clickable.className || "") };
