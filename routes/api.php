@@ -188,9 +188,16 @@ Route::post('/bot/save-stream', function (
         $match->starts_at &&
         $match->starts_at->lte(now())
     ) {
-        $match->status = 'live';
-        $match->home_score ??= 0;
-        $match->away_score ??= 0;
+        // Initialize the score only at the moment SirTV first confirms LIVE.
+        // Later 365Scores updates must not be overwritten by repeated SirTV checks.
+        if ($match->status !== 'live') {
+            $match->status = 'live';
+            $match->home_score = 0;
+            $match->away_score = 0;
+        } else {
+            $match->home_score ??= 0;
+            $match->away_score ??= 0;
+        }
     }
 
     $match->save();
@@ -229,11 +236,17 @@ Route::post('/bot/update-match-statuses', function (
         // SirTV can mark a match LIVE only when its player URL exists
         // and kickoff has arrived. This scheduler never marks matches finished.
         if ($match->status !== 'live') {
+            // Set a clean 0-0 score once, when SirTV first moves the match to LIVE.
             $match->status = 'live';
+            $match->home_score = 0;
+            $match->away_score = 0;
+            $match->save();
+            $updated++;
+        } elseif ($match->home_score === null || $match->away_score === null) {
+            // Fill missing scores without overwriting a score already supplied by 365Scores.
             $match->home_score ??= 0;
             $match->away_score ??= 0;
             $match->save();
-            $updated++;
         }
         $live++;
     }
