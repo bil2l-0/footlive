@@ -972,8 +972,10 @@
                                     @endphp
                                     <div class="pm" style="--hx: {{ round($hx, 2) }}%; --hy: {{ round($hy, 2) }}%; --vx: {{ round($vx, 2) }}%; --vy: {{ round($vy, 2) }}%">
                                         <span class="pm-ph">
-                                            @if(!empty($pl['id']))
-                                                <img src="https://media.api-sports.io/football/players/{{ $pl['id'] }}.png" alt="" loading="lazy" onerror="this.remove()">
+                                            @if(!empty($pl['photo']))
+                                                <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
+                                            @elseif(!empty($pl['id']))
+                                                <img src="https://media.api-sports.io/football/players/{{ $pl['id'] }}.png" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" onerror="this.remove()">
                                             @endif
                                             <i>{{ $pl['number'] ?? '' }}</i>
                                             @if(!empty($pl['rating']))
