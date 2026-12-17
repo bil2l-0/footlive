@@ -173,10 +173,10 @@
         $statusClass = 'is-unknown';
     }
 
-    // لا نظهر نتيجة افتراضية؛ إذا لم يرسل المصدر النتيجة نعرض "غير متوفر".
+    // عرض 0 - 0 عندما لا تكون النتيجة مسجلة بعد.
     $na = 'غير متوفر';
-    $homeScore = $match->home_score ?? $na;
-    $awayScore = $match->away_score ?? $na;
+    $homeScore = $match->home_score ?? 0;
+    $awayScore = $match->away_score ?? 0;
     $penaltyScore = $match->aiscore_data['penalty_score'] ?? null;
 
     // ---------- معلومات المباراة ----------
@@ -702,12 +702,17 @@
     .mp-tab { font-size: 14px; padding: 12px 6px; gap: 6px; }
     .mp-tab svg { width: 18px; height: 18px; }
     .mp-panel { padding: 16px 12px; }
-    .mp-stat { grid-template-columns: 44px minmax(0, 1fr) 44px; grid-template-areas: "h l a" "ht ht at"; row-gap: 6px; column-gap: 8px; }
-    .mp-stat .val.home { grid-area: h; }
-    .mp-stat .lbl { grid-area: l; font-size: 14px; }
-    .mp-stat .val.away { grid-area: a; }
-    .mp-stat .mp-track.home { grid-area: ht; }
-    .mp-stat .mp-track.away { grid-area: at; display: flex; }
+    /* الإحصائيات في الهاتف تبقى كلها في سطر واحد */
+    .mp-stat {
+        grid-template-columns: minmax(58px, .8fr) minmax(0, 1.5fr) minmax(58px, .8fr);
+        grid-template-areas: "h l a";
+        gap: 6px;
+        align-items: center;
+    }
+    .mp-stat .val.home { grid-area: h; text-align: center; white-space: nowrap; font-size: clamp(9px, 2.7vw, 12px); }
+    .mp-stat .lbl { grid-area: l; font-size: clamp(10px, 3vw, 13px); white-space: nowrap; }
+    .mp-stat .val.away { grid-area: a; text-align: center; white-space: nowrap; font-size: clamp(9px, 2.7vw, 12px); }
+    .mp-stat .mp-track { display: none; }
     .player-brand, .player:fullscreen .player-brand, .player:-webkit-full-screen .player-brand { display: none !important; }
     .oth .t { font-size: 13px; }
 
