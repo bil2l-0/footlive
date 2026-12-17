@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="google-site-verification" content="a8FE5S7xiAEG3ZvXYLxRXaqEuRNDpxQdHXhDyOwui2Y" />
 <title>@yield('title', 'FootLive')</title>
 <link rel="icon" type="image/svg+xml" href="{{ asset('images/footlive-icon.svg') }}">
 <link rel="apple-touch-icon" href="{{ asset('images/footlive-icon.svg') }}">
