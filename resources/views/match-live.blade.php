@@ -774,7 +774,6 @@
     }
 }
 
-<style>
 /* Match event columns: home team on the right, away team on the left. */
 .mp-event-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; direction:ltr; }
 .mp-event-team { margin:0; min-width:0; direction:rtl; }
@@ -783,7 +782,6 @@
 .mp-player-out { color:#fb7185; display:block; }
 .mp-player-in { color:#4ade80; display:block; margin-top:4px; }
 @media (max-width:650px) { .mp-event-columns { grid-template-columns:1fr; } .mp-event-team.home,.mp-event-team.away { grid-column:1; } }
-</style>
 </style>
 @endpush
 
@@ -1056,6 +1054,11 @@
                                     @php $pl = $p['player'] ?? []; @endphp
                                     <div class="mp-pl">
                                         <span class="mp-num">{{ $pl['number'] ?? '-' }}</span>
+                                        @if(!empty($pl['photo']))
+                                            <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
+                                        @elseif(!empty($pl['id']))
+                                            <img src="https://media.api-sports.io/football/players/{{ $pl['id'] }}.png" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" onerror="this.remove()">
+                                        @endif
                                         <span class="nm">{{ $pl['name'] ?? 'لاعب' }}
                                             @if(!empty($pl['pos']))<span class="pos">({{ $pl['pos'] }})</span>@endif
                                         </span>
