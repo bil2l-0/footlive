@@ -197,7 +197,9 @@ function extractMatchHeader(_pageText, match, fixtureText) {
 function extractScore(_pageText, match, fixtureText) {
   const header = extractFixtureHeader(fixtureText, match);
   if (!header) return null;
-  const scoreText = header.replace(/\s+/g, " ").replace(/(\d)\s*[-–:]\s*(\d)/g, "$1-$2");
+  // A colon belongs to kickoff clocks (20:00), never a football score separator.
+  // Converting 20:00 to 20-00 was the direct cause of fake 20-0 scores.
+  const scoreText = header.replace(/\s+/g, " ").replace(/(\d)\s*[-–]\s*(\d)/g, "$1-$2");
   const pair = scoreText.match(/(?:^|\s)(\d{1,2})-(\d{1,2})(?:\s|$)/);
   if (!pair) return null;
   const homeAt = normalize(header).indexOf(normalize(match.home_team_name));
