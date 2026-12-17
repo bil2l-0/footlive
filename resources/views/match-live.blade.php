@@ -148,6 +148,19 @@
         ['key' => 'Red Cards',       'label' => 'البطاقات الحمراء',     'pct' => false],
     ];
 
+    // Guarantee numeric values for both sides for every displayed statistic.
+    // Missing provider values (commonly before kickoff) are zero, never text.
+    foreach ($statRows as $row) {
+        $homeValue = data_get($homeStats->get($row['key']), 'value');
+        $awayValue = data_get($awayStats->get($row['key']), 'value');
+        if ($homeValue === null || $homeValue === '') {
+            $homeStats->put($row['key'], ['value' => 0]);
+        }
+        if ($awayValue === null || $awayValue === '') {
+            $awayStats->put($row['key'], ['value' => 0]);
+        }
+    }
+
     $toNumber = static function ($v) {
         $v = str_replace('%', '', (string) $v);
         return is_numeric($v) ? (float) $v : 0;
