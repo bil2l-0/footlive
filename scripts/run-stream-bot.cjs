@@ -137,6 +137,17 @@ async function getTeamNames(name, logo) {
         names.push(String(name).trim());
     }
 
+    // أسماء عربية معروفة لا تترجمها Google Translate ترجمة صحيحة.
+    // Real Avila يظهر في SirTV باسم "ريال أفيلا"، بينما الترجمة الحرفية
+    // "أفيلا الحقيقية" تمنع مطابقة المباراة.
+    const knownAliases = {
+        'realavila': ['ريال أفيلا', 'ريال افِيلا', 'أفيلا', 'افيلا'],
+        'realavila': ['ريال أفيلا', 'ريال افِيلا', 'أفيلا', 'افيلا']
+    };
+
+    const aliases = knownAliases[normalizeText(name)] || [];
+    names.push(...aliases);
+
     const translatedName = await translateTeamName(name);
 
     if (translatedName) {
