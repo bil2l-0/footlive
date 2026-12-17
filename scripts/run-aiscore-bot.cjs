@@ -416,7 +416,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
     lineups: extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name),
     // Resolve player and team ownership from the confirmed match lineups.
     // Never parse events from the whole page: it contains other matches and widgets.
-    events: panels.Commentary ? extractEvents(panels.Commentary, match.home_team_name, match.away_team_name, extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name)) : [],
+    events: extractEvents(panels.Commentary || panels.MatchPage || "", match.home_team_name, match.away_team_name, extractLineups(panels.Lineups || "", match.home_team_name, match.away_team_name)),
     updated_at: new Date().toISOString(),
   };
 }
@@ -550,7 +550,10 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
         const visibleSections = [];
         const panels = {};
         const expectedMatchUrl = link.url;
-        const tabNames = ["Stats", "Probable Lineups", "Match"];
+        // Preserve the match page before opening secondary tabs; events are often rendered here.
+        panels.MatchPage = await page.evaluate(() => document.body?.innerText || "");
+        console.log("Captured initial match page:", panels.MatchPage.length, "characters");
+        const tabNames = ["Stats", "Lineups"];
 
         for (const name of tabNames) {
           try {
@@ -578,8 +581,8 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
             }
             const visibleText = await page.evaluate(() => document.body?.innerText || "");
             visibleSections.push(visibleText);
-            panels[name === "Probable Lineups" ? "Lineups" : name === "Match" ? "Commentary" : name] = visibleText;
-            if (name === "Probable Lineups") {
+            panels[name] = visibleText;
+            if (name === "Lineups") {
               const teamPanels = {};
               const teamLayouts = {};
               const teamDomStarters = {};
