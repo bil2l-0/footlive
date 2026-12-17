@@ -234,6 +234,7 @@
             return (($event['card'] ?? null) === 'Red' || str_contains($detail, 'red') || str_contains($detail, 'sent off')) ? '🟥' : '🟨';
         }
         if ($type === 'subst') return '🔄';
+        if ($type === 'Shot') return '🎯';
         if ($type === 'Var') return '📺';
         return '•';
     };
