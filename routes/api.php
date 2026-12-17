@@ -342,23 +342,27 @@ Route::post('/bot/save-aiscore-data', function (Request $request) use ($authenti
 
     if (!empty($source['stadium'])) $match->stadium = $source['stadium'];
     if (!empty($source['referee'])) $match->referee = $source['referee'];
-    // Only accept scores when the matched source fixture explicitly says
-    // the match is LIVE or FINISHED. Scheduled fixtures must never inherit
-    // numbers parsed from kickoff times or unrelated page text.
+    // SirTV is the authority that a match has actually entered LIVE:
+    // it must have found a valid stream and kickoff must have arrived.
+    // Do not accept a 365Scores score/minute while FootLive still considers
+    // the match scheduled; this blocks false values such as 20-0.
     $sourceStatus = $source['status'] ?? null;
+    $sirTvConfirmedLive = in_array($match->status, ['live', 'finished'], true);
     if (array_key_exists('minute', $source)) {
-        $match->live_minute = in_array($sourceStatus, ['live', 'finished'], true)
+        $match->live_minute = $sirTvConfirmedLive
+            && in_array($sourceStatus, ['live', 'finished'], true)
             ? $source['minute']
             : null;
     }
     if (
-        in_array($sourceStatus, ['live', 'finished'], true)
+        $sirTvConfirmedLive
+        && in_array($sourceStatus, ['live', 'finished'], true)
         && isset($source['score']['home'], $source['score']['away'])
     ) {
         $match->home_score = $source['score']['home'];
         $match->away_score = $source['score']['away'];
-    } elseif ($sourceStatus === 'scheduled') {
-        // Clear the bad score if the source confirms this fixture has not started.
+    } elseif ($sourceStatus === 'scheduled' && !$sirTvConfirmedLive) {
+        // A confirmed not-started fixture must not retain a false score.
         $match->home_score = null;
         $match->away_score = null;
     }
