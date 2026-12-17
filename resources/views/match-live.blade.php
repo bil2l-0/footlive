@@ -922,13 +922,19 @@
                         $nameMatches = mb_strtolower(trim((string) data_get($l, 'team.name', ''))) === mb_strtolower(trim($h->name));
                         $idMatches = $h->api_team_id && (int) data_get($l, 'team.id', 0) === (int) $h->api_team_id;
                         return $nameMatches || $idMatches;
-                    }) ?? $lineups->get(0);
+                    });
 
                     $awayLineup = $lineups->first(function ($l) use ($a) {
                         $nameMatches = mb_strtolower(trim((string) data_get($l, 'team.name', ''))) === mb_strtolower(trim($a->name));
                         $idMatches = $a->api_team_id && (int) data_get($l, 'team.id', 0) === (int) $a->api_team_id;
                         return $nameMatches || $idMatches;
-                    }) ?? $lineups->first(fn ($l) => $l !== $homeLineup);
+                    });
+
+                    // Use provider order only when neither provider team can be identified by name or ID.
+                    if (!$homeLineup && !$awayLineup && $lineups->count() >= 2) {
+                        $homeLineup = $lineups->get(0);
+                        $awayLineup = $lineups->get(1);
+                    }
 
                     if ($homeLineup && $awayLineup && $homeLineup === $awayLineup) {
                         $awayLineup = $lineups->get(1);
