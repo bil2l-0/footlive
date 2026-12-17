@@ -337,11 +337,16 @@ Route::post('/bot/save-aiscore-data', function (Request $request) use ($authenti
     }
 
     $source = $data['data'];
-    $match->aiscore_match_id = $data['aiscore_match_id'];
+    $previousSourceMatchId = trim((string) ($match->aiscore_match_id ?? ''));
+    $incomingSourceMatchId = trim((string) $data['aiscore_match_id']);
+    $sourceFixtureChanged = $previousSourceMatchId !== $incomingSourceMatchId;
+    $match->aiscore_match_id = $incomingSourceMatchId;
 
-    // Keep previously confirmed details when a page/tab is unavailable in a
-    // particular scrape. Empty arrays must not erase valid stats, lineups or events.
-    $existingSource = is_array($match->aiscore_data) ? $match->aiscore_data : [];
+    // Data from a different source fixture must never leak into this match.
+    // For the same verified fixture, preserve good arrays during temporary tab failures.
+    $existingSource = $sourceFixtureChanged
+        ? []
+        : (is_array($match->aiscore_data) ? $match->aiscore_data : []);
     foreach ($source as $key => $value) {
         if (in_array($key, ['statistics', 'lineups', 'events'], true) && empty($value)) {
             continue;
