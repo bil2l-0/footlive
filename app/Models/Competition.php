@@ -9,6 +9,7 @@ class Competition extends Model
         'name',
         'country',
         'country_flag',
+        'competition_type',
         'logo',
         'is_active',
     ];
