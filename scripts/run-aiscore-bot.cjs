@@ -358,7 +358,7 @@ function extractEvents(text, homeName, awayName, lineups = []) {
   const minuteMatch = (line) => line.match(/^(?:\+\s*)?(\d{1,3})(?:\s*\+\s*(\d+))?\s*(?:'|′|’|\/)(?:\s*(.*))?$/);
   const isNoise = (line) => /^(?:Commentary|Live|All|Top|Halftime|Fulltime|Match Events|Key Players|See All|Timeline|Head to Head)$/i.test(line)
     || /^\d{1,3}$/.test(line);
-  const eventPattern = /\b(goal|scor(?:e|ed|ing)?|own goal|penalt(?:y|ies)|missed|saved|yellow card|red card|booked|sent off|substitut(?:ion|ed|ion)|replaced|offside|corner|save|var|video assistant|assist|kick[- ]off)\b/i;
+  const eventPattern = /\b(goal|scor(?:e|ed|ing)?|own goal|penalt(?:y|ies)|missed|saved|yellow card|red card|booked|sent off|substitut(?:ion|ed|ion)|replaced|offside|corner|save|var|video assistant|assist|kick[- ]off|shot|shoots|lets fly|effort|header|wide|off target|on target|hits the post|crossbar)\b/i;
   const playerIndex = [];
   for (const lineup of lineups || []) {
     for (const player of [...(lineup.starters || []), ...(lineup.substitutes || [])]) {
@@ -394,6 +394,7 @@ function extractEvents(text, homeName, awayName, lineups = []) {
     else if (/\b(yellow card|red card|booked|sent off)\b/i.test(lower)) type = "Card";
     else if (/\b(substitution|substituted|replaced|comes on|came on)\b/i.test(lower)) type = "subst";
     else if (/\b(var|video assistant)\b/i.test(lower)) type = "Var";
+    else if (/\b(shot|shoots|lets fly|effort|header|wide|off target|on target|hits the post|crossbar)\b/i.test(lower)) type = "Shot";
 
     const uniqueHits = [...new Map(playerHits.map(hit => [hit.name.toLowerCase(), hit])).values()];
     let outgoing = null, incoming = null;
