@@ -11,6 +11,7 @@ on:
       - 'routes/api.php'
       - '.github/workflows/aiscore-bot.yml'
 
+# Validate the scraper and API safety changes on every relevant push.
 concurrency:
   group: footlive-365scores-scraper
   cancel-in-progress: false
