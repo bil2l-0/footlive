@@ -9,6 +9,14 @@ on:
     paths:
       - 'scripts/run-aiscore-bot.cjs'
       - 'routes/api.php'
+      - 'app/Services/TvsiirMatchImporter.php'
+      - 'app/Models/PendingMatch.php'
+      - 'app/Models/Competition.php'
+      - 'app/Http/Controllers/Admin/PendingMatchController.php'
+      - 'resources/views/admin/pending-matches/index.blade.php'
+      - 'resources/views/partials/match-card.blade.php'
+      - 'resources/views/competitions.blade.php'
+      - 'database/migrations/**'
       - '.github/workflows/aiscore-bot.yml'
 
 # Validate the scraper and API safety changes on every relevant push.
