@@ -248,9 +248,9 @@ class PendingMatchController extends Controller
             if ($pendingMatch->competition_name) {
                 $competition = $this->findOrCreateCompetition(
                     $pendingMatch->competition_name,
-                    $pendingMatch->competition_logo,
-                    $apiCompetition['country'] ?? null,
-                    $apiCompetition['flag'] ?? null
+                    $pendingMatch->competition_type === 'domestic' ? null : $pendingMatch->competition_logo,
+                    $pendingMatch->country ?: ($apiCompetition['country'] ?? null),
+                    $pendingMatch->country_flag ?: ($apiCompetition['flag'] ?? null)
                 );
             }
 
