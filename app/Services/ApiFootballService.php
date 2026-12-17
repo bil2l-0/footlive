@@ -257,6 +257,61 @@ class ApiFootballService
     }
 
     /**
+     * Refresh match events from API-Football and keep the latest response cached.
+     */
+    public function refreshEvents(int $fixtureId, int $cacheMinutes = 15): ?array
+    {
+        if ($fixtureId <= 0) {
+            return null;
+        }
+
+        $data = $this->requestEndpoint('fixtures/events', [
+            'fixture' => $fixtureId,
+        ]);
+
+        if ($data !== null) {
+            Cache::put(
+                "api_football_events_{$fixtureId}",
+                $data,
+                now()->addMinutes(max(1, $cacheMinutes))
+            );
+        }
+
+        return $data;
+    }
+
+    /**
+     * Refresh lineups. Empty responses are retried after 15 minutes;
+     * published lineups are cached for 30 days.
+     */
+    public function refreshLineups(int $fixtureId): ?array
+    {
+        if ($fixtureId <= 0) {
+            return null;
+        }
+
+        $key = "api_football_lineups_{$fixtureId}";
+
+        if (Cache::has($key)) {
+            return Cache::get($key) ?? [];
+        }
+
+        $data = $this->requestEndpoint('fixtures/lineups', [
+            'fixture' => $fixtureId,
+        ]);
+
+        if ($data !== null) {
+            Cache::put(
+                $key,
+                $data,
+                empty($data) ? now()->addMinutes(15) : now()->addDays(30)
+            );
+        }
+
+        return $data;
+    }
+
+    /**
      * جلب الإحصائيات والتشكيلة والأحداث.
      */
     public function getFixtureData(int $fixtureId): array
