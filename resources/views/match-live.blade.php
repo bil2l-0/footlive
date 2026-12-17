@@ -1123,7 +1123,7 @@
                 <div></div>
             </div>
 
-            @if($homeEvents->isNotEmpty() || $awayEvents->isNotEmpty())
+            @if($homeEvents->isNotEmpty() || $awayEvents->isNotEmpty() || $unassignedEvents->isNotEmpty())
                 <div class="mp-event-columns">
                 @foreach([
                     ['side' => 'home', 'name' => $h->name, 'logo' => $homeLogo, 'events' => $homeEvents],
@@ -1173,6 +1173,21 @@
                     </div>
                 @endforeach
                 </div>
+                @if($unassignedEvents->isNotEmpty())
+                    <div class="mp-event-unassigned">
+                        <div class="mp-event-team-head"><span>أحداث لم يُحدَّد فريقها من المصدر</span></div>
+                        @foreach($unassignedEvents as $event)
+                            <div class="mp-ev">
+                                <div class="min">{{ $event['time']['elapsed'] ?? '?' }}'@if(!empty($event['time']['extra']))+{{ $event['time']['extra'] }}@endif</div>
+                                <div class="ic">{{ $eventIcon($event) }}</div>
+                                <div class="who">
+                                    {{ $event['player']['name'] ?? $eventLabel($event) }}
+                                    @if(!empty($event['player']['name'])) — {{ $eventLabel($event) }} @endif
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
             @else
                 <p class="mp-empty">لا توجد أحداث مسجلة لهذه المباراة حالياً</p>
             @endif
