@@ -617,7 +617,7 @@ function parseMatch(text, url, id, match, fixtureText, panels = {}) {
                     found: players.length,
                     missing,
                     rows: rows.map((row) => row.players.length),
-                    players: players.map((player) => ({ name: player.name, number: player.number, rating: player.rating, grid: grid[player.name] || null })),
+                    players: players.map((player) => ({ name: player.name, number: player.number, rating: player.rating, photo: player.photo || null, grid: grid[player.name] || null })),
                   };
                 }, parsedTeam.starters.map((player) => player.name));
                 teamLayouts[teamName] = layout.grid;
