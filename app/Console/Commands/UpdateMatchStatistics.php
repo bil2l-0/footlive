@@ -302,7 +302,13 @@ class UpdateMatchStatistics extends Command
                 'awayTeam',
                 'competition',
             ])
-            ->whereNull('api_fixture_id')
+            ->where(function ($query) {
+                $query->whereNull('api_fixture_id')
+                    ->orWhereNull('competition_id')
+                    ->orWhereHas('competition', function ($competitionQuery) {
+                        $competitionQuery->whereNull('competition_type');
+                    });
+            })
             ->whereIn('status', ['scheduled', 'live'])
             ->whereBetween('starts_at', [$start, $end])
             ->get();
