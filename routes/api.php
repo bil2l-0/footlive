@@ -179,36 +179,18 @@ Route::post('/bot/save-stream', function (
         $match->stream_url = $url;
     }
 
-    // Update status even when the stream URL was already saved.
-    if ($match->status !== 'finished') {
-
-        $now = now();
-
-        // Fallback finish applies only to matches without an API fixture.
-        // Keep API-linked matches governed by the official fixture status.
-        $finishedCutoff = $now->copy()->subMinutes(145);
-
-        if (
-            empty($match->api_fixture_id) &&
-            $match->starts_at &&
-            $match->starts_at->lte($finishedCutoff)
-        ) {
-            $match->status = 'finished';
-            $match->stream_url = null;
-
-        } elseif (
-            !empty($match->stream_url) &&
-            $match->starts_at &&
-            $match->starts_at->lte($now)
-        ) {
-            // A discovered stream + kickoff reached = LIVE.
-            $match->status = 'live';
-            $match->home_score ??= 0;
-            $match->away_score ??= 0;
-
-        } elseif (empty($match->api_fixture_id)) {
-            $match->status = 'scheduled';
-        }
+    // SirTV owns the transition to LIVE: only a real saved player URL
+    // plus a reached kickoff time may mark a match as live.
+    // Never auto-finish here; 365Scores confirms FT and applies a 15-minute delay.
+    if (
+        $match->status !== 'finished' &&
+        !empty($match->stream_url) &&
+        $match->starts_at &&
+        $match->starts_at->lte(now())
+    ) {
+        $match->status = 'live';
+        $match->home_score ??= 0;
+        $match->away_score ??= 0;
     }
 
     $match->save();
@@ -231,86 +213,36 @@ Route::post('/bot/update-match-statuses', function (
     }
 
     $now = now();
-    // Fallback only for matches not linked to API-Football.
-    // 145 minutes allows normal time, stoppage time and extra time.
-    $finishedCutoff = $now->copy()->subMinutes(145);
 
     $matches = MatchGame::query()
-        ->where(function ($query) {
-            $query->whereNull('status')
-                ->orWhere('status', '!=', 'finished');
-        })
+        ->where('status', '!=', 'finished')
         ->whereNull('api_fixture_id')
         ->whereNotNull('starts_at')
+        ->whereNotNull('stream_url')
+        ->where('starts_at', '<=', $now)
         ->get();
 
     $updated = 0;
-    $autoFinished = 0;
     $live = 0;
 
     foreach ($matches as $match) {
-
-        // Finish matches automatically after 2 hours.
-        if ($match->starts_at->lte($finishedCutoff)) {
-            $match->status = 'finished';
-            $match->stream_url = null;
-            $match->save();
-
-            $updated++;
-            $autoFinished++;
-            continue;
-        }
-
-        // A saved stream + kickoff reached = LIVE.
-        // This applies to API-linked matches too.
-        if (
-            !empty($match->stream_url) &&
-            $match->starts_at->lte($now)
-        ) {
+        // SirTV can mark a match LIVE only when its player URL exists
+        // and kickoff has arrived. This scheduler never marks matches finished.
+        if ($match->status !== 'live') {
             $match->status = 'live';
             $match->home_score ??= 0;
             $match->away_score ??= 0;
-
-            if ($match->isDirty()) {
-                $match->save();
-                $updated++;
-            }
-
-            $live++;
-            continue;
-        }
-
-        // API-linked matches without a live stream
-        // keep their API status.
-        if (!empty($match->api_fixture_id)) {
-            continue;
-        }
-
-        // Matches without a stream remain scheduled.
-        if (empty($match->stream_url)) {
-            if ($match->status !== 'scheduled') {
-                $match->status = 'scheduled';
-                $match->save();
-                $updated++;
-            }
-
-            continue;
-        }
-
-        // Stream exists but kickoff has not arrived.
-        $match->status = 'scheduled';
-
-        if ($match->isDirty()) {
             $match->save();
             $updated++;
         }
+        $live++;
     }
 
     return response()->json([
         'status' => 'success',
         'updated' => $updated,
-        'auto_finished_after_two_hours' => $autoFinished,
-        'live_matches_without_api' => $live,
+        'live_matches_with_stream' => $live,
+        'auto_finished' => 0,
         'checked_at' => $now->toIso8601String(),
     ]);
 });
@@ -431,16 +363,32 @@ Route::post('/bot/save-aiscore-data', function (Request $request) use ($authenti
         $match->away_score = null;
     }
 
-    // Trust the exact, team-matched 365Scores fixture status, including a
-    // correction from a false LIVE state back to SCHEDULED.
-    // Keep the existing stream URL untouched.
-    if (in_array($sourceStatus, [
-        'scheduled', 'live', 'finished', 'postponed', 'cancelled', 'suspended',
-    ], true)) {
-        $match->status = $sourceStatus;
-        if ($sourceStatus === 'finished') {
-            $match->stream_url = null;
+    // 365Scores must NEVER change scheduled/live status. SirTV owns those
+    // states: it changes a match to LIVE only after finding a valid player URL
+    // and reaching kickoff. 365Scores may mark FINISHED only after its FT
+    // status has remained confirmed for at least 15 minutes.
+    if ($sourceStatus === 'finished') {
+        $detectedAt = $existingSource['finished_detected_at'] ?? null;
+        if (empty($detectedAt)) {
+            $detectedAt = now()->toIso8601String();
+            $existingSource['finished_detected_at'] = $detectedAt;
+            $match->aiscore_data = $existingSource;
         }
+
+        try {
+            $finishConfirmedAt = \Illuminate\Support\Carbon::parse($detectedAt)->addMinutes(15);
+            if ($finishConfirmedAt->lte(now())) {
+                $match->status = 'finished';
+                $match->stream_url = null;
+            }
+        } catch (\Throwable $e) {
+            // Invalid detection timestamp: restart the 15-minute confirmation window.
+            $existingSource['finished_detected_at'] = now()->toIso8601String();
+            $match->aiscore_data = $existingSource;
+        }
+    } elseif (in_array($sourceStatus, ['scheduled', 'live'], true)) {
+        unset($existingSource['finished_detected_at']);
+        $match->aiscore_data = $existingSource;
     }
 
     $match->save();
