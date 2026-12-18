@@ -254,9 +254,7 @@
         <div class="match-card">
 
             <div class="competition" style="display:flex;align-items:center;justify-content:center;gap:9px;">
-                @if($match->competition_type === 'domestic' && $match->country_flag)
-                    <img src="{{ $match->country_flag }}" alt="{{ $match->country ?: 'Country flag' }}" style="width:32px;height:22px;object-fit:cover;border-radius:4px;">
-                @elseif($match->competition_logo)
+                @if($match->competition_logo)
                     <img src="{{ $match->competition_logo }}" alt="" style="width:32px;height:32px;object-fit:contain;background:#fff;border-radius:6px;padding:3px;">
                 @else
                     <span>🏆</span>
