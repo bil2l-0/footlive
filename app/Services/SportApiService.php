@@ -106,7 +106,36 @@ class SportApiService
     {
         $name = Str::ascii(mb_strtolower(trim((string) $name)));
         $name = preg_replace('/\b(football club|soccer club|fc|cf|sc|afc)\b/i', ' ', $name) ?? $name;
-        return preg_replace('/[^a-z0-9]/', '', $name) ?? '';
+        $name = preg_replace('/[^a-z0-9]/', '', $name) ?? '';
+        $aliases = [
+            'mancity' => 'manchestercity',
+            'manutd' => 'manchesterunited',
+            'manunited' => 'manchesterunited',
+            'spurs' => 'tottenhamhotspur',
+            'tottenham' => 'tottenhamhotspur',
+            'wolves' => 'wolverhamptonwanderers',
+            'wolverhampton' => 'wolverhamptonwanderers',
+            'newcastle' => 'newcastleunited',
+            'westham' => 'westhamunited',
+            'atletico' => 'atleticomadrid',
+            'atleticodemadrid' => 'atleticomadrid',
+            'psg' => 'parissaintgermain',
+            'paris' => 'parissaintgermain',
+            'bayernmunchen' => 'bayernmunich',
+            'dortmund' => 'borussiadortmund',
+            'internazionale' => 'inter',
+            'intermilan' => 'inter',
+            'chababbelouizdad' => 'crbelouizdad',
+            'shababbelouizdad' => 'crbelouizdad',
+            'renaissanceberkane' => 'rsberkane',
+            'renaissancesportiveberkane' => 'rsberkane',
+            'alahlijeddah' => 'alahli',
+            'alahlisaudi' => 'alahli',
+            'qadisiya' => 'alqadsiah',
+            'alqadisiya' => 'alqadsiah',
+            'qadsiyah' => 'alqadsiah',
+        ];
+        return $aliases[$name] ?? $name;
     }
 
     private function rememberMatchMapping(int $id, array $fixture, MatchGame $match): void
