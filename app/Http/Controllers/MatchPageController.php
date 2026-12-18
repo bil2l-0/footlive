@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\MatchGame;
 use App\Services\ApiFootballService;
 use App\Services\SportApiService;
+use Illuminate\Support\Facades\Log;
 
 class MatchPageController extends Controller
 {
