@@ -17,13 +17,21 @@ class ImportApiFootballFixtures extends Command
     public function handle(ApiFootballService $api): int
     {
         $pendingMatches = PendingMatch::where('review_status', 'pending')
-            ->where(function ($query) {
-                $query->whereNull('competition_logo')
-                    ->orWhereNull('competition_name')
-                    ->orWhereNull('raw_data');
-            })
             ->orderBy('starts_at')
-            ->get();
+            ->get()
+            ->filter(function ($match) {
+                $competitionName = (string) $match->competition_name;
+                $hasArabicCompetitionName = preg_match(
+                    '/[\\x{0600}-\\x{06FF}]/u',
+                    $competitionName
+                ) === 1;
+
+                return !$match->competition_logo
+                    || !$match->competition_name
+                    || !$match->raw_data
+                    || $hasArabicCompetitionName;
+            })
+            ->values();
 
         $updated = 0;
         $unmatched = 0;
