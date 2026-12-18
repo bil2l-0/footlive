@@ -113,10 +113,14 @@ class ImportApiFootballFixtures extends Command
                 }
 
                 $country = trim((string) (
-                    $league['country']
+                    ($verifiedFixture ? ($league['country'] ?? null) : null)
                     ?? $mappedCompetition['country']
+                    ?? $pendingMatch->country
                     ?? ''
                 ));
+                $flag = ($verifiedFixture ? ($league['flag'] ?? null) : null)
+                    ?? $mappedCompetition['flag']
+                    ?? $pendingMatch->country_flag;
                 $internationalCountries = [
                     '', 'world', 'international', 'europe', 'asia',
                     'africa', 'south america', 'north america', 'oceania',
@@ -135,8 +139,8 @@ class ImportApiFootballFixtures extends Command
                     'fixture_id' => $verifiedFixture ? $fixtureId : null,
                     'name' => $name,
                     'logo' => $verifiedLogo ?: $pendingMatch->competition_logo,
-                    'country' => $league['country'] ?? $mappedCompetition['country'] ?? null,
-                    'flag' => $league['flag'] ?? $mappedCompetition['flag'] ?? $pendingMatch->country_flag,
+                    'country' => $country ?: null,
+                    'flag' => $flag,
                     'competition_type' => $type,
                 ];
 
@@ -144,8 +148,8 @@ class ImportApiFootballFixtures extends Command
                     'competition_name' => $name,
                     'competition_source_name' => $pendingMatch->competition_source_name ?: $name,
                     'competition_logo' => $verifiedLogo ?: $pendingMatch->competition_logo,
-                    'country' => $league['country'] ?? $pendingMatch->country,
-                    'country_flag' => $league['flag'] ?? $mappedCompetition['flag'] ?? $pendingMatch->country_flag,
+                    'country' => $country ?: $pendingMatch->country,
+                    'country_flag' => $flag,
                     'competition_type' => $type,
                     'raw_data' => $rawData,
                 ]);
