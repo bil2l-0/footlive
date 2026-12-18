@@ -735,6 +735,9 @@ class TvsiirMatchImporter
             if (preg_match('/(?:^|\s)في\s+(.+)$/u', $candidate, $matches)
                 || preg_match('/(?:^|-)في-(.+)$/u', $candidate, $matches)) {
                 $name = trim($matches[1]);
+
+                // Remove date suffixes such as 2026-12-19 before translating.
+                $name = preg_replace('/-\d{4}-\d{2}-\d{2}$/u', '', $name) ?? $name;
                 $name = preg_replace('/-?\d+$/u', '', $name) ?? $name;
                 $name = trim(str_replace('-', ' ', $name));
 
