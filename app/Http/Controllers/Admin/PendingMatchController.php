@@ -131,22 +131,27 @@ class PendingMatchController extends Controller
             'laliga' => [
                 'country' => 'spain',
                 'flag' => 'storage/competitions/flag-spain.svg',
+                'logo' => 'https://media.api-sports.io/football/leagues/140.png',
             ],
             'premierleague' => [
                 'country' => 'england',
                 'flag' => 'storage/competitions/flag-england.svg',
+                'logo' => 'https://media.api-sports.io/football/leagues/39.png',
             ],
             'seriea' => [
                 'country' => 'italy',
                 'flag' => 'storage/competitions/flag-italy.svg',
+                'logo' => 'https://media.api-sports.io/football/leagues/135.png',
             ],
             'bundesliga' => [
                 'country' => 'germany',
                 'flag' => 'storage/competitions/flag-germany.svg',
+                'logo' => 'https://media.api-sports.io/football/leagues/78.png',
             ],
             'ligue1' => [
                 'country' => 'france',
                 'flag' => 'storage/competitions/flag-france.svg',
+                'logo' => 'https://media.api-sports.io/football/leagues/61.png',
             ],
             'egyptianpremierleague' => [
                 'country' => 'egypt',
@@ -179,7 +184,7 @@ class PendingMatchController extends Controller
 
         $country = $country ?: ($details['country'] ?? null);
 
-        $competitionLogo = $logo;
+        $competitionLogo = $logo ?: ($details['logo'] ?? null);
         $countryFlag = $countryFlag ?: ($details['flag'] ?? null);
 
         foreach (Competition::all() as $competition) {
@@ -252,7 +257,7 @@ class PendingMatchController extends Controller
             if ($pendingMatch->competition_name) {
                 $competition = $this->findOrCreateCompetition(
                     $pendingMatch->competition_name,
-                    $pendingMatch->competition_type === 'domestic' ? null : $pendingMatch->competition_logo,
+                    $pendingMatch->competition_logo,
                     $pendingMatch->country ?: ($apiCompetition['country'] ?? null),
                     $pendingMatch->country_flag ?: ($apiCompetition['flag'] ?? null),
                     $pendingMatch->competition_type
