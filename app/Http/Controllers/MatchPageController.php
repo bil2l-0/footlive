@@ -197,7 +197,8 @@ class MatchPageController extends Controller
 
     /**
      * Find missing player portraits through Wikipedia's public MediaWiki API.
-     * Results are cached per player/team to avoid repeated external requests.
+     * Uses broad footballer searches and larger thumbnails; versioned cache keys
+     * ensure earlier cached misses are retried with the improved lookup.
      */
     private function enrichLineupsWithWikipediaPhotos(array $lineups): array
     {
@@ -208,61 +209,83 @@ class MatchPageController extends Controller
         };
 
         foreach ($lineups as &$lineup) {
-            $teamName = (string) data_get($lineup, 'team.name', '');
+            $teamName = trim((string) data_get($lineup, 'team.name', ''));
+
             foreach (['startXI', 'substitutes'] as $group) {
                 foreach (($lineup[$group] ?? []) as $index => $entry) {
                     $player = $entry['player'] ?? [];
                     $playerName = trim((string) ($player['name'] ?? ''));
+
                     if ($playerName === '' || !empty($player['photo'])) {
                         continue;
                     }
 
-                    $cacheKey = 'wikipedia_player_portrait_' . sha1($normalize($playerName) . '|' . $normalize($teamName));
+                    $cacheKey = 'wikipedia_player_portrait_v2_' . sha1(
+                        $normalize($playerName) . '|' . $normalize($teamName)
+                    );
+
                     $photo = Cache::remember($cacheKey, now()->addDays(30), function () use ($playerName, $teamName, $normalize) {
                         try {
-                            $response = Http::connectTimeout(2)
-                                ->timeout(4)
-                                ->withHeaders(['User-Agent' => 'FootLive/1.0 (football player portrait lookup)'])
-                                ->get('https://en.wikipedia.org/w/api.php', [
-                                    'action' => 'query',
-                                    'generator' => 'search',
-                                    'gsrsearch' => '"' . $playerName . '" footballer "' . $teamName . '"',
-                                    'gsrlimit' => 6,
-                                    'prop' => 'pageimages',
-                                    'piprop' => 'thumbnail',
-                                    'pithumbsize' => 240,
-                                    'format' => 'json',
-                                    'formatversion' => 2,
-                                ]);
+                            // Do not require the team name in the main search: Wikipedia
+                            // article titles often omit club names and the strict query
+                            // was excluding many valid player biographies.
+                            $queries = array_values(array_unique(array_filter([
+                                $playerName . ' footballer',
+                                $playerName . ' football',
+                                $playerName . ($teamName !== '' ? ' ' . $teamName : ''),
+                            ])));
 
-                            if (!$response->successful()) {
-                                return null;
-                            }
-
-                            $pages = data_get($response->json(), 'query.pages', []);
-                            $wanted = $normalize($playerName);
                             $bestPhoto = null;
                             $bestScore = 0;
+                            $wanted = $normalize($playerName);
 
-                            foreach ($pages as $page) {
-                                $title = $normalize($page['title'] ?? '');
-                                $thumbnail = data_get($page, 'thumbnail.source');
-                                if (!$thumbnail || $title === '') {
+                            foreach ($queries as $searchQuery) {
+                                $response = Http::connectTimeout(3)
+                                    ->timeout(6)
+                                    ->withHeaders(['User-Agent' => 'FootLive/1.0 (football player portrait lookup)'])
+                                    ->get('https://en.wikipedia.org/w/api.php', [
+                                        'action' => 'query',
+                                        'generator' => 'search',
+                                        'gsrsearch' => $searchQuery,
+                                        'gsrlimit' => 10,
+                                        'prop' => 'pageimages',
+                                        'piprop' => 'thumbnail',
+                                        'pithumbsize' => 500,
+                                        'format' => 'json',
+                                        'formatversion' => 2,
+                                    ]);
+
+                                if (!$response->successful()) {
                                     continue;
                                 }
 
-                                similar_text($wanted, $title, $score);
-                                if (str_contains($title, $wanted) || str_contains($wanted, $title)) {
-                                    $score = max($score, 90);
+                                $pages = data_get($response->json(), 'query.pages', []);
+                                foreach ($pages as $page) {
+                                    $title = $normalize($page['title'] ?? '');
+                                    $thumbnail = data_get($page, 'thumbnail.source');
+
+                                    if (!$thumbnail || $title === '') {
+                                        continue;
+                                    }
+
+                                    similar_text($wanted, $title, $score);
+                                    if (str_contains($title, $wanted) || str_contains($wanted, $title)) {
+                                        $score = max($score, 90);
+                                    }
+
+                                    if ($score > $bestScore) {
+                                        $bestScore = $score;
+                                        $bestPhoto = $thumbnail;
+                                    }
                                 }
 
-                                if ($score > $bestScore) {
-                                    $bestScore = $score;
-                                    $bestPhoto = $thumbnail;
+                                // A strong exact-name result is sufficient; otherwise
+                                // try the next broader search phrase.
+                                if ($bestScore >= 90) {
+                                    break;
                                 }
                             }
 
-                            // Avoid assigning a portrait from an unrelated Wikipedia page.
                             return $bestScore >= 75 ? $bestPhoto : null;
                         } catch (\Throwable $exception) {
                             Log::notice('Wikipedia player portrait lookup failed', [
