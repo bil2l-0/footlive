@@ -640,8 +640,17 @@ class ApiFootballService
     {
         $name = Str::ascii($name);
         $name = strtolower(trim($name));
+        $name = preg_replace('/\\b(group stage|semi finals|semi final|quarter finals|quarter final|round of 16)\\b/', ' ', $name) ?? $name;
 
         return preg_replace('/[^a-z0-9]/', '', $name) ?? '';
+    }
+
+    /**
+     * Public identity normalizer for safe import-time competition checks.
+     */
+    public function normalizeCompetitionIdentityForImport(string $name): string
+    {
+        return $this->normalizeCompetitionName($name);
     }
 
     /**
@@ -762,30 +771,25 @@ class ApiFootballService
             }
         }
 
-        if (count($candidates) === 1) {
-            return $candidates[0];
-        }
-
-        if (count($candidates) > 1 && $competitionName) {
+        if ($competitionName) {
             $wantedCompetition = $this->normalizeCompetitionName($competitionName);
-            $matched = [];
+            if ($wantedCompetition === '') {
+                return null;
+            }
 
-            foreach ($candidates as $candidate) {
-                $apiCompetition = $this->normalizeCompetitionName(
-                    $candidate['league']['name'] ?? ''
-                );
+            $candidates = array_values(array_filter(
+                $candidates,
+                function ($candidate) use ($wantedCompetition) {
+                    $apiCompetition = $this->normalizeCompetitionName(
+                        (string) data_get($candidate, 'league.name', '')
+                    );
 
-                if ($wantedCompetition !== '' && $apiCompetition === $wantedCompetition) {
-                    $matched[] = $candidate;
+                    return $apiCompetition !== '' && $apiCompetition === $wantedCompetition;
                 }
-            }
-
-            if (count($matched) === 1) {
-                return $matched[0];
-            }
+            ));
         }
 
-        return null;
+        return count($candidates) === 1 ? $candidates[0] : null;
     }
 
     /**
