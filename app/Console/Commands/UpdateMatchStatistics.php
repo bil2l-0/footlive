@@ -128,7 +128,8 @@ class UpdateMatchStatistics extends Command
                         $needsFallback = collect($data)->contains(fn ($teamStats) => count($teamStats['statistics'] ?? []) < 10);
                     } elseif ($dataset === 'events' && !empty($data)) {
                         $needsFallback = collect($data)->contains(fn ($event) =>
-                            ($event['type'] ?? '') === 'subst' && empty(data_get($event, 'assist.name'))
+                            ($event['type'] ?? '') === 'Other' ||
+                            (($event['type'] ?? '') === 'subst' && empty(data_get($event, 'assist.name')))
                         );
                     }
 
