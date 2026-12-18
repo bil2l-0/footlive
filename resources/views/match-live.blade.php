@@ -603,6 +603,14 @@
 }
 .pm-ph img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .pm-ph i { display: none; font-style: normal; font-weight: 800; color: #fff; }
+.pm-sub-icon {
+    position: absolute; left: -8px; top: -7px; width: 19px; height: 19px;
+    display: grid; place-items: center; border-radius: 50%;
+    color: #fff; background: #16a34a; border: 1.5px solid #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,.55); z-index: 3;
+}
+.pm-sub-icon svg { width: 12px; height: 12px; display: block; }
+.pm-sub-icon svg path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .pm-ph:not(:has(img)) i { display: block; }
 .pm-n {
     max-width: 100%; color: #fff; font-weight: 700; font-size: 11px; line-height: 1.2;
@@ -994,6 +1002,8 @@
                             if ($outName === '' || $inName === '') continue;
                             $incoming = $subs->first(fn ($player) => mb_strtolower(trim((string) ($player['name'] ?? ''))) === mb_strtolower($inName));
                             if (!$incoming) $incoming = ['name' => $inName, 'number' => null, 'pos' => null];
+                            $incoming['_substituted_in'] = true;
+                            $incoming['_substitution_minute'] = data_get($event, 'time.elapsed');
                             foreach ($rows as &$row) {
                                 foreach ($row as &$player) {
                                     if (mb_strtolower(trim((string) ($player['name'] ?? ''))) !== mb_strtolower($outName)) continue;
@@ -1074,6 +1084,13 @@
                                     @endphp
                                     <div class="pm" style="--hx: {{ round($hx, 2) }}%; --hy: {{ round($hy, 2) }}%; --vx: {{ round($vx, 2) }}%; --vy: {{ round($vy, 2) }}%">
                                         <span class="pm-ph">
+                                            @if(!empty($pl['_substituted_in']))
+                                                <span class="pm-sub-icon" title="دخل كبديل" aria-label="دخل كبديل">
+                                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                                        <path d="M20 7v5h-5M4 17v-5h5M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3"/>
+                                                    </svg>
+                                                </span>
+                                            @endif
                                             @if(!empty($pl['photo']))
                                                 <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
                                             @endif
