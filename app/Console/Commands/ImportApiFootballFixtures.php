@@ -47,29 +47,40 @@ class ImportApiFootballFixtures extends Command
             }
 
             try {
-                $remaining = $api->remainingRequests();
-                if ($remaining <= 0) {
-                    Log::warning('API-Football enrichment stopped: no configured key or daily quota exhausted', [
-                        'pending_id' => $pendingMatch->id,
-                        'external_id' => $pendingMatch->external_id,
-                    ]);
-                    break;
-                }
+                // Known source competition names can be normalized without an
+                // API request. Do this before checking API keys or daily quota.
+                $sourceCompetition = $pendingMatch->competition_source_name
+                    ?: $pendingMatch->competition_name;
+                $mappedCompetition = $api->resolveCompetitionFromSourceName($sourceCompetition);
+
+                $fixture = null;
                 $date = $pendingMatch->starts_at
                     ->copy()
                     ->timezone('Africa/Casablanca')
                     ->toDateString();
 
-                $fixture = $api->findFixtureForTeamsOnDate(
-                    $date,
-                    $pendingMatch->home_team_name,
-                    $pendingMatch->away_team_name,
-                    $pendingMatch->competition_name
-                );
-
-                $mappedCompetition = $api->resolveCompetitionFromSourceName(
-                    $pendingMatch->competition_source_name ?: $pendingMatch->competition_name
-                );
+                try {
+                    $remaining = $api->remainingRequests();
+                    if ($remaining > 0) {
+                        $fixture = $api->findFixtureForTeamsOnDate(
+                            $date,
+                            $pendingMatch->home_team_name,
+                            $pendingMatch->away_team_name,
+                            $sourceCompetition
+                        );
+                    } else {
+                        Log::warning('API-Football fixture lookup skipped; applying source competition mapping only', [
+                            'pending_id' => $pendingMatch->id,
+                            'external_id' => $pendingMatch->external_id,
+                        ]);
+                    }
+                } catch (Throwable $quotaError) {
+                    Log::warning('API-Football quota check failed; applying source competition mapping only', [
+                        'pending_id' => $pendingMatch->id,
+                        'external_id' => $pendingMatch->external_id,
+                        'message' => $quotaError->getMessage(),
+                    ]);
+                }
 
                 $league = data_get($fixture, 'league', []);
                 $fixtureId = (int) data_get($fixture, 'fixture.id', 0);
@@ -87,7 +98,7 @@ class ImportApiFootballFixtures extends Command
                         'date' => $date,
                         'home' => $pendingMatch->home_team_name,
                         'away' => $pendingMatch->away_team_name,
-                        'source_competition' => $pendingMatch->competition_name,
+                        'source_competition' => $sourceCompetition,
                     ]);
                     continue;
                 }
