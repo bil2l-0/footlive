@@ -1,11 +1,10 @@
 <?php
 
-namespace App\Models;
+namespace App\\Models;
 
-
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;
+use Illuminate\\Database\\Eloquent\\Relations\\BelongsToMany;
 
 class MatchGame extends Model
 {
@@ -33,6 +32,26 @@ class MatchGame extends Model
         'sportapi_fixture_id' => 'integer',
         'live_minute' => 'integer',
     ];
+
+    /**
+     * Initialize a missing score to 0-0 exactly when a match first becomes
+     * live. Never overwrite a score already supplied by a live-data provider.
+     * This covers all Eloquent save paths used by the bots and admin.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (MatchGame $match): void {
+            $isNewLiveMatch = !$match->exists && $match->status === 'live';
+            $justBecameLive = $match->exists
+                && $match->status === 'live'
+                && $match->isDirty('status');
+
+            if ($isNewLiveMatch || $justBecameLive) {
+                $match->home_score ??= 0;
+                $match->away_score ??= 0;
+            }
+        });
+    }
 
     public function competition(): BelongsTo
     {
