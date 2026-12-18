@@ -301,11 +301,11 @@
     font-weight: 900;
     font-size: clamp(15px, 1.8vw, 21px);
 }
-/* الصف LTR داخلياً: الضيف يسار، النتيجة وسط، المستضيف يمين، وكلاهما ملتصق بالوسط */
+/* ترتيب موحّد مع الصفحة الرئيسية: المستضيف يسار، النتيجة وسط، الضيف يمين */
 .mp-score-row { direction: ltr; }
-.mp-team.away { order: 1; }
+.mp-team.home { order: 1; }
 .mp-center { order: 2; }
-.mp-team.home { order: 3; }
+.mp-team.away { order: 3; }
 .mp-team span:not(.ph) { unicode-bidi: plaintext; min-width: 0; line-height: 1.25; }
 .mp-team img, .mp-team .ph {
     width: clamp(56px, 8vw, 92px);
