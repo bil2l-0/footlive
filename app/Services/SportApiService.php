@@ -241,10 +241,25 @@ class SportApiService
                 return $fixture;
             }
         }
-        if (count($candidates) > 1) Log::warning('SportAPI fixture match ambiguous; not linking', [
-            'match_id' => $match->id, 'home' => $match->homeTeam->name, 'away' => $match->awayTeam->name,
-            'candidate_ids' => array_column($candidates, 'id'),
-        ]);
+        if (count($candidates) > 1) {
+            Log::warning('SportAPI fixture match ambiguous; not linking', [
+                'match_id' => $match->id,
+                'date' => $date,
+                'home' => $match->homeTeam->name,
+                'away' => $match->awayTeam->name,
+                'competition' => $match->competition?->name,
+                'candidate_ids' => array_column($candidates, 'id'),
+            ]);
+        } elseif (count($candidates) === 0) {
+            Log::warning('SportAPI fixture not matched; team names need review', [
+                'match_id' => $match->id,
+                'date' => $date,
+                'home' => $match->homeTeam->name,
+                'away' => $match->awayTeam->name,
+                'competition' => $match->competition?->name,
+                'fixtures_on_date' => count($fixtures),
+            ]);
+        }
         return null;
     }
 
