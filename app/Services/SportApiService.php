@@ -12,7 +12,10 @@ use Throwable;
 
 class SportApiService
 {
-    private string $baseUrl = 'https://sportapi.ai/api';
+    private function baseUrl(): string
+    {
+        return rtrim((string) config('services.sportapi.base_url', 'https://sportapi.ai/api'), '/');
+    }
     private int $dailyLimit = 1000;
     private int $monthlyLimit = 7000;
 
@@ -65,7 +68,7 @@ class SportApiService
         }
         try {
             $response = Http::withHeaders(['X-Api-Key' => config('services.sportapi.key')])
-                ->acceptJson()->timeout(20)->get($this->baseUrl . '/' . ltrim($path, '/'));
+                ->acceptJson()->timeout(20)->get($this->baseUrl() . '/' . ltrim($path, '/'));
             if (!$response->successful()) {
                 Log::warning('SportAPI HTTP error', ['path' => $path, 'status' => $response->status(), 'body' => Str::limit($response->body(), 500)]);
                 return null;
@@ -111,7 +114,12 @@ class SportApiService
             $reverse = $home !== '' && $away !== '' && $home === $apiAway && $away === $apiHome;
             if ($same || $reverse) $candidates[] = $fixture;
         }
-        if (count($candidates) === 1) return $candidates[0];
+        if (count($candidates) === 1) {
+            $fixture = $candidates[0];
+            $id = (int) ($fixture['id'] ?? 0);
+            if ($id > 0) Cache::put("sportapi_fixture_{$id}", $fixture, now()->addHours(12));
+            return $fixture;
+        }
         if (count($candidates) > 1 && $match->competition?->name) {
             $wanted = $this->normalizeName($match->competition->name);
             $filtered = array_values(array_filter($candidates, fn ($f) => $wanted !== '' && str_contains($this->normalizeName($f['league_name'] ?? ''), $wanted)));
@@ -174,7 +182,10 @@ class SportApiService
         foreach ($data['data'] as $event) {
             $kind = strtolower((string) ($event['event_type'] ?? $event['type'] ?? ''));
             $side = strtolower((string) ($event['team_side'] ?? ''));
-            $teamName = $event['team_name'] ?? ($side === 'home' ? 'home' : ($side === 'away' ? 'away' : ''));
+            $fixtureMeta = Cache::get("sportapi_fixture_{$id}", []);
+            $teamName = $event['team_name'] ?? ($side === 'home'
+                ? ($fixtureMeta['home_team'] ?? 'home')
+                : ($side === 'away' ? ($fixtureMeta['away_team'] ?? 'away') : ''));
             $minuteRaw = (string) ($event['minute'] ?? '0');
             preg_match('/(\d+)/', $minuteRaw, $minuteMatch);
             $minute = (int) ($minuteMatch[1] ?? 0);
