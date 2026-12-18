@@ -217,7 +217,7 @@ class UpdateMatchStatistics extends Command
                 ->whereBetween('starts_at', [$lineupWindowStart, $lineupWindowEnd])
                 ->orderBy('starts_at')->get();
 
-            foreach (($sportApiCycleStarted ? $lineupMatches : collect()) as $match) {
+            foreach ($lineupMatches as $match) {
                 $sportId = (int) $match->sportapi_fixture_id;
                 $legacyId = (int) $match->api_fixture_id;
                 $lineupKey = $sportId > 0 ? "sportapi_lineups_{$sportId}" : "api_football_lineups_{$legacyId}";
@@ -349,7 +349,7 @@ class UpdateMatchStatistics extends Command
                         $competitionQuery->whereNull('competition_type');
                     });
             })
-            ->whereIn('status', ['scheduled', 'live'])
+            ->whereIn('status', ['scheduled', 'live', 'finished'])
             ->whereBetween('starts_at', [$start, $end])
             ->get();
 
