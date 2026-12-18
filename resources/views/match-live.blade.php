@@ -37,11 +37,15 @@
     $statistics = collect($apiData['statistics'] ?? []);
 
     $homeStatistics = $statistics->first(function ($item) use ($h) {
-        return (int) ($item['team']['id'] ?? 0) === (int) ($h->api_team_id ?? -1);
+        $idMatches = $h->api_team_id && (int) ($item['team']['id'] ?? 0) === (int) $h->api_team_id;
+        $nameMatches = mb_strtolower(trim((string) data_get($item, 'team.name', ''))) === mb_strtolower(trim($h->name));
+        return $idMatches || $nameMatches;
     });
 
     $awayStatistics = $statistics->first(function ($item) use ($a) {
-        return (int) ($item['team']['id'] ?? 0) === (int) ($a->api_team_id ?? -1);
+        $idMatches = $a->api_team_id && (int) ($item['team']['id'] ?? 0) === (int) $a->api_team_id;
+        $nameMatches = mb_strtolower(trim((string) data_get($item, 'team.name', ''))) === mb_strtolower(trim($a->name));
+        return $idMatches || $nameMatches;
     });
 
     if (!$homeStatistics && isset($apiData['statistics'][0])) {
