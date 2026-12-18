@@ -1,4 +1,4 @@
-﻿
+
 const puppeteer = require('puppeteer');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -59,7 +59,9 @@ function isAllowedPlayer(value, base) {
             host === 'sirtv.info' ||
             host.endsWith('.sirtv.info') ||
             host === 'siiir.online' ||
-            host.endsWith('.siiir.online');
+            host.endsWith('.siiir.online') ||
+            host === 'sirtv.top' ||
+            host.endsWith('.sirtv.top');
 
         return allowedHost &&
             /^\/playerv5\.php$/i.test(u.pathname) &&
