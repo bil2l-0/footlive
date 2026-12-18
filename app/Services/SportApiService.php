@@ -279,11 +279,12 @@ class SportApiService
         if ($id <= 0) return null;
         $data = $this->request('fixtures/' . $id . '/stats');
         if ($data === null) return null;
-        if (($data['available'] ?? true) !== true || !is_array($data['data'] ?? null)) {
-            Log::info('SportAPI statistics unavailable for fixture', [
+        if (!in_array($data['available'] ?? true, [true, 1, '1', 'true'], true) || !is_array($data['data'] ?? null)) {
+            Log::warning('SportAPI statistics payload is unavailable or has an unexpected shape', [
                 'fixture_id' => $id,
                 'available' => $data['available'] ?? null,
                 'success' => $data['success'] ?? null,
+                'data_type' => gettype($data['data'] ?? null),
                 'data_keys' => is_array($data['data'] ?? null) ? array_keys($data['data']) : [],
             ]);
             return null;
@@ -384,11 +385,12 @@ class SportApiService
         if (Cache::has($key)) return Cache::get($key);
         $data = $this->request('fixtures/' . $id . '/lineups');
         if ($data === null) return null;
-        if (($data['available'] ?? false) !== true || !is_array($data['data'] ?? null)) {
-            Log::info('SportAPI lineups unavailable for fixture', [
+        if (!in_array($data['available'] ?? false, [true, 1, '1', 'true'], true) || !is_array($data['data'] ?? null)) {
+            Log::warning('SportAPI lineups payload is unavailable or has an unexpected shape', [
                 'fixture_id' => $id,
                 'available' => $data['available'] ?? null,
                 'success' => $data['success'] ?? null,
+                'data_type' => gettype($data['data'] ?? null),
                 'data_keys' => is_array($data['data'] ?? null) ? array_keys($data['data']) : [],
             ]);
             return null;
