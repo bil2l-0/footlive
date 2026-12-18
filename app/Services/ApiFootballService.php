@@ -264,10 +264,12 @@ class ApiFootballService
         ]);
 
         if ($data !== null) {
+            // Empty statistics usually mean the provider has not published them yet.
+            // Retry soon instead of freezing an empty response for three hours.
             Cache::put(
                 "api_football_statistics_{$fixtureId}",
                 $data,
-                now()->addHours(3)
+                !empty($data) ? now()->addHours(3) : now()->addMinutes(15)
             );
         }
 
