@@ -132,11 +132,21 @@ class UpdateMatchStatistics extends Command
                         );
                     }
 
-                    if ($dataset !== 'fixture' && $needsFallback && $legacyConfigured && (int) $match->api_fixture_id > 0 && $api->remainingRequests() > 0) {
-                        $this->warn("SportAPI {$dataset} is missing/partial for {$sportId}; trying API-Football fallback.");
-                        $data = $dataset === 'statistics'
-                            ? $api->refreshStatistics((int) $match->api_fixture_id)
-                            : $api->refreshEvents((int) $match->api_fixture_id, $interval);
+                    if ($dataset !== 'fixture' && $needsFallback && $legacyConfigured && (int) $match->api_fixture_id > 0) {
+                        $legacyId = (int) $match->api_fixture_id;
+                        $legacyCacheKey = $dataset === 'statistics'
+                            ? "api_football_statistics_{$legacyId}"
+                            : "api_football_events_{$legacyId}";
+
+                        if (Cache::has($legacyCacheKey)) {
+                            $this->line("Using cached API-Football {$dataset} fallback for fixture {$legacyId}.");
+                            $data = Cache::get($legacyCacheKey) ?? [];
+                        } elseif ($api->remainingRequests() > 0) {
+                            $this->warn("SportAPI {$dataset} is missing/partial for {$sportId}; requesting API-Football fallback.");
+                            $data = $dataset === 'statistics'
+                                ? $api->refreshStatistics($legacyId)
+                                : $api->refreshEvents($legacyId, min(180, $interval));
+                        }
                     }
 
                     Cache::put($lastKey, now()->timestamp, now()->addDays(2));
