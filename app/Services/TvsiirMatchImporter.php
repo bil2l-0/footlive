@@ -740,4 +740,5 @@ class TvsiirMatchImporter
         $name = trim((string) $name);
 
         return $name !== '' ? $name : null;
-    }}
+    }
+}
