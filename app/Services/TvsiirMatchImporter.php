@@ -328,7 +328,7 @@ class TvsiirMatchImporter
                         $sourceTitle = $link->getAttribute('title');
 
                         $competitionSourceName =
-                            $this->getCompetitionSourceName($sourceTitle);
+                            $this->getCompetitionSourceName($sourceTitle, $sourceUrl);
 
                         $competitionName =
                             $this->translateCompetition($competitionSourceName);
@@ -713,14 +713,35 @@ class TvsiirMatchImporter
         );
     }
 
-    private function getCompetitionSourceName(?string $title): ?string
+    private function getCompetitionSourceName(?string $title, ?string $sourceUrl = null): ?string
     {
-        if (!$title) {
-            return null;
+        // Tvsiir stores Arabic competition names in the match URL after "في".
+        $candidates = [];
+
+        if ($title) {
+            $candidates[] = html_entity_decode($title, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         }
 
-        if (preg_match('/Ã™ÂÃ™Å  Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å \s+(.+)$/u', $title, $matches)) {
-            return trim($matches[1]);
+        if ($sourceUrl) {
+            $path = parse_url($sourceUrl, PHP_URL_PATH);
+            if ($path) {
+                $candidates[] = rawurldecode(basename(rtrim($path, '/')));
+            }
+        }
+
+        foreach ($candidates as $candidate) {
+            $candidate = trim(rawurldecode($candidate));
+
+            if (preg_match('/(?:^|\s)في\s+(.+)$/u', $candidate, $matches)
+                || preg_match('/(?:^|-)في-(.+)$/u', $candidate, $matches)) {
+                $name = trim($matches[1]);
+                $name = preg_replace('/-?\d+$/u', '', $name) ?? $name;
+                $name = trim(str_replace('-', ' ', $name));
+
+                if ($name !== '') {
+                    return $name;
+                }
+            }
         }
 
         return null;
@@ -732,6 +753,24 @@ class TvsiirMatchImporter
             return null;
         }
 
-        return $this->competitionTranslations[$name] ?? null;
+        $normalized = preg_replace('/[\s\p{P}]+/u', '', trim($name)) ?? '';
+
+        $arabicTranslations = [
+            'دوريأبطالأفريقيالمجموعات' => 'CAF Champions League',
+            'دوريأبطالأفريقيا' => 'CAF Champions League',
+            'كأسالكونفدراليةالأفريقية' => 'CAF Confederation Cup',
+            'كأسالعالمللأندية' => 'FIFA Club World Cup',
+            'كأسالعالم' => 'FIFA World Cup',
+            'الدوريالمصريالممتاز' => 'Egyptian Premier League',
+            'الدوريالإنجليزي' => 'Premier League',
+            'الدوريالإسباني' => 'La Liga',
+            'الدوريالإيطالي' => 'Serie A',
+            'الدوريالألماني' => 'Bundesliga',
+            'الدوريالفرنسي' => 'Ligue 1',
+        ];
+
+        return $arabicTranslations[$normalized]
+            ?? $this->competitionTranslations[$name]
+            ?? $name;
     }
 }
