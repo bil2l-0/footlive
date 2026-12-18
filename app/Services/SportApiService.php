@@ -192,11 +192,22 @@ class SportApiService
         if (!is_array($fixtures)) {
             $response = $this->request('fixtures/date/' . $date);
             if ($response === null) {
-                Cache::put($cacheKey, [], now()->addHours(2));
+                // A temporary provider/network failure must not suppress fixture discovery for two hours.
+                // Keep the empty result briefly so all matches in this scheduler run share one failed request.
+                Cache::put($cacheKey, [], now()->addMinutes(2));
+                Log::warning('SportAPI fixture date request failed; discovery will retry shortly', [
+                    'date' => $date,
+                ]);
                 return null;
             }
-            $fixtures = $response['data'] ?? [];
-            Cache::put($cacheKey, $fixtures, now()->addHours(6));
+            $fixtures = is_array($response['data'] ?? null) ? $response['data'] : [];
+            // Successful non-empty fixture lists are stable for the day. An empty list is retried sooner
+            // because the provider may publish/update the day's fixtures after the first request.
+            Cache::put(
+                $cacheKey,
+                $fixtures,
+                !empty($fixtures) ? now()->addHours(6) : now()->addMinutes(5)
+            );
         }
         $home = $this->normalizeName($match->homeTeam->name);
         $away = $this->normalizeName($match->awayTeam->name);
