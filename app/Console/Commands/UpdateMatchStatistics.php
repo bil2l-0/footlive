@@ -241,12 +241,12 @@ class UpdateMatchStatistics extends Command
             $lineupWindowStart = now('UTC')->copy()->subHours(5);
             $lineupWindowEnd = now('UTC')->copy()->addHours(12);
             $lineupMatches = MatchGame::where(function ($query) {
-                    $query->where(function ($ids) {
+                $query->where(function ($ids) {
                     $ids->whereNotNull('sportapi_fixture_id')->where('sportapi_fixture_id', '>', 0);
                 })->orWhere(function ($ids) {
                     $ids->whereNotNull('api_fixture_id')->where('api_fixture_id', '>', 0);
                 });
-                })
+            })
                 ->whereBetween('starts_at', [$lineupWindowStart, $lineupWindowEnd])
                 ->orderBy('starts_at')->get();
 
