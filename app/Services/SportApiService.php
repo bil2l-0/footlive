@@ -142,8 +142,8 @@ class SportApiService
         if ($id <= 0) return null;
         $data = $this->request('fixtures/' . $id);
         if ($data === null) return null;
-        $fixture = $data['fixture'] ?? [];
-        Cache::put("sportapi_fixture_{$id}", $fixture, now()->addMinutes(15));
+        $fixture = array_replace(Cache::get("sportapi_fixture_{$id}", []), $data['fixture'] ?? []);
+        Cache::put("sportapi_fixture_{$id}", $fixture, now()->addHours(12));
         return $fixture;
     }
 
@@ -174,7 +174,7 @@ class SportApiService
             }
             $result[] = ['team' => ['name' => $side], 'statistics' => $rows];
         }
-        Cache::put("sportapi_statistics_{$id}", $result, now()->addMinutes(12));
+        Cache::put("sportapi_statistics_{$id}", $result, now()->addHours(3));
         return $result;
     }
 
@@ -218,7 +218,7 @@ class SportApiService
                 'source_id' => $event['id'] ?? null,
             ];
         }
-        Cache::put("sportapi_events_{$id}", $events, now()->addMinutes(12));
+        Cache::put("sportapi_events_{$id}", $events, now()->addHours(3));
         return $events;
     }
 
