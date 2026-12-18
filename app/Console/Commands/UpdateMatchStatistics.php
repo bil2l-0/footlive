@@ -150,6 +150,7 @@ class UpdateMatchStatistics extends Command
                         if (Cache::has($legacyCacheKey)) {
                             $this->line("Using cached API-Football {$dataset} fallback for fixture {$legacyId}.");
                             $data = Cache::get($legacyCacheKey) ?? [];
+                            Cache::put($attemptKey, true, now()->addHours($attemptHours));
                         } elseif (Cache::has($attemptKey)) {
                             $data = [];
                         } elseif ($api->remainingRequests() > 0) {
