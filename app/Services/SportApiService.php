@@ -102,7 +102,7 @@ class SportApiService
             $response = $this->request('fixtures/date/' . $date);
             if ($response === null) return null;
             $fixtures = $response['data'] ?? [];
-            Cache::put($cacheKey, $fixtures, now()->addMinutes(5));
+            Cache::put($cacheKey, $fixtures, now()->addHour());
         }
         $home = $this->normalizeName($match->homeTeam->name);
         $away = $this->normalizeName($match->awayTeam->name);
@@ -123,7 +123,12 @@ class SportApiService
         if (count($candidates) > 1 && $match->competition?->name) {
             $wanted = $this->normalizeName($match->competition->name);
             $filtered = array_values(array_filter($candidates, fn ($f) => $wanted !== '' && str_contains($this->normalizeName($f['league_name'] ?? ''), $wanted)));
-            if (count($filtered) === 1) return $filtered[0];
+            if (count($filtered) === 1) {
+                $fixture = $filtered[0];
+                $id = (int) ($fixture['id'] ?? 0);
+                if ($id > 0) Cache::put("sportapi_fixture_{$id}", $fixture, now()->addHours(12));
+                return $fixture;
+            }
         }
         if (count($candidates) > 1) Log::warning('SportAPI fixture match ambiguous; not linking', [
             'match_id' => $match->id, 'home' => $match->homeTeam->name, 'away' => $match->awayTeam->name,
@@ -151,7 +156,7 @@ class SportApiService
             'shots' => 'Total Shots', 'shots_on_target' => 'Shots on Goal',
             'shots_off_target' => 'Shots off Goal', 'fouls' => 'Fouls',
             'total_passes' => 'Total passes', 'pass_accuracy' => 'Passes %',
-            'tackles' => 'Tackles', 'saves' => 'Goalkeeper Saves',
+            'tackles' => 'Tackles', 'tackle_success' => 'Tackle Success %', 'saves' => 'Goalkeeper Saves',
             'yellow_cards' => 'Yellow Cards', 'red_cards' => 'Red Cards',
             'corners' => 'Corner Kicks', 'corner_kicks' => 'Corner Kicks',
             'possession' => 'Ball Possession',
@@ -224,6 +229,7 @@ class SportApiService
         if (Cache::has($key)) return Cache::get($key);
         $data = $this->request('fixtures/' . $id . '/lineups');
         if ($data === null || ($data['available'] ?? false) !== true || !is_array($data['data'] ?? null)) return null;
+        if (empty($data['data']['home']['starters']) && empty($data['data']['away']['starters'])) return null;
         $result = [];
         foreach (['home', 'away'] as $side) {
             $team = $data['data'][$side] ?? [];
