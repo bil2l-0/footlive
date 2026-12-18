@@ -465,6 +465,40 @@ class ApiFootballService
     }
 
     /**
+     * Fetch fixtures across a three-day window to tolerate timezone/date
+     * differences between Tvsiir and API-Football. One API request per window.
+     */
+    private function getFixturesAroundDate(string $date): array
+    {
+        try {
+            $center = new \DateTimeImmutable($date);
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        $from = $center->modify('-1 day')->format('Y-m-d');
+        $to = $center->modify('+1 day')->format('Y-m-d');
+        $key = "api_football_fixtures_window_{$from}_{$to}";
+
+        if (Cache::has($key)) {
+            return Cache::get($key) ?? [];
+        }
+
+        $fixtures = $this->requestEndpoint('fixtures', [
+            'from' => $from,
+            'to' => $to,
+            'timezone' => 'Africa/Casablanca',
+        ]);
+
+        if ($fixtures !== null) {
+            Cache::put($key, $fixtures, now()->addMinutes(30));
+            return $fixtures;
+        }
+
+        return [];
+    }
+
+    /**
      * توحيد أسماء الفرق ومطابقة الاختلافات المعروفة.
      */
     private function normalizeTeamName(string $name): string
@@ -523,9 +557,14 @@ class ApiFootballService
             'alahlijeddah' => 'alahli',
             'alahlisaudi' => 'alahli',
             'qadsiyah' => 'alqadsiah',
+            'qadisiya' => 'alqadsiah',
+            'alqadisiya' => 'alqadsiah',
             'alqadsiyah' => 'alqadsiah',
             'qadsiah' => 'alqadsiah',
             'alqadsiah' => 'alqadsiah',
+            'elzamalek' => 'zamalek',
+            'zamalek' => 'zamalek',
+            'youngafricans' => 'youngafricans',
 
             'esperancest' => 'esperancetunis',
             'estunis' => 'esperancetunis',
@@ -581,7 +620,7 @@ class ApiFootballService
         string $awayName,
         ?string $competitionName = null
     ): ?array {
-        $fixtures = $this->getFixturesByDate($date);
+        $fixtures = $this->getFixturesAroundDate($date);
 
         if (empty($fixtures)) {
             return null;
