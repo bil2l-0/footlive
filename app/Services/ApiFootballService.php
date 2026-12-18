@@ -514,7 +514,6 @@ class ApiFootballService
             'horoya' => 'horoya',
             'maghrebfes' => 'maghrebfes',
             'maghrebdefes' => 'maghrebfes',
-            'maghrebfes' => 'maghrebfes',
             'simba' => 'simba',
             'rsbberkane' => 'rsberkane',
             'renaissanceberkane' => 'rsberkane',
