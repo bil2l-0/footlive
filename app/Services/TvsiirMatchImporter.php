@@ -341,7 +341,8 @@ class TvsiirMatchImporter
                             $fixtureDate,
                             $slugNames['home'],
                             $slugNames['away'],
-                            $competitionName
+                            $this->apiFootball->resolveCompetitionFromSourceName($competitionSourceName)['name']
+                                ?? $competitionName
                         );
 
                         $apiLeague = $apiFixture['league'] ?? [];
@@ -350,23 +351,31 @@ class TvsiirMatchImporter
                             $competitionSourceName
                         );
 
+                        $apiCompetitionVerified = $apiFixtureId > 0
+                            && !empty($apiLeague['name'])
+                            && (
+                                !$mappedCompetition
+                                || $this->apiFootball->normalizeCompetitionIdentityForImport($apiLeague['name'])
+                                    === $this->apiFootball->normalizeCompetitionIdentityForImport($mappedCompetition['name'])
+                            );
+
                         $competitionName = trim((string) (
-                            $apiLeague['name']
+                            ($apiCompetitionVerified ? ($apiLeague['name'] ?? null) : null)
                             ?? $mappedCompetition['name']
+                            ?? ($existing->competition_name ?? null)
                             ?? $competitionName
                             ?? $competitionSourceName
                             ?? ''
                         )) ?: null;
 
-                        $competitionLogo = $apiLeague['logo']
-                            ?? $mappedCompetition['logo']
-                            ?? null;
-                        $competitionCountry = $apiLeague['country']
-                            ?? $mappedCompetition['country']
-                            ?? null;
-                        $competitionFlag = $apiLeague['flag']
-                            ?? $mappedCompetition['flag']
-                            ?? null;
+                        $competitionLogo = ($apiCompetitionVerified ? ($apiLeague['logo'] ?? null) : null)
+                            ?: ($existing->competition_logo ?? null);
+                        $competitionCountry = ($apiCompetitionVerified ? ($apiLeague['country'] ?? null) : null)
+                            ?: ($existing->country ?? null)
+                            ?: ($mappedCompetition['country'] ?? null);
+                        $competitionFlag = ($apiCompetitionVerified ? ($apiLeague['flag'] ?? null) : null)
+                            ?: ($existing->country_flag ?? null)
+                            ?: ($mappedCompetition['flag'] ?? null);
 
                         $leagueCountry = strtolower(trim((string) $competitionCountry));
                         $internationalCountries = [
