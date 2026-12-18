@@ -67,9 +67,21 @@ class ImportApiFootballFixtures extends Command
                     $pendingMatch->competition_name
                 );
 
-                if (!$fixture) {
+                $mappedCompetition = $api->resolveCompetitionFromSourceName(
+                    $pendingMatch->competition_source_name ?: $pendingMatch->competition_name
+                );
+
+                $league = data_get($fixture, 'league', []);
+                $fixtureId = (int) data_get($fixture, 'fixture.id', 0);
+                $name = trim((string) (
+                    $league['name']
+                    ?? $mappedCompetition['name']
+                    ?? ''
+                ));
+
+                if ($name === '') {
                     $unmatched++;
-                    Log::warning('API-Football fixture not matched to pending Tvsiir match', [
+                    Log::warning('API-Football fixture and competition mapping not found', [
                         'pending_id' => $pendingMatch->id,
                         'external_id' => $pendingMatch->external_id,
                         'date' => $date,
@@ -80,23 +92,19 @@ class ImportApiFootballFixtures extends Command
                     continue;
                 }
 
-                $league = data_get($fixture, 'league', []);
-                $fixtureId = (int) data_get($fixture, 'fixture.id', 0);
-                $name = trim((string) ($league['name'] ?? ''));
-
-                if ($fixtureId <= 0 || $name === '') {
-                    $unmatched++;
-                    continue;
-                }
-
-                $country = trim((string) ($league['country'] ?? ''));
+                $country = trim((string) (
+                    $league['country']
+                    ?? $mappedCompetition['country']
+                    ?? ''
+                ));
                 $internationalCountries = [
                     '', 'world', 'international', 'europe', 'asia',
                     'africa', 'south america', 'north america', 'oceania',
                 ];
-                $type = in_array(strtolower($country), $internationalCountries, true)
-                    ? 'international'
-                    : 'domestic';
+                $type = $mappedCompetition['competition_type']
+                    ?? (in_array(strtolower($country), $internationalCountries, true)
+                        ? 'international'
+                        : 'domestic');
 
                 $rawData = is_array($pendingMatch->raw_data)
                     ? $pendingMatch->raw_data
@@ -104,18 +112,18 @@ class ImportApiFootballFixtures extends Command
                 $rawData['api_competition'] = [
                     'fixture_id' => $fixtureId,
                     'name' => $name,
-                    'logo' => $league['logo'] ?? null,
+                    'logo' => $league['logo'] ?? $mappedCompetition['logo'] ?? null,
                     'country' => $league['country'] ?? null,
-                    'flag' => $league['flag'] ?? null,
+                    'flag' => $league['flag'] ?? $mappedCompetition['flag'] ?? null,
                     'competition_type' => $type,
                 ];
 
                 $pendingMatch->update([
                     'competition_name' => $name,
                     'competition_source_name' => $pendingMatch->competition_source_name ?: $name,
-                    'competition_logo' => $league['logo'] ?? $pendingMatch->competition_logo,
+                    'competition_logo' => $league['logo'] ?? $mappedCompetition['logo'] ?? $pendingMatch->competition_logo,
                     'country' => $league['country'] ?? $pendingMatch->country,
-                    'country_flag' => $league['flag'] ?? $pendingMatch->country_flag,
+                    'country_flag' => $league['flag'] ?? $mappedCompetition['flag'] ?? $pendingMatch->country_flag,
                     'competition_type' => $type,
                     'raw_data' => $rawData,
                 ]);
