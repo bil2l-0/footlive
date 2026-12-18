@@ -130,7 +130,7 @@ class UpdateMatchStatistics extends Command
 
                     $needsFallback = empty($data);
                     if ($dataset === 'statistics' && !empty($data)) {
-                        $needsFallback = collect($data)->contains(fn ($teamStats) => count($teamStats['statistics'] ?? []) < 10);
+                        $needsFallback = collect($data)->contains(fn ($teamStats) => count($teamStats['statistics'] ?? []) < 13);
                     } elseif ($dataset === 'events' && !empty($data)) {
                         $needsFallback = collect($data)->contains(fn ($event) =>
                             ($event['type'] ?? '') === 'Other' ||
@@ -152,6 +152,9 @@ class UpdateMatchStatistics extends Command
                             $data = $dataset === 'statistics'
                                 ? $api->refreshStatistics($legacyId)
                                 : $api->refreshEvents($legacyId, min(180, $interval));
+                            if ($data === null) {
+                                Cache::put($legacyCacheKey, [], now()->addMinutes(15));
+                            }
                         }
                     }
 
