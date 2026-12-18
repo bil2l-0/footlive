@@ -302,7 +302,7 @@ class SportApiService
         if (Cache::has($key)) return Cache::get($key);
         $data = $this->request('fixtures/' . $id . '/lineups');
         if ($data === null || ($data['available'] ?? false) !== true || !is_array($data['data'] ?? null)) return null;
-        if (empty($data['data']['home']['starters']) || empty($data['data']['away']['starters'])) return null;
+        if (empty($data['data']['home']['starters']) || empty($data['data']['away']['starters']) || empty($data['data']['home']['subs']) || empty($data['data']['away']['subs'])) return null;
         $result = [];
         $teamMap = $this->matchTeamMap($id);
         $fixtureMeta = Cache::get("sportapi_fixture_{$id}", []);
