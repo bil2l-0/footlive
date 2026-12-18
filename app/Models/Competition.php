@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Models;
+namespace App\Models;
 
-use Illuminate\\Database\\Eloquent\\Model;
-use Illuminate\\Database\\Eloquent\\Relations\\HasMany;
-use Illuminate\\Support\\Str;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Competition extends Model
 {
@@ -22,11 +22,8 @@ class Competition extends Model
     ];
 
     /**
-     * Always resolve the official logo for the seven major leagues.
-     *
-     * This is intentionally a runtime fallback: the public pages keep
-     * displaying the correct logo even if an old database row contains
-     * a blank or outdated logo, or a data migration has not run yet.
+     * Resolve official logos for the seven major leagues at read time.
+     * This works even when a production database row has a blank or stale logo.
      */
     public function getLogoAttribute($value): ?string
     {
@@ -39,22 +36,16 @@ class Competition extends Model
             'premierleague' => 'https://media.api-sports.io/football/leagues/39.png',
             'englishpremierleague' => 'https://media.api-sports.io/football/leagues/39.png',
             'epl' => 'https://media.api-sports.io/football/leagues/39.png',
-
             'laliga' => 'https://media.api-sports.io/football/leagues/140.png',
             'laligaprofessionalfootballleague' => 'https://media.api-sports.io/football/leagues/140.png',
-
             'seriea' => 'https://media.api-sports.io/football/leagues/135.png',
             'italianseriea' => 'https://media.api-sports.io/football/leagues/135.png',
-
             'bundesliga' => 'https://media.api-sports.io/football/leagues/78.png',
             'germanbundesliga' => 'https://media.api-sports.io/football/leagues/78.png',
-
             'ligue1' => 'https://media.api-sports.io/football/leagues/61.png',
             'frenchligue1' => 'https://media.api-sports.io/football/leagues/61.png',
-
             'primeiraliga' => 'https://media.api-sports.io/football/leagues/94.png',
             'ligaportugal' => 'https://media.api-sports.io/football/leagues/94.png',
-
             'eredivisie' => 'https://media.api-sports.io/football/leagues/88.png',
             'dutcheredivisie' => 'https://media.api-sports.io/football/leagues/88.png',
         ];
