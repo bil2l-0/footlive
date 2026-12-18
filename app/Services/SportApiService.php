@@ -196,7 +196,7 @@ class SportApiService
             $isSub = str_contains($kind, 'sub');
             $isGoal = str_contains($kind, 'goal');
             $isCard = str_contains($kind, 'card');
-            $type = $isSub ? 'subst' : ($isGoal ? 'Goal' : ($isCard ? 'Card' : (str_contains($kind, 'var') ? 'Var' : 'Other')));
+            $type = $isSub ? 'subst' : ($isGoal ? 'Goal' : ($isCard ? 'Card' : (str_contains($kind, 'assist') ? 'Assist' : (str_contains($kind, 'var') ? 'Var' : 'Other'))));
             $detail = (string) ($event['extra_info'] ?? $event['detail'] ?? $event['description'] ?? $kind);
             $card = str_contains($kind, 'red') ? 'Red' : (str_contains($kind, 'yellow') ? 'Yellow' : null);
             $events[] = [
