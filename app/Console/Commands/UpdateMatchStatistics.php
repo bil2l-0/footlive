@@ -144,14 +144,20 @@ class UpdateMatchStatistics extends Command
                             ? "api_football_statistics_{$legacyId}"
                             : "api_football_events_{$legacyId}";
 
+                        $attemptKey = "api_football_fallback_last_{$dataset}_{$legacyId}";
+                        $attemptHours = $dataset === 'statistics' ? 12 : 6;
+
                         if (Cache::has($legacyCacheKey)) {
                             $this->line("Using cached API-Football {$dataset} fallback for fixture {$legacyId}.");
                             $data = Cache::get($legacyCacheKey) ?? [];
+                        } elseif (Cache::has($attemptKey)) {
+                            $data = [];
                         } elseif ($api->remainingRequests() > 0) {
                             $this->warn("SportAPI {$dataset} is missing/partial for {$sportId}; requesting API-Football fallback.");
                             $data = $dataset === 'statistics'
                                 ? $api->refreshStatistics($legacyId)
-                                : $api->refreshEvents($legacyId, min(180, $interval));
+                                : $api->refreshEvents($legacyId, 180);
+                            Cache::put($attemptKey, true, now()->addHours($attemptHours));
                             if ($data === null) {
                                 Cache::put($legacyCacheKey, [], now()->addMinutes(15));
                             }
