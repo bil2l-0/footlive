@@ -849,6 +849,12 @@ class ApiFootballService
         $fixtures = $this->getFixturesAroundDate($date);
 
         if (empty($fixtures)) {
+            Log::warning('API-Football fixture match: no fixtures loaded for date window', [
+                'date' => $date,
+                'home' => $homeName,
+                'away' => $awayName,
+            ]);
+
             return null;
         }
 
@@ -865,8 +871,8 @@ class ApiFootballService
             $apiHome = (string) data_get($fixture, 'teams.home.name', '');
             $apiAway = (string) data_get($fixture, 'teams.away.name', '');
 
-            // The source may reverse the displayed order. The fixture is still
-            // uniquely identified by the same two clubs, regardless of order.
+            // Team pair + date is the primary identity. Source competition
+            // labels often include group/round suffixes or use translated names.
             $sameOrder = $this->teamNamesMatch($homeName, $apiHome)
                 && $this->teamNamesMatch($awayName, $apiAway);
             $reversedOrder = $this->teamNamesMatch($homeName, $apiAway)
@@ -877,25 +883,50 @@ class ApiFootballService
             }
         }
 
-        if ($competitionName) {
-            $wantedCompetition = $this->normalizeCompetitionName($competitionName);
-            if ($wantedCompetition === '') {
-                return null;
-            }
-
-            $candidates = array_values(array_filter(
-                $candidates,
-                function ($candidate) use ($wantedCompetition) {
-                    $apiCompetition = $this->normalizeCompetitionName(
-                        (string) data_get($candidate, 'league.name', '')
-                    );
-
-                    return $apiCompetition !== '' && $apiCompetition === $wantedCompetition;
-                }
-            ));
+        if (count($candidates) === 1) {
+            return $candidates[0];
         }
 
-        return count($candidates) === 1 ? $candidates[0] : null;
+        if (count($candidates) > 1 && $competitionName) {
+            $wantedCompetition = $this->normalizeCompetitionName($competitionName);
+
+            if ($wantedCompetition !== '') {
+                $competitionMatches = array_values(array_filter(
+                    $candidates,
+                    function ($candidate) use ($wantedCompetition) {
+                        $apiCompetition = $this->normalizeCompetitionName(
+                            (string) data_get($candidate, 'league.name', '')
+                        );
+
+                        return $apiCompetition !== '' && (
+                            $apiCompetition === $wantedCompetition ||
+                            str_contains($apiCompetition, $wantedCompetition) ||
+                            str_contains($wantedCompetition, $apiCompetition)
+                        );
+                    }
+                ));
+
+                if (count($competitionMatches) === 1) {
+                    return $competitionMatches[0];
+                }
+            }
+        }
+
+        // Never guess when the same team pair has multiple fixtures in the
+        // date window. Log the ambiguity for diagnosis instead.
+        Log::warning('API-Football fixture match was not unique', [
+            'date' => $date,
+            'home' => $homeName,
+            'away' => $awayName,
+            'competition' => $competitionName,
+            'candidate_count' => count($candidates),
+            'candidate_leagues' => array_values(array_unique(array_map(
+                fn ($candidate) => (string) data_get($candidate, 'league.name', ''),
+                $candidates
+            ))),
+        ]);
+
+        return null;
     }
 
     /**
