@@ -34,7 +34,12 @@ class MatchPageController extends Controller
         $merged = [];
         for ($i = 0; $i < 2; $i++) {
             $new = $primary[$i] ?? [];
-            $old = $fallback[$i] ?? [];
+            $newName = mb_strtolower(trim((string) data_get($new, 'team.name', '')));
+            $old = collect($fallback)->first(function ($candidate) use ($newName) {
+                $oldName = mb_strtolower(trim((string) data_get($candidate, 'team.name', '')));
+                return $newName !== '' && $oldName === $newName;
+            }) ?? ($fallback[$i] ?? []);
+
             $rows = [];
             foreach (($old['statistics'] ?? []) as $row) {
                 $type = (string) ($row['type'] ?? '');
