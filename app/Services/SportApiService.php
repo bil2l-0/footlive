@@ -230,9 +230,9 @@ class SportApiService
             $fixtureMeta = Cache::get("sportapi_fixture_{$id}", []);
             $teamMap = Cache::get("sportapi_match_map_{$id}", []);
             $localSide = $side === ($teamMap['home_api_side'] ?? 'home') ? 'home' : ($side === ($teamMap['away_api_side'] ?? 'away') ? 'away' : '');
-            $teamName = $event['team_name'] ?? ($localSide !== ''
+            $teamName = $localSide !== ''
                 ? ($teamMap[$localSide . '_team_name'] ?? ($fixtureMeta[$side . '_team'] ?? $side))
-                : '');
+                : ($event['team_name'] ?? '');
             $minuteRaw = (string) ($event['minute'] ?? '0');
             preg_match('/(\d+)/', $minuteRaw, $minuteMatch);
             $minute = (int) ($minuteMatch[1] ?? 0);
@@ -248,6 +248,10 @@ class SportApiService
             $isCard = str_contains($kind, 'card');
             $type = $isSub ? 'subst' : ($isGoal ? 'Goal' : ($isCard ? 'Card' : (str_contains($kind, 'assist') ? 'Assist' : (str_contains($kind, 'var') ? 'Var' : 'Other'))));
             $detail = (string) ($event['extra_info'] ?? $event['detail'] ?? $event['description'] ?? $kind);
+            if ($isSub && empty($inPlayer) && preg_match('/^(.+?)\\s+for\\s+(.+)$/i', $detail, $subMatch)) {
+                $inPlayer = trim($subMatch[1]);
+                if (empty($outPlayer)) $outPlayer = trim($subMatch[2]);
+            }
             $card = str_contains($kind, 'red') ? 'Red' : (str_contains($kind, 'yellow') ? 'Yellow' : null);
             $events[] = [
                 'time' => ['elapsed' => $minute, 'extra' => is_numeric($extra) ? (int) $extra : null],
