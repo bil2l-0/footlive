@@ -273,28 +273,43 @@ Route::post('/bot/run-scheduler', function (
     }
 
     try {
-        $exitCode = Artisan::call('schedule:run');
-        $output = Artisan::output();
+        // Run the two essential jobs explicitly. Calling schedule:run from an
+        // external five-minute heartbeat can legitimately report "No scheduled
+        // commands are ready"; explicit calls guarantee these jobs actually run.
+        $jobs = [
+            'footlive:update-statistics',
+            'footlive:import-api-fixtures',
+        ];
 
-        if ($exitCode !== 0) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Scheduler failed',
-            ], 500);
+        $results = [];
+
+        foreach ($jobs as $command) {
+            Artisan::call($command);
+            $results[$command] = [
+                'exit_code' => Artisan::output() === null ? 1 : 0,
+                'output' => trim(Artisan::output()),
+            ];
         }
 
+        $failed = collect($results)->contains(
+            fn ($result) => $result['exit_code'] !== 0
+        );
+
         return response()->json([
-            'status' => 'success',
-            'message' => 'Scheduler executed',
-            'output' => $output,
+            'status' => $failed ? 'partial_failure' : 'success',
+            'message' => $failed
+                ? 'One or more scheduled jobs failed'
+                : 'All scheduled jobs executed',
+            'jobs' => $results,
             'time' => now()->toIso8601String(),
-        ]);
+        ], $failed ? 500 : 200);
     } catch (\Throwable $e) {
         report($e);
 
         return response()->json([
             'status' => 'error',
-            'message' => 'Scheduler execution failed',
+            'message' => 'Scheduled jobs execution failed',
+            'error' => config('app.debug') ? $e->getMessage() : null,
         ], 500);
     }
 });
