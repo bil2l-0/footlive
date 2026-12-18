@@ -170,7 +170,12 @@ class UpdateMatchStatistics extends Command
                         if (Cache::has($legacyCacheKey)) {
                             $this->line("Using cached API-Football {$dataset} fallback for fixture {$legacyId}.");
                             $data = Cache::get($legacyCacheKey) ?? [];
-                            Cache::put($attemptKey, true, now()->addHours($attemptHours));
+                            $hasUsableFallback = is_array($data) && !empty($data['response']);
+                            Cache::put(
+                                $attemptKey,
+                                true,
+                                $hasUsableFallback ? now()->addHours($attemptHours) : now()->addMinutes(15)
+                            );
                         } elseif (Cache::has($attemptKey)) {
                             $data = [];
                         } elseif ($api->remainingRequests() > 0) {
@@ -178,10 +183,15 @@ class UpdateMatchStatistics extends Command
                             $data = $dataset === 'statistics'
                                 ? $api->refreshStatistics($legacyId)
                                 : $api->refreshEvents($legacyId, 180);
-                            Cache::put($attemptKey, true, now()->addHours($attemptHours));
-                            if ($data === null) {
+                            $hasUsableFallback = is_array($data) && !empty($data['response']);
+                            Cache::put(
+                                $attemptKey,
+                                true,
+                                $hasUsableFallback ? now()->addHours($attemptHours) : now()->addMinutes(15)
+                            );
+                            if (!$hasUsableFallback) {
                                 Cache::put($legacyCacheKey, [], now()->addMinutes(15));
-                            } elseif (is_array($data)) {
+                            } else {
                                 Cache::put($legacyCacheKey, $data, now()->addHours($attemptHours));
                             }
                         }
@@ -271,7 +281,8 @@ class UpdateMatchStatistics extends Command
                 Cache::put($lastKey, now()->timestamp, now()->addDays(2));
                 if (!empty($lineups)) $this->info("Lineups saved for match {$match->id}.");
                 else $this->warn("Lineups are not published yet for match {$match->id}.");
-                break;
+                // Continue checking the remaining fixtures; one unavailable lineup
+                // must not block every other match in this scheduler run.
             }
 
             $this->info("SportAPI requests remaining: " . $sportApi->remainingRequests());
