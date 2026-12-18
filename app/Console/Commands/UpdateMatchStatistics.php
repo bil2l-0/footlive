@@ -20,6 +20,12 @@ class UpdateMatchStatistics extends Command
     public function handle(ApiFootballService $api, SportApiService $sportApi): int
     {
         $this->info('Starting FootLive SportAPI / API-Football fallback manager...');
+        Log::info('FootLive statistics command started', [
+            'sportapi_configured' => $sportApi->isConfigured(),
+            'api_football_configured' => (bool) (config('services.api_football.key') || config('services.api_football.secondary_key')),
+            'sportapi_remaining' => $sportApi->remainingRequests(),
+            'api_football_remaining' => $api->remainingRequests(),
+        ]);
 
         try {
             // التأكد من وجود مفتاح واحد على الأقل.
@@ -130,6 +136,14 @@ class UpdateMatchStatistics extends Command
             $dailyDetailBudget = max(0, $dailyBudget - 25); // reserve part of the 233 daily requests for fixture discovery and one-time lineups
             $interval = $this->getDailyMatchUpdateInterval($dailyMatches->count(), $dailyDetailBudget);
 
+            Log::info('FootLive statistics queue prepared', [
+                'daily_matches' => $dailyMatches->count(),
+                'live_matches_with_fixture' => $liveMatches->count(),
+                'detail_jobs_ready' => count($detailJobs),
+                'update_interval_minutes' => $interval,
+                'sportapi_remaining' => $remaining,
+                'daily_budget' => $dailyBudget,
+            ]);
             $this->info("Live matches with SportAPI fixture: {$liveMatches->count()}");
             $this->info("SportAPI requests remaining: {$remaining}");
             $this->info("Daily SportAPI allocation: {$dailyBudget} total / {$dailyDetailBudget} match-detail requests; {$dailyMatches->count()} matches today.");
@@ -160,8 +174,19 @@ class UpdateMatchStatistics extends Command
                 return $a['match']->starts_at <=> $b['match']->starts_at;
             });
             $maxRequestsPerRun = 3;
+            $selectedJobs = array_slice($detailJobs, 0, $maxRequestsPerRun);
+            Log::info('FootLive statistics jobs selected', [
+                'selected_count' => count($selectedJobs),
+                'jobs' => array_map(fn ($job) => [
+                    'match_id' => $job['match']->id,
+                    'dataset' => $job['dataset'],
+                    'sportapi_fixture_id' => $job['sport_id'],
+                    'api_fixture_id' => $job['match']->api_fixture_id,
+                    'last_refresh_timestamp' => $job['last_at'],
+                ], $selectedJobs),
+            ]);
 
-            foreach (array_slice($detailJobs, 0, $maxRequestsPerRun) as $job) {
+            foreach ($selectedJobs as $job) {
                 /** @var MatchGame $match */
                 $match = $job['match'];
                 $dataset = $job['dataset'];
@@ -178,6 +203,14 @@ class UpdateMatchStatistics extends Command
                         default => $sportApi->refreshFixture($sportId),
                     }
                     : null;
+                Log::info('FootLive SportAPI dataset attempt completed', [
+                    'match_id' => $match->id,
+                    'dataset' => $dataset,
+                    'sportapi_fixture_id' => $sportId,
+                    'returned_type' => gettype($data),
+                    'returned_count' => is_countable($data) ? count($data) : null,
+                    'empty' => empty($data),
+                ]);
 
                 $needsFallback = empty($data);
                 if ($dataset === 'statistics' && !empty($data)) {
@@ -250,12 +283,24 @@ class UpdateMatchStatistics extends Command
                 ->whereBetween('starts_at', [$lineupWindowStart, $lineupWindowEnd])
                 ->orderBy('starts_at')->get();
 
+            Log::info('FootLive lineup queue prepared', [
+                'matches_in_window' => $lineupMatches->count(),
+                'window_start_utc' => $lineupWindowStart->toDateTimeString(),
+                'window_end_utc' => $lineupWindowEnd->toDateTimeString(),
+            ]);
+
             foreach ($lineupMatches as $match) {
                 $sportId = (int) $match->sportapi_fixture_id;
                 $legacyId = (int) $match->api_fixture_id;
                 $lineupKey = $sportId > 0 ? "sportapi_lineups_{$sportId}" : "api_football_lineups_{$legacyId}";
                 $lastKey = $sportId > 0 ? "sportapi_lineups_last_{$sportId}" : "api_football_lineups_last_refresh_{$legacyId}";
                 if (Cache::has($lineupKey)) {
+                    Log::info('FootLive lineup refresh skipped: cached data exists', [
+                        'match_id' => $match->id,
+                        'sportapi_fixture_id' => $sportId,
+                        'api_fixture_id' => $legacyId,
+                        'cached_lineup_teams' => count((array) Cache::get($lineupKey, [])),
+                    ]);
                     // SportAPI lineups omit player photos/IDs in its documented payload.
                     // Enrich the already-cached XI from API-Football once when that detail is missing.
                     if ($sportId > 0 && $legacyId > 0 && !Cache::has("api_football_lineups_{$legacyId}") && $legacyConfigured && $api->remainingRequests() > 0) {
@@ -275,7 +320,15 @@ class UpdateMatchStatistics extends Command
                     continue;
                 }
                 $lastAt = (int) Cache::get($lastKey, 0);
-                if ($lastAt && (now()->timestamp - $lastAt) < 15 * 60) continue;
+                if ($lastAt && (now()->timestamp - $lastAt) < 15 * 60) {
+                    Log::info('FootLive lineup refresh skipped: retry interval not elapsed', [
+                        'match_id' => $match->id,
+                        'sportapi_fixture_id' => $sportId,
+                        'api_fixture_id' => $legacyId,
+                        'seconds_since_last_attempt' => now()->timestamp - $lastAt,
+                    ]);
+                    continue;
+                }
 
                 $allowSportApiLineup = $sportId > 0;
                 if ($allowSportApiLineup) {
@@ -314,6 +367,10 @@ class UpdateMatchStatistics extends Command
                 'API requests remaining: ' . $api->remainingRequests()
             );
 
+            Log::info('FootLive statistics command completed', [
+                'sportapi_remaining' => $sportApi->remainingRequests(),
+                'api_football_remaining' => $legacyConfigured ? $api->remainingRequests() : 0,
+            ]);
             $this->info('Smart update completed.');
 
             return self::SUCCESS;
