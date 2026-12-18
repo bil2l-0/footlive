@@ -116,8 +116,17 @@ class UpdateMatchStatistics extends Command
                         }
                         : null;
 
-                    if ($dataset !== 'fixture' && empty($data) && $legacyConfigured && (int) $match->api_fixture_id > 0 && $api->remainingRequests() > 0) {
-                        $this->warn("SportAPI {$dataset} unavailable for {$sportId}; trying API-Football fallback.");
+                    $needsFallback = empty($data);
+                    if ($dataset === 'statistics' && !empty($data)) {
+                        $needsFallback = collect($data)->contains(fn ($teamStats) => count($teamStats['statistics'] ?? []) < 8);
+                    } elseif ($dataset === 'events' && !empty($data)) {
+                        $needsFallback = collect($data)->contains(fn ($event) =>
+                            ($event['type'] ?? '') === 'subst' && empty(data_get($event, 'assist.name'))
+                        );
+                    }
+
+                    if ($dataset !== 'fixture' && $needsFallback && $legacyConfigured && (int) $match->api_fixture_id > 0 && $api->remainingRequests() > 0) {
+                        $this->warn("SportAPI {$dataset} is missing/partial for {$sportId}; trying API-Football fallback.");
                         $data = $dataset === 'statistics'
                             ? $api->refreshStatistics((int) $match->api_fixture_id)
                             : $api->refreshEvents((int) $match->api_fixture_id, $interval);
