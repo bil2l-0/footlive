@@ -54,7 +54,7 @@ class UpdateMatchStatistics extends Command
             $sportDayStart = now($sportTimezone)->copy()->startOfDay()->utc();
             $sportDayEnd = now($sportTimezone)->copy()->endOfDay()->utc();
             $sportDailyMatches = MatchGame::whereBetween('starts_at', [$sportDayStart, $sportDayEnd])
-                ->whereIn('status', ['scheduled', 'live'])
+                ->whereIn('status', ['scheduled', 'live', 'finished'])
                 ->orderBy('starts_at')
                 ->get();
             $firstKickoff = $sportDailyMatches->first()?->starts_at;
