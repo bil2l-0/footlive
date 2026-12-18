@@ -465,8 +465,9 @@ class ApiFootballService
     }
 
     /**
-     * Fetch fixtures across a three-day window to tolerate timezone/date
-     * differences between Tvsiir and API-Football. One API request per window.
+     * Fetch every available page in the three-day window. API-Football
+     * paginates fixtures (normally 20 per page); reading only page 1 silently
+     * misses most domestic cups and continental/international matches.
      */
     private function getFixturesAroundDate(string $date): array
     {
@@ -484,18 +485,49 @@ class ApiFootballService
             return Cache::get($key) ?? [];
         }
 
-        $fixtures = $this->requestEndpoint('fixtures', [
-            'from' => $from,
-            'to' => $to,
-            'timezone' => 'Africa/Casablanca',
-        ]);
+        $allFixtures = [];
+        $maxPages = 8;
 
-        if ($fixtures !== null) {
-            Cache::put($key, $fixtures, now()->addMinutes(30));
-            return $fixtures;
+        for ($page = 1; $page <= $maxPages; $page++) {
+            if ($this->remainingRequests() <= 0) {
+                Log::warning('API-Football fixture pagination stopped: quota exhausted', [
+                    'from' => $from,
+                    'to' => $to,
+                    'page' => $page,
+                ]);
+                break;
+            }
+
+            $pageFixtures = $this->requestEndpoint('fixtures', [
+                'from' => $from,
+                'to' => $to,
+                'timezone' => 'Africa/Casablanca',
+                'page' => $page,
+            ]);
+
+            if ($pageFixtures === null || empty($pageFixtures)) {
+                break;
+            }
+
+            $allFixtures = array_merge($allFixtures, $pageFixtures);
+
+            // API-Football returns 20 fixtures per page by default.
+            if (count($pageFixtures) < 20) {
+                break;
+            }
         }
 
-        return [];
+        if (!empty($allFixtures)) {
+            Cache::put($key, $allFixtures, now()->addMinutes(30));
+        }
+
+        Log::info('API-Football fixture window loaded', [
+            'from' => $from,
+            'to' => $to,
+            'fixtures_loaded' => count($allFixtures),
+        ]);
+
+        return $allFixtures;
     }
 
     /**
