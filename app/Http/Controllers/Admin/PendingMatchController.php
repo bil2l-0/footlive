@@ -25,8 +25,11 @@ class PendingMatchController extends Controller
 
     private function normalizeName($name)
     {
-        return Str::lower(
-            preg_replace('/[^a-z0-9]/i', '', Str::ascii(trim($name)))
+        // Preserve Arabic letters: Str::ascii() turns Arabic competition names
+        // into an empty string, which made unrelated Arabic competitions collide.
+        return mb_strtolower(
+            preg_replace('/[^\\p{L}\\p{N}]/u', '', trim((string) $name)),
+            'UTF-8'
         );
     }
 
@@ -200,7 +203,9 @@ class PendingMatchController extends Controller
 
                 $updates = [];
 
-                if ($competitionLogo && !$competition->logo) {
+                // Refresh stale logos too; do not keep an old/wrong logo forever.
+                $storedLogo = $competition->getRawOriginal('logo');
+                if ($competitionLogo && $storedLogo !== $competitionLogo) {
                     $updates['logo'] = $competitionLogo;
                 }
 
@@ -263,12 +268,19 @@ class PendingMatchController extends Controller
             $competition = null;
 
             if ($pendingMatch->competition_name) {
+                // Prefer the canonical competition identity resolved by API-Football.
+                // The source page can still contain an Arabic/variant label.
+                $canonicalCompetitionName = $apiCompetition['name']
+                    ?? $pendingMatch->competition_name;
+                $canonicalCompetitionLogo = $apiCompetition['logo']
+                    ?? $pendingMatch->competition_logo;
+
                 $competition = $this->findOrCreateCompetition(
-                    $pendingMatch->competition_name,
-                    $pendingMatch->competition_logo,
-                    $pendingMatch->country ?: ($apiCompetition['country'] ?? null),
-                    $pendingMatch->country_flag ?: ($apiCompetition['flag'] ?? null),
-                    $pendingMatch->competition_type
+                    $canonicalCompetitionName,
+                    $canonicalCompetitionLogo,
+                    $apiCompetition['country'] ?? $pendingMatch->country,
+                    $apiCompetition['flag'] ?? $pendingMatch->country_flag,
+                    $apiCompetition['competition_type'] ?? $pendingMatch->competition_type
                 );
             }
 
@@ -302,8 +314,22 @@ class PendingMatchController extends Controller
                     'status' => 'scheduled',
                     'api_fixture_id' => $apiFixtureId,
                 ]);
-            } elseif (!$match->api_fixture_id && $apiFixtureId) {
-                $match->update(['api_fixture_id' => $apiFixtureId]);
+            } else {
+                $matchUpdates = [];
+
+                if (!$match->api_fixture_id && $apiFixtureId) {
+                    $matchUpdates['api_fixture_id'] = $apiFixtureId;
+                }
+
+                // A previously imported fixture may be linked to a stale/wrong
+                // competition. Correct the relation during approval.
+                if ($competition && (int) $match->competition_id !== (int) $competition->id) {
+                    $matchUpdates['competition_id'] = $competition->id;
+                }
+
+                if (!empty($matchUpdates)) {
+                    $match->update($matchUpdates);
+                }
             }
 
             $pendingMatch->update([
