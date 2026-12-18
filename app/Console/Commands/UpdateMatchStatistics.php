@@ -48,7 +48,27 @@ class UpdateMatchStatistics extends Command
                 $linked = $this->linkMissingFixtures($api);
             }
 
-            $sportApiLinked = $sportApi->isConfigured()
+            // Start the SportAPI daily cycle only one hour before the first match in Morocco time.
+            // Do not consume SportAPI requests at midnight when the day's matches are still many hours away.
+            $sportTimezone = 'Africa/Casablanca';
+            $sportDayStart = now($sportTimezone)->copy()->startOfDay()->utc();
+            $sportDayEnd = now($sportTimezone)->copy()->endOfDay()->utc();
+            $sportDailyMatches = MatchGame::whereBetween('starts_at', [$sportDayStart, $sportDayEnd])
+                ->whereIn('status', ['scheduled', 'live'])
+                ->orderBy('starts_at')
+                ->get();
+            $firstKickoff = $sportDailyMatches->first()?->starts_at;
+            $sportApiCycleStarted = $firstKickoff
+                ? now('UTC')->greaterThanOrEqualTo($firstKickoff->copy()->subHour())
+                : false;
+
+            if (!$sportApiCycleStarted) {
+                $this->info($firstKickoff
+                    ? 'SportAPI daily cycle waiting until one hour before first kickoff: ' . $firstKickoff->timezone($sportTimezone)->format('Y-m-d H:i')
+                    : 'No scheduled matches today; SportAPI daily cycle is idle.');
+            }
+
+            $sportApiLinked = ($sportApi->isConfigured() && $sportApiCycleStarted)
                 ? $this->linkMissingSportApiFixtures($sportApi)
                 : 0;
 
@@ -86,8 +106,8 @@ class UpdateMatchStatistics extends Command
                     ($match->starts_at->lte(now('UTC')) && $match->starts_at->gte(now('UTC')->subHours(4)));
             })->values();
 
-            $remaining = $sportApi->remainingRequests();
-            $dailyBudget = $sportApi->recommendedDailyBudget();
+            $remaining = $sportApiCycleStarted ? $sportApi->remainingRequests() : 0;
+            $dailyBudget = $sportApiCycleStarted ? $sportApi->recommendedDailyBudget() : 0;
             $interval = $this->getDailyMatchUpdateInterval($liveMatches->count(), $dailyBudget);
 
             $this->info("Live matches with SportAPI fixture: {$liveMatches->count()}");
@@ -103,7 +123,7 @@ class UpdateMatchStatistics extends Command
 
             $requestsMade = 0;
             $maxRequestsPerRun = 3;
-            foreach (['statistics', 'events', 'fixture'] as $dataset) {
+            foreach (($sportApiCycleStarted ? ['statistics', 'events', 'fixture'] : []) as $dataset) {
                 foreach ($liveMatches as $match) {
                     if ($requestsMade >= $maxRequestsPerRun) break 2;
                     $sportId = (int) $match->sportapi_fixture_id;
@@ -193,16 +213,16 @@ class UpdateMatchStatistics extends Command
             }
 
             // Check lineups once published; retry only every 15 minutes until available.
-            $lineupWindowStart = now('UTC')->copy()->subHours(3);
+            $lineupWindowStart = now('UTC')->copy()->subHour();
             $lineupWindowEnd = now('UTC')->copy()->addHours(12);
             $lineupMatches = MatchGame::where(function ($query) {
                     $query->whereNotNull('sportapi_fixture_id')->orWhereNotNull('api_fixture_id');
                 })
                 ->whereBetween('starts_at', [$lineupWindowStart, $lineupWindowEnd])
-                ->where('starts_at', '>=', now('UTC')->subMinutes(90))
+                ->where('starts_at', '>=', now('UTC')->subHour())
                 ->orderBy('starts_at')->get();
 
-            foreach ($lineupMatches as $match) {
+            foreach (($sportApiCycleStarted ? $lineupMatches : collect()) as $match) {
                 $sportId = (int) $match->sportapi_fixture_id;
                 $legacyId = (int) $match->api_fixture_id;
                 $lineupKey = $sportId > 0 ? "sportapi_lineups_{$sportId}" : "api_football_lineups_{$legacyId}";
