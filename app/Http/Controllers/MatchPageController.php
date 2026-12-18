@@ -116,16 +116,38 @@ class MatchPageController extends Controller
 
     private function mergeLineups(array $primary, array $fallback): array
     {
-        $merged = $primary;
+        $merged = array_values($primary);
+        $fallback = array_values($fallback);
+        $usedFallback = [];
+
+        $normalize = static function ($name): string {
+            $name = mb_strtolower(trim((string) $name));
+            $name = \\Illuminate\\Support\\Str::ascii($name);
+            return preg_replace('/[^a-z0-9]/', '', $name) ?? '';
+        };
+
         for ($i = 0; $i < 2; $i++) {
-            $newName = mb_strtolower(trim((string) data_get($merged[$i] ?? [], 'team.name', '')));
-            $oldLineup = collect($fallback)->first(function ($candidate) use ($newName) {
-                $oldName = mb_strtolower(trim((string) data_get($candidate, 'team.name', '')));
-                return $newName !== '' && $oldName === $newName;
-            }) ?? ($fallback[$i] ?? []);
+            $newName = $normalize(data_get($merged[$i] ?? [], 'team.name', ''));
+            $oldIndex = null;
+
+            foreach ($fallback as $index => $candidate) {
+                if (isset($usedFallback[$index])) continue;
+                $oldName = $normalize(data_get($candidate, 'team.name', ''));
+                if ($newName !== '' && $oldName === $newName) {
+                    $oldIndex = $index;
+                    break;
+                }
+            }
+
+            // Positional fallback is allowed only for an unused fallback entry.
+            if ($oldIndex === null && isset($fallback[$i]) && !isset($usedFallback[$i])) {
+                $oldIndex = $i;
+            }
+            $oldLineup = $oldIndex !== null ? $fallback[$oldIndex] : [];
+            if ($oldIndex !== null) $usedFallback[$oldIndex] = true;
 
             if (empty($merged[$i]['startXI']) && !empty($oldLineup['startXI'])) {
-                $merged[$i] = $oldLineup;
+                $merged[$i] = array_replace($oldLineup, $merged[$i] ?? []);
                 continue;
             }
 
@@ -133,9 +155,10 @@ class MatchPageController extends Controller
                 $oldPlayers = collect($oldLineup[$group] ?? [])->pluck('player')->filter();
                 foreach (($merged[$i][$group] ?? []) as $index => $entry) {
                     $player = $entry['player'] ?? [];
-                    $name = mb_strtolower(trim((string) ($player['name'] ?? '')));
+                    $name = $normalize($player['name'] ?? '');
+                    if ($name === '') continue;
                     $oldPlayer = $oldPlayers->first(fn ($candidate) =>
-                        mb_strtolower(trim((string) ($candidate['name'] ?? ''))) === $name
+                        $normalize($candidate['name'] ?? '') === $name
                     );
                     if ($oldPlayer) {
                         $merged[$i][$group][$index]['player'] = array_replace($oldPlayer, $player);
@@ -164,6 +187,22 @@ class MatchPageController extends Controller
         $newData = $match->sportapi_fixture_id
             ? $sportApi->getCachedFixtureData((int) $match->sportapi_fixture_id)
             : ['statistics' => [], 'lineups' => [], 'events' => [], 'fixture' => []];
+
+        Log::info('Match page cached API data loaded', [
+            'match_id' => $match->id,
+            'sportapi_fixture_id' => $match->sportapi_fixture_id,
+            'api_fixture_id' => $match->api_fixture_id,
+            'sportapi_statistics_teams' => count($newData['statistics'] ?? []),
+            'sportapi_statistics_rows' => array_sum(array_map(
+                static fn ($team) => count($team['statistics'] ?? []),
+                $newData['statistics'] ?? []
+            )),
+            'sportapi_lineup_teams' => count($newData['lineups'] ?? []),
+            'sportapi_home_starting_players' => count(data_get($newData, 'lineups.0.startXI', [])),
+            'sportapi_away_starting_players' => count(data_get($newData, 'lineups.1.startXI', [])),
+            'fallback_statistics_teams' => count($oldData['statistics'] ?? []),
+            'fallback_lineup_teams' => count($oldData['lineups'] ?? []),
+        ]);
 
         // SportAPI is primary per dataset; API-Football fills only missing datasets.
         $apiData = [];
