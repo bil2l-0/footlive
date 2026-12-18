@@ -273,6 +273,19 @@ Route::post('/bot/run-scheduler', function (
     }
 
     try {
+        // Apply pending migrations before scheduled jobs so the new provider quota
+        // table and fixture-ID column exist even when the host has no deploy terminal.
+        $migrationExitCode = Artisan::call('migrate', ['--force' => true]);
+        $migrationOutput = trim(Artisan::output());
+
+        if ($migrationExitCode !== 0) {
+            return response()->json([
+                'status' => 'migration_failed',
+                'message' => 'Database migrations failed; scheduled jobs were not started.',
+                'migration_output' => $migrationOutput,
+            ], 500);
+        }
+
         // Run the two essential jobs explicitly. Calling schedule:run from an
         // external five-minute heartbeat can legitimately report "No scheduled
         // commands are ready"; explicit calls guarantee these jobs actually run.
