@@ -12,7 +12,8 @@ Artisan::command('inspire', function () {
 // SportAPI is the primary match-details source; run the quota-aware updater every five minutes.
 Schedule::command('footlive:update-statistics')
     ->everyFiveMinutes()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/footlive-statistics-scheduler.log'));
 
 // Import the complete API-Football fixture list (leagues, cups and continental competitions).
 // API-Football date responses are cached, so this does not consume a request every five minutes.
