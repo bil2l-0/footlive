@@ -85,7 +85,7 @@ class UpdateMatchStatistics extends Command
             $dailyBudget = $sportApi->recommendedDailyBudget();
             $interval = $liveMatches->isEmpty() || $dailyBudget <= 0
                 ? 120
-                : max(5, (int) (ceil(ceil((3 * $liveMatches->count() * 1440) / $dailyBudget) / 5) * 5));
+                : max(5, (int) (ceil(ceil((2 * $liveMatches->count() * 1440) / $dailyBudget) / 5) * 5));
 
             $this->info("Live matches with SportAPI fixture: {$liveMatches->count()}");
             $this->info("SportAPI requests remaining: {$remaining}");
@@ -108,7 +108,8 @@ class UpdateMatchStatistics extends Command
                     $cacheId = $sportId > 0 ? (string) $sportId : 'legacy_' . (int) $match->api_fixture_id;
                     $lastKey = "sportapi_{$dataset}_last_{$cacheId}";
                     $lastAt = (int) Cache::get($lastKey, 0);
-                    if ($lastAt && (now()->timestamp - $lastAt) < ($interval * 60)) continue;
+                    $refreshWindow = $dataset === 'fixture' ? 24 * 60 : $interval;
+                    if ($lastAt && (now()->timestamp - $lastAt) < ($refreshWindow * 60)) continue;
 
                     $this->line("Refreshing SportAPI {$dataset} for fixture {$sportId}.");
                     $data = $sportId > 0
@@ -178,6 +179,13 @@ class UpdateMatchStatistics extends Command
                 if (Cache::has($lineupKey)) continue;
                 $lastAt = (int) Cache::get($lastKey, 0);
                 if ($lastAt && (now()->timestamp - $lastAt) < 15 * 60) continue;
+
+                if ($sportId > 0) {
+                    $lineupDailyKey = 'sportapi_lineup_checks_' . now('UTC')->toDateString();
+                    if ((int) Cache::get($lineupDailyKey, 0) >= 25) continue;
+                    Cache::add($lineupDailyKey, 0, now('UTC')->endOfDay());
+                    Cache::increment($lineupDailyKey);
+                }
 
                 $this->line("Checking SportAPI lineups for fixture {$sportId}.");
                 $lineups = $sportId > 0 ? $sportApi->refreshLineups($sportId) : null;
