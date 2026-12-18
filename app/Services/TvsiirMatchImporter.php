@@ -349,24 +349,20 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        // Competition details are enriched separately by the 365Scores browser bot.
-                        // Keep existing 365Scores metadata on every repeated SirTV fixture import.
-                        $competitionLogo = $existing?->competition_logo;
-                        $competitionCountry = $existing?->country;
-                        $competitionFlag = $existing?->country_flag;
-                        $competitionType = $existing?->competition_type;
-                        if ($existing?->competition_name) {
-                            $competitionName = $existing->competition_name;
-                            $competitionSourceName = $existing->competition_source_name ?: $existing->competition_name;
-                        }
+                        // Tvsiir supplies the initial competition label only.
+                        // API-Football is the authoritative source for competition metadata.
+                        $competitionLogo = null;
+                        $competitionCountry = null;
+                        $competitionFlag = null;
+                        $competitionType = null;
 
                         $result['competition_diagnostics'][] = [
                             'external_id' => $externalId,
                             'competition' => $competitionName,
                             'diagnostic' => [
-                                'source' => '365scores',
-                                'status' => $competitionType ? 'matched' : 'pending_match',
-                                'competition_type' => $competitionType,
+                                'source' => 'tvsiir',
+                                'status' => 'awaiting_api_fixture',
+                                'competition_type' => null,
                             ],
                         ];
 
@@ -392,7 +388,7 @@ class TvsiirMatchImporter
                                     'source' => 'tvsiir',
                                     'day_page' => $day,
                                     'source_title' => $sourceTitle,
-                                    'competition_source' => '365scores',
+                                    'competition_source' => 'tvsiir',
                                 ]
                             ),
                         ];
