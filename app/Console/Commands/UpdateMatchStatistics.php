@@ -409,8 +409,8 @@ class UpdateMatchStatistics extends Command
      */
     private function linkMissingSportApiFixtures(SportApiService $sportApi): int
     {
-        $start = now('Africa/Casablanca')->subDay()->startOfDay()->utc();
-        $end = now('Africa/Casablanca')->addDays(2)->endOfDay()->utc();
+        $start = now('Africa/Casablanca')->startOfDay()->utc();
+        $end = now('Africa/Casablanca')->endOfDay()->utc();
         $matches = MatchGame::with(['homeTeam', 'awayTeam', 'competition'])
             ->whereNull('sportapi_fixture_id')
             ->whereIn('status', ['scheduled', 'live'])
