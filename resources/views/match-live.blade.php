@@ -534,7 +534,10 @@
     padding: 6px 0; border-bottom: 1px solid var(--mp-line); font-size: 13px;
 }
 .mp-pl:last-child { border-bottom: 0; }
-.mp-pl img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: #14233b; flex: none; }
+.mp-pl-avatar { width: 38px; height: 38px; border-radius: 50%; overflow: hidden; background: #14233b; border: 1px solid rgba(255,255,255,.25); flex: none; display: grid; place-items: center; }
+.mp-pl-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.mp-pl-avatar i { display: none; color: #fff; font-style: normal; font-weight: 900; font-size: 16px; }
+.mp-pl-avatar:not(:has(img)) i { display: grid; }
 .mp-num {
     display: inline-grid; place-items: center; min-width: 28px; height: 28px;
     border-radius: 8px; background: rgba(0,230,118,.12); color: var(--mp-green); font-weight: 800; flex: none;
@@ -1073,10 +1076,8 @@
                                         <span class="pm-ph">
                                             @if(!empty($pl['photo']))
                                                 <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
-                                            @elseif(!empty($pl['id']))
-                                                <img src="https://media.api-sports.io/football/players/{{ $pl['id'] }}.png" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" onerror="this.remove()">
                                             @endif
-                                            <i>{{ $pl['number'] ?? '' }}</i>
+                                            <i>{{ mb_substr(trim((string) ($pl['name'] ?? 'لاعب')), 0, 1) }}</i>
                                             @if(!empty($pl['rating']))
                                                 <em class="pm-r {{ $ratingClass($pl['rating']) }}">{{ $pl['rating'] }}</em>
                                             @endif
@@ -1109,11 +1110,12 @@
                                     @php $pl = $p['player'] ?? []; @endphp
                                     <div class="mp-pl">
                                         <span class="mp-num">{{ $pl['number'] ?? '-' }}</span>
-                                        @if(!empty($pl['photo']))
-                                            <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
-                                        @elseif(!empty($pl['id']))
-                                            <img src="https://media.api-sports.io/football/players/{{ $pl['id'] }}.png" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" onerror="this.remove()">
-                                        @endif
+                                        <span class="mp-pl-avatar">
+                                            @if(!empty($pl['photo']))
+                                                <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
+                                            @endif
+                                            <i>{{ mb_substr(trim((string) ($pl['name'] ?? 'لاعب')), 0, 1) }}</i>
+                                        </span>
                                         <span class="nm">{{ $pl['name'] ?? 'لاعب' }}
                                             @if(!empty($pl['pos']))<span class="pos">({{ $pl['pos'] }})</span>@endif
                                         </span>
@@ -1129,11 +1131,12 @@
                                     @php $pl = $p['player'] ?? []; @endphp
                                     <div class="mp-pl">
                                         <span class="mp-num">{{ $pl['number'] ?? '-' }}</span>
-                                        @if(!empty($pl['photo']))
-                                            <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
-                                        @elseif(!empty($pl['id']))
-                                            <img src="https://media.api-sports.io/football/players/{{ $pl['id'] }}.png" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" onerror="this.remove()">
-                                        @endif
+                                        <span class="mp-pl-avatar">
+                                            @if(!empty($pl['photo']))
+                                                <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
+                                            @endif
+                                            <i>{{ mb_substr(trim((string) ($pl['name'] ?? 'لاعب')), 0, 1) }}</i>
+                                        </span>
                                         <span class="nm">{{ $pl['name'] ?? 'لاعب' }}
                                             @if(!empty($pl['pos']))<span class="pos">({{ $pl['pos'] }})</span>@endif
                                         </span>
