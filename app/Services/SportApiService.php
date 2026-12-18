@@ -48,7 +48,7 @@ class SportApiService
         $daysLeft = max(1, now('UTC')->diffInDays(now('UTC')->endOfMonth()) + 1);
         $dailyRemaining = max(0, $this->dailyLimit - $dailyUsed);
         $monthlyDailyShare = (int) floor(max(0, $this->monthlyLimit - $monthlyUsed) / $daysLeft);
-        return max(0, min($dailyRemaining, $monthlyDailyShare) - 25);
+        return max(0, min($dailyRemaining, $monthlyDailyShare) - 45);
     }
 
     private function reserveRequest(): bool
@@ -119,7 +119,7 @@ class SportApiService
             $response = $this->request('fixtures/date/' . $date);
             if ($response === null) return null;
             $fixtures = $response['data'] ?? [];
-            Cache::put($cacheKey, $fixtures, now()->addHour());
+            Cache::put($cacheKey, $fixtures, now()->addHours(6));
         }
         $home = $this->normalizeName($match->homeTeam->name);
         $away = $this->normalizeName($match->awayTeam->name);
