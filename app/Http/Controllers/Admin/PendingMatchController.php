@@ -269,26 +269,28 @@ class PendingMatchController extends Controller
                 $pendingMatch->away_team_logo
             );
 
-            $match = MatchGame::firstOrCreate(
-                [
+            // Reuse an API-Football-imported match when the same fixture
+            // was already added by the automatic daily importer.
+            $match = $apiFixtureId
+                ? MatchGame::where('api_fixture_id', $apiFixtureId)->first()
+                : null;
+
+            if (!$match) {
+                $match = MatchGame::where('external_id', $pendingMatch->external_id)->first();
+            }
+
+            if (!$match) {
+                $match = MatchGame::create([
                     'external_id' => $pendingMatch->external_id,
-                ],
-                [
                     'competition_id' => $competition?->id,
                     'home_team_id' => $homeTeam->id,
                     'away_team_id' => $awayTeam->id,
                     'starts_at' => $pendingMatch->starts_at,
                     'status' => 'scheduled',
                     'api_fixture_id' => $apiFixtureId,
-                ]
-            );
-
-            // إضافة API Fixture ID إذا كانت المباراة موجودة
-            // من قبل وما عندهاش معرف.
-            if (!$match->api_fixture_id && $apiFixtureId) {
-                $match->update([
-                    'api_fixture_id' => $apiFixtureId,
                 ]);
+            } elseif (!$match->api_fixture_id && $apiFixtureId) {
+                $match->update(['api_fixture_id' => $apiFixtureId]);
             }
 
             $pendingMatch->update([
