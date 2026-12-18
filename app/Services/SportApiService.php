@@ -44,13 +44,13 @@ class SportApiService
         $localNow = now('Africa/Casablanca');
         $today = $localNow->toDateString();
         $monthStart = $localNow->copy()->startOfMonth()->toDateString();
-        $monthlyEnd = $localNow->copy()->endOfMonth()->toDateString();
         $dailyUsed = (int) DB::table('sportapi_daily_quotas')->where('quota_date', $today)->value('used_requests');
         $monthlyUsed = (int) DB::table('sportapi_daily_quotas')->whereBetween('quota_date', [$monthStart, $today])->sum('used_requests');
-        $daysLeft = max(1, (int) $localNow->copy()->startOfDay()->diffInDays($monthlyEnd) + 1);
         $dailyRemaining = max(0, $this->dailyLimit - $dailyUsed);
-        $monthlyDailyShare = (int) floor(max(0, $this->monthlyLimit - $monthlyUsed) / $daysLeft);
-        return max(0, min($dailyRemaining, $monthlyDailyShare, 233));
+        $monthlyRemaining = max(0, $this->monthlyLimit - $monthlyUsed);
+
+        // 233 is the operational daily target; the monthly 7,000 hard cap remains absolute.
+        return max(0, min(233, $dailyRemaining, $monthlyRemaining));
     }
 
     private function reserveRequest(): bool
