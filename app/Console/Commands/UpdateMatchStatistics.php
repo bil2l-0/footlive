@@ -203,7 +203,7 @@ class UpdateMatchStatistics extends Command
 
                 if ($sportId > 0) {
                     $lineupDailyKey = 'sportapi_lineup_checks_' . now('UTC')->toDateString();
-                    if ((int) Cache::get($lineupDailyKey, 0) >= 25) continue;
+                    if ((int) Cache::get($lineupDailyKey, 0) >= 60) continue;
                     Cache::add($lineupDailyKey, 0, now('UTC')->endOfDay());
                     Cache::increment($lineupDailyKey);
                 }
