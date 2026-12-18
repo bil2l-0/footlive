@@ -134,6 +134,13 @@ class SportApiService
             'qadisiya' => 'alqadsiah',
             'alqadisiya' => 'alqadsiah',
             'qadsiyah' => 'alqadsiah',
+            'alhilalomdurman' => 'alhilal',
+            'alhilalomburman' => 'alhilal',
+            'alahly' => 'alahli',
+            'alahlly' => 'alahli',
+            'alnassrfc' => 'alnassr',
+            'ittihadjeddah' => 'alittihad',
+            'alittihadjeddah' => 'alittihad',
         ];
         return $aliases[$name] ?? $name;
     }
