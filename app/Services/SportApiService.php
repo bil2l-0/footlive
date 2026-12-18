@@ -1,0 +1,256 @@
+<?php
+
+namespace App\\Services;
+
+use App\\Models\\MatchGame;
+use Illuminate\\Support\\Str;
+use Illuminate\\Support\\Facades\\Cache;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Facades\\Http;
+use Illuminate\\Support\\Facades\\Log;
+use Throwable;
+
+class SportApiService
+{
+    private string $baseUrl = 'https://sportapi.ai/api';
+    private int $dailyLimit = 1000;
+    private int $monthlyLimit = 7000;
+
+    public function isConfigured(): bool
+    {
+        return is_string(config('services.sportapi.key')) && trim((string) config('services.sportapi.key')) !== '';
+    }
+
+    public function remainingRequests(): int
+    {
+        if (!$this->isConfigured()) return 0;
+        $today = now('UTC')->toDateString();
+        $monthStart = now('UTC')->startOfMonth()->toDateString();
+        $daily = (int) DB::table('sportapi_daily_quotas')->where('quota_date', $today)->value('used_requests');
+        $monthly = (int) DB::table('sportapi_daily_quotas')->whereBetween('quota_date', [$monthStart, $today])->sum('used_requests');
+        return max(0, min($this->dailyLimit - $daily, $this->monthlyLimit - $monthly));
+    }
+
+    private function reserveRequest(): bool
+    {
+        if (!$this->isConfigured()) return false;
+        $date = now('UTC')->toDateString();
+        try {
+            return DB::transaction(function () use ($date) {
+                DB::table('sportapi_daily_quotas')->insertOrIgnore([
+                    'quota_date' => $date, 'used_requests' => 0,
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+                $row = DB::table('sportapi_daily_quotas')->where('quota_date', $date)->lockForUpdate()->first();
+                $monthStart = now('UTC')->startOfMonth()->toDateString();
+                $monthUsed = (int) DB::table('sportapi_daily_quotas')
+                    ->whereBetween('quota_date', [$monthStart, $date])->sum('used_requests');
+                if (!$row || $row->used_requests >= $this->dailyLimit || $monthUsed >= $this->monthlyLimit) return false;
+                DB::table('sportapi_daily_quotas')->where('id', $row->id)->update([
+                    'used_requests' => $row->used_requests + 1, 'updated_at' => now(),
+                ]);
+                return true;
+            }, 5);
+        } catch (Throwable $e) {
+            Log::error('SportAPI quota reservation failed', ['message' => $e->getMessage()]);
+            return false;
+        }
+    }
+
+    private function request(string $path): ?array
+    {
+        if (!$this->reserveRequest()) {
+            Log::warning('SportAPI quota exhausted or key missing', ['path' => $path]);
+            return null;
+        }
+        try {
+            $response = Http::withHeaders(['X-Api-Key' => config('services.sportapi.key')])
+                ->acceptJson()->timeout(20)->get($this->baseUrl . '/' . ltrim($path, '/'));
+            if (!$response->successful()) {
+                Log::warning('SportAPI HTTP error', ['path' => $path, 'status' => $response->status(), 'body' => Str::limit($response->body(), 500)]);
+                return null;
+            }
+            $json = $response->json();
+            if (!is_array($json) || ($json['success'] ?? false) !== true) {
+                Log::warning('SportAPI unsuccessful/invalid response', ['path' => $path, 'response' => $json]);
+                return null;
+            }
+            return $json;
+        } catch (Throwable $e) {
+            Log::error('SportAPI request exception', ['path' => $path, 'message' => $e->getMessage()]);
+            return null;
+        }
+    }
+
+    private function normalizeName(?string $name): string
+    {
+        $name = Str::ascii(mb_strtolower(trim((string) $name)));
+        $name = preg_replace('/\\b(football club|soccer club|fc|cf|sc|afc)\\b/i', ' ', $name) ?? $name;
+        return preg_replace('/[^a-z0-9]/', '', $name) ?? '';
+    }
+
+    public function findFixtureForMatch(MatchGame $match): ?array
+    {
+        if (!$this->isConfigured() || !$match->starts_at || !$match->homeTeam || !$match->awayTeam) return null;
+        $date = $match->starts_at->copy()->timezone('Africa/Casablanca')->toDateString();
+        $cacheKey = 'sportapi_fixtures_date_' . $date;
+        $fixtures = Cache::get($cacheKey);
+        if (!is_array($fixtures)) {
+            $response = $this->request('fixtures/date/' . $date);
+            if ($response === null) return null;
+            $fixtures = $response['data'] ?? [];
+            Cache::put($cacheKey, $fixtures, now()->addMinutes(5));
+        }
+        $home = $this->normalizeName($match->homeTeam->name);
+        $away = $this->normalizeName($match->awayTeam->name);
+        $candidates = [];
+        foreach ($fixtures as $fixture) {
+            $apiHome = $this->normalizeName($fixture['home_team'] ?? '');
+            $apiAway = $this->normalizeName($fixture['away_team'] ?? '');
+            $same = $home !== '' && $away !== '' && $home === $apiHome && $away === $apiAway;
+            $reverse = $home !== '' && $away !== '' && $home === $apiAway && $away === $apiHome;
+            if ($same || $reverse) $candidates[] = $fixture;
+        }
+        if (count($candidates) === 1) return $candidates[0];
+        if (count($candidates) > 1 && $match->competition?->name) {
+            $wanted = $this->normalizeName($match->competition->name);
+            $filtered = array_values(array_filter($candidates, fn ($f) => $wanted !== '' && str_contains($this->normalizeName($f['league_name'] ?? ''), $wanted)));
+            if (count($filtered) === 1) return $filtered[0];
+        }
+        if (count($candidates) > 1) Log::warning('SportAPI fixture match ambiguous; not linking', [
+            'match_id' => $match->id, 'home' => $match->homeTeam->name, 'away' => $match->awayTeam->name,
+            'candidate_ids' => array_column($candidates, 'id'),
+        ]);
+        return null;
+    }
+
+    public function refreshFixture(int $id): ?array
+    {
+        if ($id <= 0) return null;
+        $data = $this->request('fixtures/' . $id);
+        if ($data === null) return null;
+        $fixture = $data['fixture'] ?? [];
+        Cache::put("sportapi_fixture_{$id}", $fixture, now()->addMinutes(15));
+        return $fixture;
+    }
+
+    public function refreshStatistics(int $id): ?array
+    {
+        if ($id <= 0) return null;
+        $data = $this->request('fixtures/' . $id . '/stats');
+        if ($data === null || ($data['available'] ?? true) !== true || !is_array($data['data'] ?? null)) return null;
+        $map = [
+            'shots' => 'Total Shots', 'shots_on_target' => 'Shots on Goal',
+            'shots_off_target' => 'Shots off Goal', 'fouls' => 'Fouls',
+            'total_passes' => 'Total passes', 'pass_accuracy' => 'Passes %',
+            'tackles' => 'Tackles', 'saves' => 'Goalkeeper Saves',
+            'yellow_cards' => 'Yellow Cards', 'red_cards' => 'Red Cards',
+            'corners' => 'Corner Kicks', 'corner_kicks' => 'Corner Kicks',
+            'possession' => 'Ball Possession',
+        ];
+        $result = [];
+        foreach (['home', 'away'] as $side) {
+            $values = $data['data'][$side] ?? [];
+            $rows = [];
+            foreach ($map as $key => $label) {
+                if (array_key_exists($key, $values) && $values[$key] !== null) {
+                    $value = $values[$key];
+                    if (in_array($key, ['pass_accuracy', 'possession'], true) && is_numeric($value)) $value .= '%';
+                    $rows[] = ['type' => $label, 'value' => $value];
+                }
+            }
+            $result[] = ['team' => ['name' => $side], 'statistics' => $rows];
+        }
+        Cache::put("sportapi_statistics_{$id}", $result, now()->addMinutes(12));
+        return $result;
+    }
+
+    public function refreshEvents(int $id): ?array
+    {
+        if ($id <= 0) return null;
+        $data = $this->request('fixtures/' . $id . '/events');
+        if ($data === null || !is_array($data['data'] ?? null)) return null;
+        $events = [];
+        foreach ($data['data'] as $event) {
+            $kind = strtolower((string) ($event['event_type'] ?? $event['type'] ?? ''));
+            $side = strtolower((string) ($event['team_side'] ?? ''));
+            $teamName = $event['team_name'] ?? ($side === 'home' ? 'home' : ($side === 'away' ? 'away' : ''));
+            $minuteRaw = (string) ($event['minute'] ?? '0');
+            preg_match('/(\\d+)/', $minuteRaw, $minuteMatch);
+            $minute = (int) ($minuteMatch[1] ?? 0);
+            $extra = $event['extra_minute'] ?? null;
+            $player = $event['player_name'] ?? data_get($event, 'player.name');
+            $inPlayer = $event['player_in_name'] ?? $event['player_in'] ?? $event['related_player_name'] ?? $event['substitute_name'] ?? null;
+            $outPlayer = $event['player_out_name'] ?? $event['player_out'] ?? $player;
+            $isSub = str_contains($kind, 'sub');
+            $isGoal = str_contains($kind, 'goal');
+            $isCard = str_contains($kind, 'card');
+            $type = $isSub ? 'subst' : ($isGoal ? 'Goal' : ($isCard ? 'Card' : (str_contains($kind, 'var') ? 'Var' : 'Other')));
+            $detail = (string) ($event['extra_info'] ?? $event['detail'] ?? $event['description'] ?? $kind);
+            $card = str_contains($kind, 'red') ? 'Red' : (str_contains($kind, 'yellow') ? 'Yellow' : null);
+            $events[] = [
+                'time' => ['elapsed' => $minute, 'extra' => is_numeric($extra) ? (int) $extra : null],
+                'team' => ['name' => $teamName],
+                'type' => $type,
+                'detail' => $detail,
+                'comments' => $detail,
+                'player' => ['name' => $isSub ? $outPlayer : $player],
+                'assist' => ['name' => $isSub ? $inPlayer : ($event['assist_name'] ?? $event['assist'] ?? null)],
+                'card' => $card,
+                'own_goal' => str_contains(strtolower($detail), 'own goal') || str_contains($kind, 'own_goal'),
+                'penalty' => str_contains(strtolower($detail), 'penalty') || str_contains($kind, 'penalty'),
+                'source_id' => $event['id'] ?? null,
+            ];
+        }
+        Cache::put("sportapi_events_{$id}", $events, now()->addMinutes(12));
+        return $events;
+    }
+
+    public function refreshLineups(int $id): ?array
+    {
+        if ($id <= 0) return null;
+        $key = "sportapi_lineups_{$id}";
+        if (Cache::has($key)) return Cache::get($key);
+        $data = $this->request('fixtures/' . $id . '/lineups');
+        if ($data === null || ($data['available'] ?? false) !== true || !is_array($data['data'] ?? null)) return null;
+        $result = [];
+        foreach (['home', 'away'] as $side) {
+            $team = $data['data'][$side] ?? [];
+            $starters = [];
+            foreach (($team['starters'] ?? []) as $player) {
+                $starters[] = ['player' => [
+                    'id' => $player['id'] ?? null, 'name' => $player['name'] ?? 'Player',
+                    'number' => $player['shirt'] ?? null, 'pos' => $player['position'] ?? null,
+                    'grid' => $player['grid'] ?? null, 'photo' => $player['photo'] ?? null,
+                ]];
+            }
+            $subs = [];
+            foreach (($team['subs'] ?? []) as $player) {
+                $subs[] = ['player' => [
+                    'id' => $player['id'] ?? null, 'name' => $player['name'] ?? 'Player',
+                    'number' => $player['shirt'] ?? null, 'pos' => $player['position'] ?? null,
+                    'photo' => $player['photo'] ?? null,
+                ]];
+            }
+            $result[] = [
+                'team' => ['name' => $side, 'id' => null],
+                'formation' => $team['formation'] ?? null,
+                'startXI' => $starters,
+                'substitutes' => $subs,
+                'coach' => ['name' => $team['coach'] ?? null],
+            ];
+        }
+        Cache::put($key, $result, now()->addDays(30));
+        return $result;
+    }
+
+    public function getCachedFixtureData(int $id): array
+    {
+        return [
+            'statistics' => Cache::get("sportapi_statistics_{$id}", []),
+            'lineups' => Cache::get("sportapi_lineups_{$id}", []),
+            'events' => Cache::get("sportapi_events_{$id}", []),
+            'fixture' => Cache::get("sportapi_fixture_{$id}", []),
+        ];
+    }
+}
