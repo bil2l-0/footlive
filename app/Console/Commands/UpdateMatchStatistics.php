@@ -19,7 +19,7 @@ class UpdateMatchStatistics extends Command
 
     public function handle(ApiFootballService $api, SportApiService $sportApi): int
     {
-        $this->info('Starting FootLive API-Football manager...');
+        $this->info('Starting FootLive SportAPI / API-Football fallback manager...');
 
         try {
             // التأكد من وجود مفتاح واحد على الأقل.
@@ -76,7 +76,7 @@ class UpdateMatchStatistics extends Command
                 ->orderBy('starts_at')->get();
 
             $liveMatches = $dailyMatches->filter(function (MatchGame $match) {
-                if ((int) $match->sportapi_fixture_id <= 0 || !$match->starts_at || $match->status === 'finished') return false;
+                if (((int) $match->sportapi_fixture_id <= 0 && (int) $match->api_fixture_id <= 0) || !$match->starts_at || $match->status === 'finished') return false;
                 return $match->status === 'live' ||
                     ($match->starts_at->lte(now('UTC')) && $match->starts_at->gte(now('UTC')->subHours(4)));
             })->values();
@@ -108,9 +108,9 @@ class UpdateMatchStatistics extends Command
                     if ($lastAt && (now()->timestamp - $lastAt) < ($interval * 60)) continue;
 
                     $this->line("Refreshing SportAPI {$dataset} for fixture {$sportId}.");
-                    $data = $dataset === 'statistics'
-                        ? $sportApi->refreshStatistics($sportId)
-                        : $sportApi->refreshEvents($sportId);
+                    $data = $sportId > 0
+                        ? ($dataset === 'statistics' ? $sportApi->refreshStatistics($sportId) : $sportApi->refreshEvents($sportId))
+                        : null;
 
                     if (empty($data) && $legacyConfigured && (int) $match->api_fixture_id > 0 && $api->remainingRequests() > 0) {
                         $this->warn("SportAPI {$dataset} unavailable for {$sportId}; trying API-Football fallback.");
@@ -128,6 +128,7 @@ class UpdateMatchStatistics extends Command
             // Venue, stage and penalty information is refreshed less often than live events.
             foreach ($liveMatches as $match) {
                 $sportId = (int) $match->sportapi_fixture_id;
+                if ($sportId <= 0) continue;
                 $lastKey = "sportapi_fixture_last_{$sportId}";
                 $lastAt = (int) Cache::get($lastKey, 0);
                 if (!$lastAt || (now()->timestamp - $lastAt) >= 30 * 60) {
@@ -142,22 +143,26 @@ class UpdateMatchStatistics extends Command
             // Check lineups once published; retry only every 15 minutes until available.
             $lineupWindowStart = now('UTC')->copy()->subHours(3);
             $lineupWindowEnd = now('UTC')->copy()->addHours(12);
-            $lineupMatches = MatchGame::whereNotNull('sportapi_fixture_id')
+            $lineupMatches = MatchGame::where(function ($query) {
+                    $query->whereNotNull('sportapi_fixture_id')->orWhereNotNull('api_fixture_id');
+                })
                 ->whereBetween('starts_at', [$lineupWindowStart, $lineupWindowEnd])
+                ->where('starts_at', '>=', now('UTC')->subMinutes(90))
                 ->orderBy('starts_at')->get();
 
             foreach ($lineupMatches as $match) {
                 $sportId = (int) $match->sportapi_fixture_id;
-                $lineupKey = "sportapi_lineups_{$sportId}";
-                $lastKey = "sportapi_lineups_last_{$sportId}";
+                $legacyId = (int) $match->api_fixture_id;
+                $lineupKey = $sportId > 0 ? "sportapi_lineups_{$sportId}" : "api_football_lineups_{$legacyId}";
+                $lastKey = $sportId > 0 ? "sportapi_lineups_last_{$sportId}" : "api_football_lineups_last_refresh_{$legacyId}";
                 if (Cache::has($lineupKey)) continue;
                 $lastAt = (int) Cache::get($lastKey, 0);
                 if ($lastAt && (now()->timestamp - $lastAt) < 15 * 60) continue;
 
                 $this->line("Checking SportAPI lineups for fixture {$sportId}.");
-                $lineups = $sportApi->refreshLineups($sportId);
-                if (empty($lineups) && $legacyConfigured && (int) $match->api_fixture_id > 0 && $api->remainingRequests() > 0) {
-                    $lineups = $api->refreshLineups((int) $match->api_fixture_id);
+                $lineups = $sportId > 0 ? $sportApi->refreshLineups($sportId) : null;
+                if (empty($lineups) && $legacyConfigured && $legacyId > 0 && $api->remainingRequests() > 0) {
+                    $lineups = $api->refreshLineups($legacyId);
                 }
                 Cache::put($lastKey, now()->timestamp, now()->addDays(2));
                 if (!empty($lineups)) $this->info("Lineups saved for match {$match->id}.");
