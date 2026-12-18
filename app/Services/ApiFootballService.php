@@ -482,6 +482,8 @@ class ApiFootballService
 
         $aliases = [
             // England
+            'leeds' => 'leedsunited',
+            'leedsunited' => 'leedsunited',
             'mancity' => 'manchestercity',
             'manchestercity' => 'manchestercity',
             'manutd' => 'manchesterunited',
@@ -525,6 +527,14 @@ class ApiFootballService
             'acmilan' => 'acmilan',
             'milan' => 'acmilan',
             'juventus' => 'juventus',
+
+            // Tunisia and Angola
+            'esperancest' => 'esperancetunis',
+            'estunis' => 'esperancetunis',
+            'esperancetunis' => 'esperancetunis',
+            'petroluanda' => 'petrodeluanda',
+            'petroatletico' => 'petrodeluanda',
+            'petrodeluanda' => 'petrodeluanda',
 
             // Egypt
             'alahly' => 'alahly',
