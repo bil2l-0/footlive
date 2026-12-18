@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\PendingMatch;
 use App\Services\ApiFootballService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class ImportApiFootballFixtures extends Command
@@ -27,12 +28,25 @@ class ImportApiFootballFixtures extends Command
         $updated = 0;
         $unmatched = 0;
 
+        Log::info('API-Football pending enrichment started', [
+            'pending_count' => $pendingMatches->count(),
+        ]);
+
         foreach ($pendingMatches as $pendingMatch) {
-            if (!$pendingMatch->starts_at || $api->remainingRequests() <= 0) {
-                break;
+            if (!$pendingMatch->starts_at) {
+                $unmatched++;
+                continue;
             }
 
             try {
+                $remaining = $api->remainingRequests();
+                if ($remaining <= 0) {
+                    Log::warning('API-Football enrichment stopped: no configured key or daily quota exhausted', [
+                        'pending_id' => $pendingMatch->id,
+                        'external_id' => $pendingMatch->external_id,
+                    ]);
+                    break;
+                }
                 $date = $pendingMatch->starts_at
                     ->copy()
                     ->timezone('Africa/Casablanca')
@@ -47,6 +61,14 @@ class ImportApiFootballFixtures extends Command
 
                 if (!$fixture) {
                     $unmatched++;
+                    Log::warning('API-Football fixture not matched to pending Tvsiir match', [
+                        'pending_id' => $pendingMatch->id,
+                        'external_id' => $pendingMatch->external_id,
+                        'date' => $date,
+                        'home' => $pendingMatch->home_team_name,
+                        'away' => $pendingMatch->away_team_name,
+                        'source_competition' => $pendingMatch->competition_name,
+                    ]);
                     continue;
                 }
 
@@ -91,11 +113,28 @@ class ImportApiFootballFixtures extends Command
                 ]);
 
                 $updated++;
+                Log::info('API-Football enriched pending Tvsiir match', [
+                    'pending_id' => $pendingMatch->id,
+                    'external_id' => $pendingMatch->external_id,
+                    'fixture_id' => $fixtureId,
+                    'competition' => $name,
+                    'competition_logo' => $league['logo'] ?? null,
+                ]);
             } catch (Throwable $e) {
                 report($e);
+                Log::error('Pending match enrichment failed', [
+                    'pending_id' => $pendingMatch->id,
+                    'external_id' => $pendingMatch->external_id,
+                    'message' => $e->getMessage(),
+                ]);
                 $this->warn('Pending match enrichment failed: ' . $e->getMessage());
             }
         }
+
+        Log::info('API-Football pending enrichment finished', [
+            'updated' => $updated,
+            'unmatched' => $unmatched,
+        ]);
 
         $this->info("Pending matches enriched: {$updated}; unmatched: {$unmatched}.");
         return self::SUCCESS;
