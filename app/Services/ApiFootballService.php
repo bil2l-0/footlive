@@ -518,7 +518,7 @@ class ApiFootballService
         }
 
         if (!empty($allFixtures)) {
-            Cache::put($key, $allFixtures, now()->addMinutes(30));
+            Cache::put($key, $allFixtures, now()->addHours(12));
         }
 
         Log::info('API-Football fixture window loaded', [
