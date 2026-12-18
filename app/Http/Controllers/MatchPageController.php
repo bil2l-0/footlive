@@ -6,6 +6,7 @@ use App\Models\MatchGame;
 use App\Services\ApiFootballService;
 use App\Services\SportApiService;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Cache;
 
 class MatchPageController extends Controller
 {
@@ -188,7 +189,8 @@ class MatchPageController extends Controller
             $match->starts_at &&
             $match->homeTeam &&
             $match->awayTeam &&
-            $apiFootball->remainingRequests() > 0
+            $apiFootball->remainingRequests() > 0 &&
+            Cache::add('api_football_match_link_attempt_' . $match->id, true, now()->addMinutes(5))
         ) {
             $date = $match->starts_at->copy()->timezone('Africa/Casablanca')->toDateString();
             $legacyFixture = $apiFootball->findFixtureForTeamsOnDate(
@@ -217,13 +219,13 @@ class MatchPageController extends Controller
         // subsequent visitors do not generate duplicate requests.
         if ((int) $match->api_fixture_id > 0 && $apiFootball->remainingRequests() > 0) {
             $legacyId = (int) $match->api_fixture_id;
-            if (empty($oldData['statistics']) && $apiFootball->remainingRequests() > 0) {
+            if (empty($oldData['statistics']) && !Cache::has("api_football_statistics_{$legacyId}") && $apiFootball->remainingRequests() > 0) {
                 $oldData['statistics'] = $apiFootball->refreshStatistics($legacyId) ?? [];
             }
-            if (empty($oldData['lineups']) && $apiFootball->remainingRequests() > 0) {
+            if (empty($oldData['lineups']) && !Cache::has("api_football_lineups_{$legacyId}") && $apiFootball->remainingRequests() > 0) {
                 $oldData['lineups'] = $apiFootball->refreshLineups($legacyId) ?? [];
             }
-            if (empty($oldData['events']) && $apiFootball->remainingRequests() > 0) {
+            if (empty($oldData['events']) && !Cache::has("api_football_events_{$legacyId}") && $apiFootball->remainingRequests() > 0) {
                 $oldData['events'] = $apiFootball->refreshEvents($legacyId) ?? [];
             }
         }
