@@ -76,7 +76,7 @@ class UpdateMatchStatistics extends Command
                 ->orderBy('starts_at')->get();
 
             $liveMatches = $dailyMatches->filter(function (MatchGame $match) {
-                if (((int) $match->sportapi_fixture_id <= 0 && (int) $match->api_fixture_id <= 0) || !$match->starts_at || $match->status === 'finished') return false;
+                if (((int) $match->sportapi_fixture_id <= 0 && (int) $match->api_fixture_id <= 0) || !$match->starts_at) return false;
                 return $match->status === 'live' ||
                     ($match->starts_at->lte(now('UTC')) && $match->starts_at->gte(now('UTC')->subHours(4)));
             })->values();
@@ -93,8 +93,10 @@ class UpdateMatchStatistics extends Command
             $this->info("Adaptive match-details interval: {$interval} minutes");
 
             $liveMatches = $liveMatches->sortBy(function (MatchGame $match) {
-                $id = (int) $match->sportapi_fixture_id;
-                return min((int) Cache::get("sportapi_stats_last_{$id}", 0), (int) Cache::get("sportapi_events_last_{$id}", 0));
+                $id = (int) $match->sportapi_fixture_id > 0
+                    ? (string) $match->sportapi_fixture_id
+                    : 'legacy_' . (int) $match->api_fixture_id;
+                return min((int) Cache::get("sportapi_statistics_last_{$id}", 0), (int) Cache::get("sportapi_events_last_{$id}", 0));
             })->values();
 
             $requestsMade = 0;
@@ -103,7 +105,9 @@ class UpdateMatchStatistics extends Command
                 foreach ($liveMatches as $match) {
                     if ($requestsMade >= $maxRequestsPerRun) break 2;
                     $sportId = (int) $match->sportapi_fixture_id;
-                    $lastKey = "sportapi_{$dataset}_last_{$sportId}";
+                    if ($dataset === 'fixture' && $sportId <= 0) continue;
+                    $cacheId = $sportId > 0 ? (string) $sportId : 'legacy_' . (int) $match->api_fixture_id;
+                    $lastKey = "sportapi_{$dataset}_last_{$cacheId}";
                     $lastAt = (int) Cache::get($lastKey, 0);
                     if ($lastAt && (now()->timestamp - $lastAt) < ($interval * 60)) continue;
 
@@ -178,7 +182,8 @@ class UpdateMatchStatistics extends Command
 
                 $this->line("Checking SportAPI lineups for fixture {$sportId}.");
                 $lineups = $sportId > 0 ? $sportApi->refreshLineups($sportId) : null;
-                if (empty($lineups) && $legacyConfigured && $legacyId > 0 && $api->remainingRequests() > 0) {
+                $lineupsIncomplete = empty($lineups) || count($lineups) < 2 || collect($lineups)->contains(fn ($lineup) => empty($lineup['startXI']) || empty($lineup['substitutes']));
+                if ($lineupsIncomplete && $legacyConfigured && $legacyId > 0 && $api->remainingRequests() > 0) {
                     $lineups = $api->refreshLineups($legacyId);
                 }
                 Cache::put($lastKey, now()->timestamp, now()->addDays(2));
