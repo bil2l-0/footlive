@@ -181,9 +181,52 @@ class MatchPageController extends Controller
     ) {
         $match->load(['competition', 'homeTeam', 'awayTeam']);
 
+        // Ensure the secondary provider can identify this match even if the scheduled
+        // background linker has not attached its fixture ID yet.
+        if (
+            (int) $match->api_fixture_id <= 0 &&
+            $match->starts_at &&
+            $match->homeTeam &&
+            $match->awayTeam &&
+            $apiFootball->remainingRequests() > 0
+        ) {
+            $date = $match->starts_at->copy()->timezone('Africa/Casablanca')->toDateString();
+            $legacyFixture = $apiFootball->findFixtureForTeamsOnDate(
+                $date,
+                $match->homeTeam->name,
+                $match->awayTeam->name,
+                $match->competition?->name
+            );
+            $legacyId = (int) data_get($legacyFixture, 'fixture.id', 0);
+            if ($legacyId > 0) {
+                $match->api_fixture_id = $legacyId;
+                $match->save();
+                Log::info('API-Football fallback fixture linked from match page', [
+                    'match_id' => $match->id,
+                    'api_fixture_id' => $legacyId,
+                ]);
+            }
+        }
+
         $oldData = $match->api_fixture_id
             ? $apiFootball->getCachedFixtureData((int) $match->api_fixture_id)
             : ['statistics' => [], 'lineups' => [], 'events' => [], 'fixture' => []];
+
+        // The page is a second safety net: if the scheduled worker has not cached a
+        // dataset yet, ask API-Football once. Its service caches the response so
+        // subsequent visitors do not generate duplicate requests.
+        if ((int) $match->api_fixture_id > 0 && $apiFootball->remainingRequests() > 0) {
+            $legacyId = (int) $match->api_fixture_id;
+            if (empty($oldData['statistics']) && $apiFootball->remainingRequests() > 0) {
+                $oldData['statistics'] = $apiFootball->refreshStatistics($legacyId) ?? [];
+            }
+            if (empty($oldData['lineups']) && $apiFootball->remainingRequests() > 0) {
+                $oldData['lineups'] = $apiFootball->refreshLineups($legacyId) ?? [];
+            }
+            if (empty($oldData['events']) && $apiFootball->remainingRequests() > 0) {
+                $oldData['events'] = $apiFootball->refreshEvents($legacyId) ?? [];
+            }
+        }
 
         $newData = $match->sportapi_fixture_id
             ? $sportApi->getCachedFixtureData((int) $match->sportapi_fixture_id)
