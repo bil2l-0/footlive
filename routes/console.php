@@ -14,3 +14,9 @@ Schedule::command('footlive:update-statistics')
     ->everyMinute()
     ->withoutOverlapping();
 
+// Import the complete API-Football fixture list (leagues, cups and continental competitions).
+// API-Football date responses are cached, so this does not consume a request every five minutes.
+Schedule::command('footlive:import-api-fixtures')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
+
