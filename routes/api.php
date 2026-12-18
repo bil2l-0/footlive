@@ -220,22 +220,22 @@ Route::post('/bot/update-match-statuses', function (
         return response()->json(['message' => 'Unauthorized'], 401);
     }
 
-    // Ensure the SportAPI fixture-link column exists before filtering unlinked matches.
-    $migrationExitCode = Artisan::call('migrate', ['--force' => true, '--isolated' => true]);
-    if ($migrationExitCode !== 0) {
-        return response()->json(['status' => 'migration_failed'], 500);
-    }
-
     $now = now();
 
-    $matches = MatchGame::query()
+    $matchQuery = MatchGame::query()
         ->where('status', '!=', 'finished')
         ->whereNull('api_fixture_id')
-        ->whereNull('sportapi_fixture_id')
         ->whereNotNull('starts_at')
         ->whereNotNull('stream_url')
-        ->where('starts_at', '<=', $now)
-        ->get();
+        ->where('starts_at', '<=', $now);
+
+    // During the first deployment, the migration may not have run yet.
+    // Once present, exclude matches already linked to SportAPI from the 0-0 fallback.
+    if (\\Illuminate\\Support\\Facades\\Schema::hasColumn('match_games', 'sportapi_fixture_id')) {
+        $matchQuery->whereNull('sportapi_fixture_id');
+    }
+
+    $matches = $matchQuery->get();
 
     $updated = 0;
     $live = 0;
