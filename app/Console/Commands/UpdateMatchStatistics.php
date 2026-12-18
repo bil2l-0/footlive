@@ -72,10 +72,25 @@ class UpdateMatchStatistics extends Command
 
             $dailyMatchCount = $dailyMatches->count();
 
+            // تشمل المباراة التي بدأ وقتها حتى لو تأخر تحديث status،
+            // وكذلك المباراة المنتهية التي لم تُجلب تفاصيلها النهائية بعد.
             $liveMatches = $dailyMatches
-                ->filter(fn (MatchGame $match) =>
-                    $match->status === 'live' && (int) $match->api_fixture_id > 0
-                )
+                ->filter(function (MatchGame $match) {
+                    if ((int) $match->api_fixture_id <= 0 || !$match->starts_at) {
+                        return false;
+                    }
+
+                    $started = $match->starts_at->lte(now('UTC'));
+                    $withinMatchWindow = $match->starts_at->gte(now('UTC')->subHours(4));
+
+                    if ($match->status === 'finished') {
+                        $fixtureId = (int) $match->api_fixture_id;
+                        return !Cache::has("api_football_statistics_{$fixtureId}") ||
+                            !Cache::has("api_football_events_{$fixtureId}");
+                    }
+
+                    return $match->status === 'live' || ($started && $withinMatchWindow);
+                })
                 ->values();
 
             $remainingForDetails = $api->remainingRequests();
@@ -157,19 +172,21 @@ class UpdateMatchStatistics extends Command
                 }
             }
 
-            // Lineups are checked independently of match status. Start polling
-            // two hours before kickoff and continue briefly after kickoff until
-            // API-Football publishes them. A non-empty lineup is cached once for 30 days.
-            $lineupMatches = $dailyMatches
-                ->filter(function (MatchGame $match) {
-                    if ((int) $match->api_fixture_id <= 0 || !$match->starts_at) {
-                        return false;
-                    }
+            // التشكيلة: API-Football لا يرسل موعداً ثابتاً لنشرها داخل endpoint.
+            // لذلك نبدأ الفحص قبل المباراة بثلاث ساعات، ونكرر كل 15 دقيقة فقط
+            // إلى غاية 90 دقيقة بعد البداية. عند ظهورها تُحفظ 30 يوماً ولا نطلبها مجدداً.
+            // نضم مباريات اليوم وما يليها خلال 12 ساعة حتى لا نفوت المباريات المتأخرة.
+            $lineupWindowStart = now('UTC')->copy()->subHours(3);
+            $lineupWindowEnd = now('UTC')->copy()->addHours(12);
 
-                    return $match->starts_at->between(
-                        now('UTC')->subHours(2),
-                        now('UTC')->addMinutes(15)
-                    );
+            $lineupMatches = MatchGame::whereNotNull('api_fixture_id')
+                ->whereBetween('starts_at', [$lineupWindowStart, $lineupWindowEnd])
+                ->orderBy('starts_at')
+                ->get()
+                ->filter(function (MatchGame $match) {
+                    return (int) $match->api_fixture_id > 0 &&
+                        $match->starts_at &&
+                        $match->starts_at->gte(now('UTC')->subMinutes(90));
                 })
                 ->sortBy(fn (MatchGame $match) => (int) Cache::get(
                     "api_football_lineups_last_refresh_{$match->api_fixture_id}",
@@ -177,8 +194,8 @@ class UpdateMatchStatistics extends Command
                 ))
                 ->values();
 
-            // One lineup probe per scheduler run keeps this one-time task from
-            // starving statistics/events for the other fixtures.
+            // فحص تشكيلة واحدة في كل تشغيل، مع أولوية المباريات التي لم تُفحص بعد.
+            // المجدول يشتغل دورياً؛ هذا يمنع استهلاك حصة الإحصائيات والأحداث.
             foreach ($lineupMatches as $match) {
                 if ($api->remainingRequests() <= 0) {
                     break;
