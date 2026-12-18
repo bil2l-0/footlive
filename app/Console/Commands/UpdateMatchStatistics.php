@@ -60,167 +60,146 @@ class UpdateMatchStatistics extends Command
             $this->info("Unlinked overdue live matches marked finished: {$autoFinished}");
             $this->info("Finished-match stream URLs cleared: {$clearedFinishedStreams}");
 
-            // 4. حساب جميع مباريات اليوم (المبرمجة والمباشرة) لتوزيع الحصة عليها.
+            // 4. Fair daily allocation: count the complete local match schedule,
+            // then distribute the remaining API quota evenly across linked fixtures.
             $timezone = 'Africa/Casablanca';
             $dayStart = now($timezone)->startOfDay()->utc();
             $dayEnd = now($timezone)->endOfDay()->utc();
 
-            $dailyMatchCount = MatchGame::whereBetween(
-                'starts_at',
-                [$dayStart, $dayEnd]
-            )->count();
-
-            // جلب المباريات المباشرة المرتبطة بالـ API فقط للتحديث.
-            $liveMatches = MatchGame::where('status', 'live')
-                ->whereNotNull('api_fixture_id')
-                ->whereBetween('starts_at', [$dayStart, $dayEnd])
+            $dailyMatches = MatchGame::whereBetween('starts_at', [$dayStart, $dayEnd])
                 ->orderBy('starts_at')
                 ->get();
 
-            $liveCount = $liveMatches->count();
-            $interval = $this->getDailyMatchUpdateInterval($dailyMatchCount, 35);
-            $eventsInterval = $this->getDailyMatchUpdateInterval($liveCount, 35);
+            $dailyMatchCount = $dailyMatches->count();
 
-            $quotaDate = now('UTC')->toDateString();
-            $quotaExpiry = now('UTC')->endOfDay();
-            $statsBudgetKey = "api_football_statistics_daily_{$quotaDate}";
-            $eventsBudgetKey = "api_football_events_daily_{$quotaDate}";
-            $lineupsBudgetKey = "api_football_lineups_daily_{$quotaDate}";
+            $liveMatches = $dailyMatches
+                ->filter(fn (MatchGame $match) =>
+                    $match->status === 'live' && (int) $match->api_fixture_id > 0
+                )
+                ->values();
 
-            Cache::add($statsBudgetKey, 0, $quotaExpiry);
-            Cache::add($eventsBudgetKey, 0, $quotaExpiry);
-            Cache::add($lineupsBudgetKey, 0, $quotaExpiry);
+            $remainingForDetails = $api->remainingRequests();
+
+            // Keep a small share available for one-time lineup checks and fixture linking.
+            $lineupReserve = min(
+                $remainingForDetails,
+                (int) ceil($dailyMatchCount / 3)
+            );
+            $statisticsEventsBudget = max(0, $remainingForDetails - $lineupReserve);
+
+            $interval = $this->getDailyMatchUpdateInterval(
+                $dailyMatchCount,
+                $statisticsEventsBudget
+            );
 
             $this->info("All matches today: {$dailyMatchCount}");
-            $this->info("Live matches with API fixture: {$liveCount}");
-            $this->info("Statistics interval: {$interval} minutes");
-            $this->info("Events interval: {$eventsInterval} minutes");
-            $this->info('Daily budgets: 35 statistics, 35 events, 20 lineups.');
+            $this->info("Live matches with API fixture: {$liveMatches->count()}");
+            $this->info("Requests remaining before match details: {$remainingForDetails}");
+            $this->info("Fair statistics/events interval: {$interval} minutes");
+            $this->info("Requests reserved for one-time lineup checks: {$lineupReserve}");
 
-            // Refresh live statistics fairly, without exceeding the daily budget.
-            $statsMatches = $liveMatches->sortBy(
-                fn (MatchGame $match) => (int) Cache::get(
-                    "api_football_live_last_refresh_{$match->api_fixture_id}",
-                    0
-                )
-            )->values();
+            // Each live fixture receives one request per turn. Alternate between
+            // statistics and events according to which dataset was refreshed longest ago.
+            // Sorting by oldest refresh time prevents the same fixtures taking priority.
+            $liveMatches = $liveMatches->sortBy(function (MatchGame $match) {
+                $fixtureId = (int) $match->api_fixture_id;
+                $statsAt = (int) Cache::get("api_football_live_last_refresh_{$fixtureId}", 0);
+                $eventsAt = (int) Cache::get("api_football_events_last_refresh_{$fixtureId}", 0);
+                return min($statsAt, $eventsAt);
+            })->values();
 
-            foreach ($statsMatches as $match) {
-                if (
-                    (int) Cache::get($statsBudgetKey, 0) >= 35 ||
-                    $api->remainingRequests() <= 0
-                ) {
+            foreach ($liveMatches as $match) {
+                if ($api->remainingRequests() <= 0) {
                     break;
                 }
 
                 $fixtureId = (int) $match->api_fixture_id;
-                if ($fixtureId <= 0) continue;
-
-                $lastRefreshKey = "api_football_live_last_refresh_{$fixtureId}";
-                $lastRefresh = (int) Cache::get($lastRefreshKey, 0);
-                $statsDue = !$lastRefresh ||
-                    (now()->timestamp - $lastRefresh) >= ($interval * 60);
-
-                if (!$statsDue) continue;
-
-                Cache::increment($statsBudgetKey);
-                $this->line("Refreshing statistics for fixture {$fixtureId}.");
-                $stats = $api->refreshStatistics($fixtureId);
-
-                Cache::put($lastRefreshKey, now()->timestamp, now()->addHours(24));
-
-                if ($stats === null) {
-                    $this->warn("Statistics unavailable for fixture {$fixtureId}.");
-                }
-            }
-
-            // Match events are refreshed on their own interval and budget.
-            $eventsMatches = $liveMatches->sortBy(
-                fn (MatchGame $match) => (int) Cache::get(
-                    "api_football_events_last_refresh_{$match->api_fixture_id}",
-                    0
-                )
-            )->values();
-
-            foreach ($eventsMatches as $match) {
-                if (
-                    (int) Cache::get($eventsBudgetKey, 0) >= 35 ||
-                    $api->remainingRequests() <= 0
-                ) {
-                    break;
-                }
-
-                $fixtureId = (int) $match->api_fixture_id;
-                $eventsKey = "api_football_events_{$fixtureId}";
-                $eventsLastRefreshKey = "api_football_events_last_refresh_{$fixtureId}";
-                $eventsLastRefresh = (int) Cache::get($eventsLastRefreshKey, 0);
-                $eventsDue = !$eventsLastRefresh ||
-                    (now()->timestamp - $eventsLastRefresh) >= ($eventsInterval * 60);
-
-                if (
-                    $fixtureId <= 0 ||
-                    !$eventsDue ||
-                    Cache::has($eventsKey)
-                ) {
+                if ($fixtureId <= 0) {
                     continue;
                 }
 
-                Cache::increment($eventsBudgetKey);
-                $this->line("Refreshing events for fixture {$fixtureId}.");
-                $events = $api->refreshEvents($fixtureId, $eventsInterval);
+                $statsLastKey = "api_football_live_last_refresh_{$fixtureId}";
+                $eventsLastKey = "api_football_events_last_refresh_{$fixtureId}";
+                $statsLast = (int) Cache::get($statsLastKey, 0);
+                $eventsLast = (int) Cache::get($eventsLastKey, 0);
 
-                Cache::put($eventsLastRefreshKey, now()->timestamp, now()->addHours(24));
+                // Refresh the least recently updated endpoint first.
+                $endpoint = $statsLast <= $eventsLast ? 'statistics' : 'events';
+                $lastKey = $endpoint === 'statistics' ? $statsLastKey : $eventsLastKey;
+                $lastAt = (int) Cache::get($lastKey, 0);
 
-                if ($events === null) {
-                    $this->warn("Events unavailable for fixture {$fixtureId}.");
+                if ($lastAt && (now()->timestamp - $lastAt) < ($interval * 60)) {
+                    continue;
+                }
+
+                $this->line("Refreshing {$endpoint} for fixture {$fixtureId}.");
+
+                if ($endpoint === 'statistics') {
+                    $data = $api->refreshStatistics($fixtureId);
+                } else {
+                    $data = $api->refreshEvents($fixtureId, $interval);
+                }
+
+                // Record attempted checks as well, so an unavailable endpoint
+                // does not consume the whole quota through repeated retries.
+                Cache::put($lastKey, now()->timestamp, now()->addHours(24));
+
+                if ($data === null) {
+                    $this->warn(ucfirst($endpoint) . " unavailable for fixture {$fixtureId}.");
                 }
             }
 
-            // Request lineups before kickoff and during the early match window.
-            $lineupMatches = MatchGame::whereIn('status', ['scheduled', 'live'])
-                ->whereNotNull('api_fixture_id')
-                ->whereBetween('starts_at', [
-                    now('UTC')->subHours(2),
-                    now('UTC')->addMinutes(90),
-                ])
-                ->get();
+            // Lineups are checked independently of match status. Start polling
+            // two hours before kickoff and continue briefly after kickoff until
+            // API-Football publishes them. A non-empty lineup is cached once for 30 days.
+            $lineupMatches = $dailyMatches
+                ->filter(function (MatchGame $match) {
+                    if ((int) $match->api_fixture_id <= 0 || !$match->starts_at) {
+                        return false;
+                    }
 
-            $lineupsInterval = $this->getDailyMatchUpdateInterval($lineupMatches->count(), 20);
-            $lineupMatches = $lineupMatches->sortBy(
-                fn (MatchGame $match) => (int) Cache::get(
+                    return $match->starts_at->between(
+                        now('UTC')->subHours(2),
+                        now('UTC')->addMinutes(15)
+                    );
+                })
+                ->sortBy(fn (MatchGame $match) => (int) Cache::get(
                     "api_football_lineups_last_refresh_{$match->api_fixture_id}",
                     0
-                )
-            )->values();
+                ))
+                ->values();
 
+            // One lineup probe per scheduler run keeps this one-time task from
+            // starving statistics/events for the other fixtures.
             foreach ($lineupMatches as $match) {
-                if (
-                    (int) Cache::get($lineupsBudgetKey, 0) >= 20 ||
-                    $api->remainingRequests() <= 0
-                ) {
+                if ($api->remainingRequests() <= 0) {
                     break;
                 }
 
                 $fixtureId = (int) $match->api_fixture_id;
                 $lineupsKey = "api_football_lineups_{$fixtureId}";
-                $lineupsLastRefreshKey = "api_football_lineups_last_refresh_{$fixtureId}";
-                $lineupsLastRefresh = (int) Cache::get($lineupsLastRefreshKey, 0);
-                $lineupsDue = !$lineupsLastRefresh ||
-                    (now()->timestamp - $lineupsLastRefresh) >= ($lineupsInterval * 60);
+                $lastKey = "api_football_lineups_last_refresh_{$fixtureId}";
 
-                if ($fixtureId <= 0 || !$lineupsDue || Cache::has($lineupsKey)) {
+                if (Cache::has($lineupsKey)) {
                     continue;
                 }
 
-                Cache::increment($lineupsBudgetKey);
-                $this->line("Checking lineups for fixture {$fixtureId}.");
-                $lineups = $api->refreshLineups($fixtureId);
+                $lastAt = (int) Cache::get($lastKey, 0);
+                if ($lastAt && (now()->timestamp - $lastAt) < 15 * 60) {
+                    continue;
+                }
 
-                Cache::put($lineupsLastRefreshKey, now()->timestamp, now()->addHours(24));
+                $this->line("Checking published lineups for fixture {$fixtureId}.");
+                $lineups = $api->refreshLineups($fixtureId);
+                Cache::put($lastKey, now()->timestamp, now()->addDays(2));
 
                 if ($lineups === null) {
-                    $this->warn("Lineups unavailable for fixture {$fixtureId}.");
+                    $this->warn("Lineups not available yet for fixture {$fixtureId}.");
+                } elseif (!empty($lineups)) {
+                    $this->info("Lineups published and saved for fixture {$fixtureId}.");
                 }
+
+                break;
             }
 
             $this->newLine();
@@ -257,29 +236,21 @@ class UpdateMatchStatistics extends Command
     }
 
     /**
-     * حساب الفاصل اعتماداً على جميع مباريات اليوم.
-     * نخصصو 40 Request للإحصائيات، ونحتافظو بـ60 للنتائج والربط ومعلومات البطولات.
-     * كنحسبو 120 دقيقة تقريباً لكل مباراة (90 دقيقة + التوقفات).
+     * Dynamic fair interval based on the complete daily fixture count and
+     * the actual remaining request budget. Each fixture alternates between
+     * one statistics request and one events request per turn.
      */
-    private function getDailyMatchUpdateInterval(int $dailyMatchCount, int $budget = 35): int
+    private function getDailyMatchUpdateInterval(int $dailyMatchCount, int $budget): int
     {
-        if ($dailyMatchCount <= 0) {
-            return 5;
+        if ($dailyMatchCount <= 0 || $budget <= 0) {
+            return 120;
         }
 
-        $expectedLiveMinutesPerMatch = 120;
-        $interval = 5;
+        // Two endpoint checks per match over an expected 120-minute match.
+        $rawInterval = (int) ceil((240 * $dailyMatchCount) / $budget);
 
-        // Distribute the available daily requests fairly across all matches.
-        while (
-            $dailyMatchCount *
-            (int) ceil($expectedLiveMinutesPerMatch / $interval)
-            > $budget
-        ) {
-            $interval += 5;
-        }
-
-        return $interval;
+        // Round upward to five-minute steps; never poll faster than every 5 minutes.
+        return max(5, (int) (ceil($rawInterval / 5) * 5));
     }
 
     /**
