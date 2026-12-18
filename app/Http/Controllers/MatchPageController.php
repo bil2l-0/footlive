@@ -164,11 +164,24 @@ class MatchPageController extends Controller
                     );
                     if ($oldPlayer) {
                         $mergedPlayer = array_replace($oldPlayer, $player);
-                        // Keep the primary provider's identity/number, but use the fallback portrait
-                        // whenever the primary provider omitted a usable player photo.
-                        if (empty($player['photo']) && !empty($oldPlayer['photo'])) {
-                            $mergedPlayer['photo'] = $oldPlayer['photo'];
+
+                        // API-Football lineups provide their own player IDs, while the
+                        // SportAPI IDs belong to a different provider. Build the portrait
+                        // URL from the matched API-Football player ID, never the SportAPI ID.
+                        $fallbackPhoto = $oldPlayer['photo'] ?? null;
+                        $fallbackPlayerId = $oldPlayer['id'] ?? null;
+                        if (
+                            empty($fallbackPhoto) &&
+                            is_numeric($fallbackPlayerId) &&
+                            (int) $fallbackPlayerId > 0
+                        ) {
+                            $fallbackPhoto = 'https://media.api-sports.io/football/players/' . (int) $fallbackPlayerId . '.png';
                         }
+
+                        if (empty($player['photo']) && !empty($fallbackPhoto)) {
+                            $mergedPlayer['photo'] = $fallbackPhoto;
+                        }
+
                         $merged[$i][$group][$index]['player'] = $mergedPlayer;
                     }
                 }
