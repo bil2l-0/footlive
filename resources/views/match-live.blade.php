@@ -286,7 +286,9 @@
     position: relative;
     z-index: 1;
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    direction: ltr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: "home center away";
     align-items: center;
     gap: 14px;
 }
@@ -301,11 +303,10 @@
     font-weight: 900;
     font-size: clamp(15px, 1.8vw, 21px);
 }
-/* ترتيب موحّد مع الصفحة الرئيسية: المستضيف يسار، النتيجة وسط، الضيف يمين */
-.mp-score-row { direction: ltr; }
-.mp-team.home { order: 1; }
-.mp-center { order: 2; }
-.mp-team.away { order: 3; }
+/* تثبيت أماكن العناصر صراحةً: المستضيف يسار، النتيجة وسط، الضيف يمين */
+.mp-team.home { grid-area: home; }
+.mp-center { grid-area: center; }
+.mp-team.away { grid-area: away; }
 .mp-team span:not(.ph) { unicode-bidi: plaintext; min-width: 0; line-height: 1.25; }
 .mp-team img, .mp-team .ph {
     width: clamp(56px, 8vw, 92px);
