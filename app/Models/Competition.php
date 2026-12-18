@@ -48,6 +48,10 @@ class Competition extends Model
             'ligaportugal' => 'https://media.api-sports.io/football/leagues/94.png',
             'eredivisie' => 'https://media.api-sports.io/football/leagues/88.png',
             'dutcheredivisie' => 'https://media.api-sports.io/football/leagues/88.png',
+
+            // The group-stage suffix is a display label, not a separate league.
+            'cafchampionsleague' => 'https://media.api-sports.io/football/leagues/12.png',
+            'totalenergiescafchampionsleague' => 'https://media.api-sports.io/football/leagues/12.png',
         ];
 
         foreach ($officialLogos as $alias => $logo) {
