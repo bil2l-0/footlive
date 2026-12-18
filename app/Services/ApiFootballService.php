@@ -471,79 +471,87 @@ class ApiFootballService
     {
         $name = Str::ascii($name);
         $name = strtolower(trim($name));
-
         $name = preg_replace(
             '/\b(football club|soccer club|fc|cf|sc|afc|cfc|sfc)\b/i',
             ' ',
             $name
         ) ?? '';
-
         $name = preg_replace('/[^a-z0-9]/', '', $name) ?? '';
 
         $aliases = [
-            // England
             'leeds' => 'leedsunited',
-            'leedsunited' => 'leedsunited',
             'mancity' => 'manchestercity',
-            'manchestercity' => 'manchestercity',
             'manutd' => 'manchesterunited',
             'manunited' => 'manchesterunited',
-            'manchesterunited' => 'manchesterunited',
             'spurs' => 'tottenhamhotspur',
             'tottenham' => 'tottenhamhotspur',
-            'tottenhamhotspur' => 'tottenhamhotspur',
             'wolves' => 'wolverhamptonwanderers',
             'wolverhampton' => 'wolverhamptonwanderers',
-            'wolverhamptonwanderers' => 'wolverhamptonwanderers',
             'newcastle' => 'newcastleunited',
-            'newcastleunited' => 'newcastleunited',
             'westham' => 'westhamunited',
-            'westhamunited' => 'westhamunited',
-
-            // Spain
             'atletico' => 'atleticomadrid',
             'atleticodemadrid' => 'atleticomadrid',
-            'atleticomadrid' => 'atleticomadrid',
-            'realmadrid' => 'realmadrid',
-            'barcelona' => 'barcelona',
             'athleticbilbao' => 'athleticclub',
-            'athleticclub' => 'athleticclub',
-
-            // France
             'psg' => 'parissaintgermain',
             'paris' => 'parissaintgermain',
-            'parissaintgermain' => 'parissaintgermain',
-
-            // Germany
             'bayernmunchen' => 'bayernmunich',
-            'bayernmunich' => 'bayernmunich',
             'dortmund' => 'borussiadortmund',
-            'borussiadortmund' => 'borussiadortmund',
-
-            // Italy
-            'inter' => 'inter',
             'internazionale' => 'inter',
             'intermilan' => 'inter',
-            'acmilan' => 'acmilan',
             'milan' => 'acmilan',
-            'juventus' => 'juventus',
 
-            // Tunisia and Angola
+            // African clubs and common spelling variants.
+            'crbelouizdad' => 'crbelouizdad',
+            'chababbelouizdad' => 'crbelouizdad',
+            'shababbelouizdad' => 'crbelouizdad',
+            'asmaniemmaunion' => 'maniemmaunion',
+            'asmaniemunion' => 'maniemmaunion',
+            'maniemmaunion' => 'maniemmaunion',
+            'maniemunion' => 'maniemmaunion',
+            'horoyaac' => 'horoya',
+            'horoya' => 'horoya',
+            'maghrebfes' => 'maghrebfes',
+            'simba' => 'simba',
+            'rsberkane' => 'rsberkane',
+            'alahli' => 'alahli',
+            'alahlijeddah' => 'alahli',
+            'alahlisaudi' => 'alahli',
+            'qadsiyah' => 'alqadsiah',
+            'alqadsiyah' => 'alqadsiah',
+            'qadsiah' => 'alqadsiah',
+            'alqadsiah' => 'alqadsiah',
+
             'esperancest' => 'esperancetunis',
             'estunis' => 'esperancetunis',
-            'esperancetunis' => 'esperancetunis',
             'petroluanda' => 'petrodeluanda',
             'petroatletico' => 'petrodeluanda',
-            'petrodeluanda' => 'petrodeluanda',
-
-            // Egypt
-            'alahly' => 'alahly',
             'alahlly' => 'alahly',
-            'pyramids' => 'pyramids',
-            'petrojet' => 'petrojet',
         ];
 
         return $aliases[$name] ?? $name;
+    }
+
+    /**
+     * Accept only close spelling variants. Fixture uniqueness is checked later.
+     */
+    private function teamNamesMatch(string $sourceName, string $apiName): bool
+    {
+        $source = $this->normalizeTeamName($sourceName);
+        $api = $this->normalizeTeamName($apiName);
+
+        if ($source === '' || $api === '') {
+            return false;
+        }
+
+        if ($source === $api) {
+            return true;
+        }
+
+        similar_text($source, $api, $percentage);
+
+        return strlen($source) >= 7
+            && strlen($api) >= 7
+            && $percentage >= 92;
     }
 
     /**
@@ -573,25 +581,24 @@ class ApiFootballService
             return null;
         }
 
-        $homeName = $this->normalizeTeamName($homeName);
-        $awayName = $this->normalizeTeamName($awayName);
-
-        if ($homeName === '' || $awayName === '') {
+        if (
+            $this->normalizeTeamName($homeName) === '' ||
+            $this->normalizeTeamName($awayName) === ''
+        ) {
             return null;
         }
 
         $candidates = [];
 
         foreach ($fixtures as $fixture) {
-            $apiHome = $this->normalizeTeamName(
-                $fixture['teams']['home']['name'] ?? ''
-            );
+            $apiHome = (string) data_get($fixture, 'teams.home.name', '');
+            $apiAway = (string) data_get($fixture, 'teams.away.name', '');
 
-            $apiAway = $this->normalizeTeamName(
-                $fixture['teams']['away']['name'] ?? ''
-            );
-
-            if ($apiHome === $homeName && $apiAway === $awayName) {
+            // Keep home/away order strict; never match a reversed fixture.
+            if (
+                $this->teamNamesMatch($homeName, $apiHome) &&
+                $this->teamNamesMatch($awayName, $apiAway)
+            ) {
                 $candidates[] = $fixture;
             }
         }
