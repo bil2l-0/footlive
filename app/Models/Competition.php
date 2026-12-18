@@ -1,7 +1,10 @@
 <?php
-namespace App\Models;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+
+namespace App\\Models;
+
+use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\\Database\\Eloquent\\Relations\\HasMany;
+use Illuminate\\Support\\Str;
 
 class Competition extends Model
 {
@@ -17,6 +20,53 @@ class Competition extends Model
     protected $casts = [
         'is_active' => 'boolean',
     ];
+
+    /**
+     * Always resolve the official logo for the seven major leagues.
+     *
+     * This is intentionally a runtime fallback: the public pages keep
+     * displaying the correct logo even if an old database row contains
+     * a blank or outdated logo, or a data migration has not run yet.
+     */
+    public function getLogoAttribute($value): ?string
+    {
+        $name = (string) ($this->attributes['name'] ?? '');
+        $normalized = Str::lower(
+            preg_replace('/[^a-z0-9]/i', '', Str::ascii(trim($name)))
+        );
+
+        $officialLogos = [
+            'premierleague' => 'https://media.api-sports.io/football/leagues/39.png',
+            'englishpremierleague' => 'https://media.api-sports.io/football/leagues/39.png',
+            'epl' => 'https://media.api-sports.io/football/leagues/39.png',
+
+            'laliga' => 'https://media.api-sports.io/football/leagues/140.png',
+            'laligaprofessionalfootballleague' => 'https://media.api-sports.io/football/leagues/140.png',
+
+            'seriea' => 'https://media.api-sports.io/football/leagues/135.png',
+            'italianseriea' => 'https://media.api-sports.io/football/leagues/135.png',
+
+            'bundesliga' => 'https://media.api-sports.io/football/leagues/78.png',
+            'germanbundesliga' => 'https://media.api-sports.io/football/leagues/78.png',
+
+            'ligue1' => 'https://media.api-sports.io/football/leagues/61.png',
+            'frenchligue1' => 'https://media.api-sports.io/football/leagues/61.png',
+
+            'primeiraliga' => 'https://media.api-sports.io/football/leagues/94.png',
+            'ligaportugal' => 'https://media.api-sports.io/football/leagues/94.png',
+
+            'eredivisie' => 'https://media.api-sports.io/football/leagues/88.png',
+            'dutcheredivisie' => 'https://media.api-sports.io/football/leagues/88.png',
+        ];
+
+        foreach ($officialLogos as $alias => $logo) {
+            if ($normalized === $alias || str_contains($normalized, $alias)) {
+                return $logo;
+            }
+        }
+
+        return $value;
+    }
 
     public function matches(): HasMany
     {
