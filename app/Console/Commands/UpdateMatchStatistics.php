@@ -88,9 +88,7 @@ class UpdateMatchStatistics extends Command
 
             $remaining = $sportApi->remainingRequests();
             $dailyBudget = $sportApi->recommendedDailyBudget();
-            $interval = $liveMatches->isEmpty() || $dailyBudget <= 0
-                ? 120
-                : max(5, (int) (ceil(ceil((2 * $liveMatches->count() * 1440) / $dailyBudget) / 5) * 5));
+            $interval = $this->getDailyMatchUpdateInterval($liveMatches->count(), $dailyBudget);
 
             $this->info("Live matches with SportAPI fixture: {$liveMatches->count()}");
             $this->info("SportAPI requests remaining: {$remaining}");
@@ -114,9 +112,9 @@ class UpdateMatchStatistics extends Command
                     $lastKey = "sportapi_{$dataset}_last_{$cacheId}";
                     $lastAt = (int) Cache::get($lastKey, 0);
                     $fixtureSuccessKey = "sportapi_fixture_success_{$sportId}";
-                    $refreshWindow = $dataset === 'fixture'
-                        ? (Cache::get($fixtureSuccessKey, false) ? 24 * 60 : 30)
-                        : $interval;
+                    // Scores, status, minute and match information refresh on the same quota-aware cycle.
+                    // This is five minutes when the free monthly budget allows it, otherwise safely slower.
+                    $refreshWindow = $interval;
                     if ($lastAt && (now()->timestamp - $lastAt) < ($refreshWindow * 60)) continue;
 
                     $this->line("Refreshing SportAPI {$dataset} for fixture {$sportId}.");
@@ -130,7 +128,7 @@ class UpdateMatchStatistics extends Command
 
                     $needsFallback = empty($data);
                     if ($dataset === 'statistics' && !empty($data)) {
-                        $needsFallback = collect($data)->contains(fn ($teamStats) => count($teamStats['statistics'] ?? []) < 13);
+                        $needsFallback = collect($data)->contains(fn ($teamStats) => count($teamStats['statistics'] ?? []) < 8);
                     } elseif ($dataset === 'events' && !empty($data)) {
                         $needsFallback = collect($data)->contains(fn ($event) =>
                             ($event['type'] ?? '') === 'Other' ||
@@ -283,8 +281,8 @@ class UpdateMatchStatistics extends Command
             return 120;
         }
 
-        // Two endpoint checks per match over an expected 120-minute match.
-        $rawInterval = (int) ceil((240 * $dailyMatchCount) / $budget);
+        // Three endpoint checks (stats, events, fixture) per match over an expected 120-minute match.
+        $rawInterval = (int) ceil((360 * $dailyMatchCount) / $budget);
 
         // Round upward to five-minute steps; never poll faster than every 5 minutes.
         return max(5, (int) (ceil($rawInterval / 5) * 5));
