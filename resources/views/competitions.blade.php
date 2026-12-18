@@ -46,13 +46,7 @@
 
         <a href="{{ route('competition.show', $competition->id) }}" class="cl">
             <div class="cl-logo">
-                @if($competition->competition_type === 'domestic')
-                    @if($countryFlag)
-                        <img src="{{ $countryFlag }}" alt="{{ $competition->country }}" style="width:58px;height:40px;object-fit:cover;border-radius:6px;">
-                    @else
-                        <span style="font-size:36px">🌍</span>
-                    @endif
-                @elseif($logo)
+                @if($logo)
                     <span class="cl-logo-box">
                         <img src="{{ $logo }}" alt="{{ $competition->name }}"
                              onerror="this.parentElement.style.display='none';this.parentElement.nextElementSibling.style.display='block'">
