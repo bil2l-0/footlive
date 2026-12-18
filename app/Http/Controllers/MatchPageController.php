@@ -29,6 +29,21 @@ class MatchPageController extends Controller
         ];
     }
 
+    private function mergeAvailableData(array $fallback, array $primary): array
+    {
+        foreach ($primary as $key => $value) {
+            if (is_array($value)) {
+                $fallback[$key] = $this->mergeAvailableData(
+                    is_array($fallback[$key] ?? null) ? $fallback[$key] : [],
+                    $value
+                );
+            } elseif ($value !== null && $value !== '') {
+                $fallback[$key] = $value;
+            }
+        }
+        return $fallback;
+    }
+
     private function mergeStatistics(array $primary, array $fallback): array
     {
         $merged = [];
@@ -164,9 +179,10 @@ class MatchPageController extends Controller
             ? $this->mergeEvents($newData['events'], $oldData['events'] ?? [])
             : ($oldData['events'] ?? []);
 
-        $apiData['fixture'] = !empty($newData['fixture'])
-            ? $this->normalizeSportApiFixture($newData['fixture'])
-            : ($oldData['fixture'] ?? []);
+        $apiData['fixture'] = $this->mergeAvailableData(
+            $oldData['fixture'] ?? [],
+            !empty($newData['fixture']) ? $this->normalizeSportApiFixture($newData['fixture']) : []
+        );
 
         return view('match-live', [
             'match' => $match,
