@@ -346,29 +346,40 @@ class TvsiirMatchImporter
 
                         $apiLeague = $apiFixture['league'] ?? [];
                         $apiFixtureId = (int) data_get($apiFixture, 'fixture.id', 0);
+                        $mappedCompetition = $this->apiFootball->resolveCompetitionFromSourceName(
+                            $competitionSourceName
+                        );
 
                         $competitionName = trim((string) (
                             $apiLeague['name']
+                            ?? $mappedCompetition['name']
                             ?? $competitionName
                             ?? $competitionSourceName
                             ?? ''
                         )) ?: null;
 
-                        $competitionLogo = $apiLeague['logo'] ?? null;
-                        $competitionCountry = $apiLeague['country'] ?? null;
-                        $competitionFlag = $apiLeague['flag'] ?? null;
+                        $competitionLogo = $apiLeague['logo']
+                            ?? $mappedCompetition['logo']
+                            ?? null;
+                        $competitionCountry = $apiLeague['country']
+                            ?? $mappedCompetition['country']
+                            ?? null;
+                        $competitionFlag = $apiLeague['flag']
+                            ?? $mappedCompetition['flag']
+                            ?? null;
 
                         $leagueCountry = strtolower(trim((string) $competitionCountry));
                         $internationalCountries = [
                             '', 'world', 'international', 'europe', 'asia',
                             'africa', 'south america', 'north america', 'oceania',
                         ];
-                        $competitionType = in_array($leagueCountry, $internationalCountries, true)
-                            ? 'international'
-                            : 'domestic';
+                        $competitionType = $mappedCompetition['competition_type']
+                            ?? (in_array($leagueCountry, $internationalCountries, true)
+                                ? 'international'
+                                : 'domestic');
 
-                        $apiCompetitionData = $apiFixtureId > 0 ? [
-                            'fixture_id' => $apiFixtureId,
+                        $apiCompetitionData = ($apiFixtureId > 0 || $mappedCompetition) ? [
+                            'fixture_id' => $apiFixtureId > 0 ? $apiFixtureId : null,
                             'name' => $competitionName,
                             'logo' => $competitionLogo,
                             'country' => $competitionCountry,
