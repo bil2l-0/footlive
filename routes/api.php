@@ -284,10 +284,11 @@ Route::post('/bot/run-scheduler', function (
         $results = [];
 
         foreach ($jobs as $command) {
-            Artisan::call($command);
+            $exitCode = Artisan::call($command);
+            $output = Artisan::output();
             $results[$command] = [
-                'exit_code' => Artisan::output() === null ? 1 : 0,
-                'output' => trim(Artisan::output()),
+                'exit_code' => $exitCode,
+                'output' => trim($output),
             ];
         }
 
