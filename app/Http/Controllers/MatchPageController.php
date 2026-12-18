@@ -123,7 +123,7 @@ class MatchPageController extends Controller
 
         $normalize = static function ($name): string {
             $name = mb_strtolower(trim((string) $name));
-            $name = \\Illuminate\\Support\\Str::ascii($name);
+            $name = \Illuminate\Support\Str::ascii($name);
             return preg_replace('/[^a-z0-9]/', '', $name) ?? '';
         };
 
