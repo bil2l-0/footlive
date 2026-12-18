@@ -29,14 +29,19 @@ class UpdateMatchStatistics extends Command
             );
 
             if (!$legacyConfigured && !$sportApi->isConfigured()) {
-                $this->error('API-Football keys are missing.');
+                $this->error('Both SportAPI and API-Football keys are missing.');
 
                 Log::error('FootLive: API-Football keys are missing.');
 
                 return self::FAILURE;
             }
 
-            // 1. ربط مباريات Admin مع API-Football.
+            if (!$sportApi->isConfigured()) {
+                $this->warn('SPORTAPI_KEY is missing; using API-Football only where its fixture ID is available.');
+                Log::warning('SportAPI is not configured; legacy provider fallback only.');
+            }
+
+            // 1. ربط مباريات Admin with API-Football fallback IDs.
             $linked = 0;
 
             if ($legacyConfigured && $api->remainingRequests() > 0) {
