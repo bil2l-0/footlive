@@ -116,116 +116,94 @@ class UpdateMatchStatistics extends Command
             $this->info("Daily SportAPI allocation: {$dailyBudget} total / {$dailyDetailBudget} match-detail requests; {$dailyMatches->count()} matches today.");
             $this->info("Adaptive match-details interval: {$interval} minutes");
 
-            $liveMatches = $liveMatches->sortBy(function (MatchGame $match) {
-                $id = (int) $match->sportapi_fixture_id > 0
-                    ? (string) $match->sportapi_fixture_id
-                    : 'legacy_' . (int) $match->api_fixture_id;
-                return min((int) Cache::get("sportapi_statistics_last_{$id}", 0), (int) Cache::get("sportapi_events_last_{$id}", 0));
-            })->values();
-
-            $requestsMade = 0;
-            $maxRequestsPerRun = 3;
-            foreach (($sportApiCycleStarted ? ['statistics', 'events', 'fixture'] : []) as $dataset) {
-                foreach ($liveMatches as $match) {
-                    if ($requestsMade >= $maxRequestsPerRun) break 2;
-                    $sportId = (int) $match->sportapi_fixture_id;
+            // Fair queue across datasets: avoid statistics starving events and fixture updates.
+            $detailJobs = [];
+            foreach ($liveMatches as $match) {
+                $sportId = (int) $match->sportapi_fixture_id;
+                foreach (['statistics', 'events', 'fixture'] as $dataset) {
                     if ($dataset === 'fixture' && $sportId <= 0) continue;
                     $cacheId = $sportId > 0 ? (string) $sportId : 'legacy_' . (int) $match->api_fixture_id;
                     $lastKey = "sportapi_{$dataset}_last_{$cacheId}";
                     $lastAt = (int) Cache::get($lastKey, 0);
-                    $fixtureSuccessKey = "sportapi_fixture_success_{$sportId}";
-                    // Scores, status, minute and match information refresh on the same quota-aware cycle.
-                    // This is five minutes when the free monthly budget allows it, otherwise safely slower.
-                    $refreshWindow = $interval;
-                    if ($lastAt && (now()->timestamp - $lastAt) < ($refreshWindow * 60)) continue;
-
-                    $this->line("Refreshing SportAPI {$dataset} for fixture {$sportId}.");
-                    $data = $sportId > 0
-                        ? match ($dataset) {
-                            'statistics' => $sportApi->refreshStatistics($sportId),
-                            'events' => $sportApi->refreshEvents($sportId),
-                            default => $sportApi->refreshFixture($sportId),
-                        }
-                        : null;
-
-                    $needsFallback = empty($data);
-                    if ($dataset === 'statistics' && !empty($data)) {
-                        $needsFallback = collect($data)->contains(fn ($teamStats) => count($teamStats['statistics'] ?? []) < 8);
-                    } elseif ($dataset === 'events' && !empty($data)) {
-                        $needsFallback = collect($data)->contains(fn ($event) =>
-                            ($event['type'] ?? '') === 'Other' ||
-                            (($event['type'] ?? '') === 'subst' && empty(data_get($event, 'assist.name')))
-                        );
-                    }
-
-                    if ($dataset !== 'fixture' && $needsFallback && $legacyConfigured && (int) $match->api_fixture_id > 0) {
-                        $legacyId = (int) $match->api_fixture_id;
-                        $legacyCacheKey = $dataset === 'statistics'
-                            ? "api_football_statistics_{$legacyId}"
-                            : "api_football_events_{$legacyId}";
-
-                        $attemptKey = "api_football_fallback_last_{$dataset}_{$legacyId}";
-                        $attemptHours = $dataset === 'statistics' ? 12 : 6;
-
-                        if (Cache::has($legacyCacheKey)) {
-                            $this->line("Using cached API-Football {$dataset} fallback for fixture {$legacyId}.");
-                            $data = Cache::get($legacyCacheKey) ?? [];
-                            // ApiFootballService::refreshStatistics/refreshEvents return the
-                            // response list itself (not the outer {response: ...} envelope).
-                            $hasUsableFallback = is_array($data) && !empty($data);
-                            Cache::put(
-                                $attemptKey,
-                                true,
-                                $hasUsableFallback ? now()->addHours($attemptHours) : now()->addMinutes(15)
-                            );
-                        } elseif (Cache::has($attemptKey)) {
-                            $data = [];
-                        } elseif ($api->remainingRequests() > 0) {
-                            $this->warn("SportAPI {$dataset} is missing/partial for {$sportId}; requesting API-Football fallback.");
-                            $data = $dataset === 'statistics'
-                                ? $api->refreshStatistics($legacyId)
-                                : $api->refreshEvents($legacyId, 180);
-                            // ApiFootballService::refreshStatistics/refreshEvents return the
-                            // response list itself (not the outer {response: ...} envelope).
-                            $hasUsableFallback = is_array($data) && !empty($data);
-                            Cache::put(
-                                $attemptKey,
-                                true,
-                                $hasUsableFallback ? now()->addHours($attemptHours) : now()->addMinutes(15)
-                            );
-                            if (!$hasUsableFallback) {
-                                Cache::put($legacyCacheKey, [], now()->addMinutes(15));
-                            } else {
-                                Cache::put($legacyCacheKey, $data, now()->addHours($attemptHours));
-                            }
-                        }
-                    }
-
-                    Cache::put($lastKey, now()->timestamp, now()->addDays(2));
-                    $requestsMade++;
-
-                    if ($dataset === 'fixture' && is_array($data) && !empty($data)) {
-                        Cache::put($fixtureSuccessKey, true, now()->addDays(7));
-                        if (array_key_exists('home_score', $data) && $data['home_score'] !== null) $match->home_score = (int) $data['home_score'];
-                        if (array_key_exists('away_score', $data) && $data['away_score'] !== null) $match->away_score = (int) $data['away_score'];
-                        $fixtureStatus = strtoupper((string) ($data['status'] ?? ''));
-                        $newStatus = match ($fixtureStatus) {
-                            'FT', 'AET', 'PENS' => 'finished',
-                            'LIVE', '1H', '2H', 'HT', 'ET' => 'live',
-                            'SCHEDULED' => 'scheduled',
-                            'POSTPONED' => 'postponed',
-                            'CANCELLED', 'CANCELED' => 'cancelled',
-                            'SUSPENDED' => 'suspended',
-                            default => $match->status,
-                        };
-                        $match->status = $newStatus;
-                        if ($newStatus === 'finished') $match->stream_url = null;
-                        if (is_numeric($data['minute'] ?? null)) $match->live_minute = (int) $data['minute'];
-                        if ($match->isDirty()) $match->save();
-                    }
-
-                    if (empty($data)) $this->warn("No {$dataset} data for match {$match->id} from either provider.");
+                    if ($lastAt && (now()->timestamp - $lastAt) < ($interval * 60)) continue;
+                    $detailJobs[] = ['match' => $match, 'dataset' => $dataset, 'sport_id' => $sportId, 'cache_id' => $cacheId, 'last_at' => $lastAt];
                 }
+            }
+            usort($detailJobs, fn ($a, $b) => $a['last_at'] <=> $b['last_at']);
+            $maxRequestsPerRun = 3;
+
+            foreach (array_slice($detailJobs, 0, $maxRequestsPerRun) as $job) {
+                /** @var MatchGame $match */
+                $match = $job['match'];
+                $dataset = $job['dataset'];
+                $sportId = $job['sport_id'];
+                $cacheId = $job['cache_id'];
+                $lastKey = "sportapi_{$dataset}_last_{$cacheId}";
+                $fixtureSuccessKey = "sportapi_fixture_success_{$sportId}";
+
+                $this->line("Refreshing SportAPI {$dataset} for fixture " . ($sportId ?: 'legacy') . " (match {$match->id}).");
+                $data = $sportId > 0
+                    ? match ($dataset) {
+                        'statistics' => $sportApi->refreshStatistics($sportId),
+                        'events' => $sportApi->refreshEvents($sportId),
+                        default => $sportApi->refreshFixture($sportId),
+                    }
+                    : null;
+
+                $needsFallback = empty($data);
+                if ($dataset === 'statistics' && !empty($data)) {
+                    $needsFallback = collect($data)->contains(fn ($teamStats) => count($teamStats['statistics'] ?? []) < 8);
+                } elseif ($dataset === 'events' && !empty($data)) {
+                    $needsFallback = collect($data)->contains(fn ($event) =>
+                        ($event['type'] ?? '') === 'Other' ||
+                        (($event['type'] ?? '') === 'subst' && empty(data_get($event, 'assist.name')))
+                    );
+                }
+
+                if ($dataset !== 'fixture' && $needsFallback && $legacyConfigured && (int) $match->api_fixture_id > 0) {
+                    $legacyId = (int) $match->api_fixture_id;
+                    $legacyCacheKey = $dataset === 'statistics' ? "api_football_statistics_{$legacyId}" : "api_football_events_{$legacyId}";
+                    $attemptKey = "api_football_fallback_last_{$dataset}_{$legacyId}";
+                    $attemptHours = $dataset === 'statistics' ? 12 : 6;
+
+                    if (Cache::has($legacyCacheKey)) {
+                        $this->line("Using cached API-Football {$dataset} fallback for fixture {$legacyId}.");
+                        $data = Cache::get($legacyCacheKey) ?? [];
+                        $hasUsableFallback = is_array($data) && !empty($data);
+                        Cache::put($attemptKey, true, $hasUsableFallback ? now()->addHours($attemptHours) : now()->addMinutes(15));
+                    } elseif (!Cache::has($attemptKey) && $api->remainingRequests() > 0) {
+                        $this->warn("SportAPI {$dataset} is missing/partial for {$sportId}; requesting API-Football fallback.");
+                        $data = $dataset === 'statistics' ? $api->refreshStatistics($legacyId) : $api->refreshEvents($legacyId, 180);
+                        $hasUsableFallback = is_array($data) && !empty($data);
+                        Cache::put($attemptKey, true, $hasUsableFallback ? now()->addHours($attemptHours) : now()->addMinutes(15));
+                        if (!$hasUsableFallback) Cache::put($legacyCacheKey, [], now()->addMinutes(15));
+                        else Cache::put($legacyCacheKey, $data, now()->addHours($attemptHours));
+                    }
+                }
+
+                Cache::put($lastKey, now()->timestamp, now()->addDays(2));
+
+                if ($dataset === 'fixture' && is_array($data) && !empty($data)) {
+                    Cache::put($fixtureSuccessKey, true, now()->addDays(7));
+                    if (array_key_exists('home_score', $data) && $data['home_score'] !== null) $match->home_score = (int) $data['home_score'];
+                    if (array_key_exists('away_score', $data) && $data['away_score'] !== null) $match->away_score = (int) $data['away_score'];
+                    $fixtureStatus = strtoupper((string) ($data['status'] ?? ''));
+                    $newStatus = match ($fixtureStatus) {
+                        'FT', 'AET', 'PENS' => 'finished',
+                        'LIVE', '1H', '2H', 'HT', 'ET' => 'live',
+                        'SCHEDULED' => 'scheduled',
+                        'POSTPONED' => 'postponed',
+                        'CANCELLED', 'CANCELED' => 'cancelled',
+                        'SUSPENDED' => 'suspended',
+                        default => $match->status,
+                    };
+                    $match->status = $newStatus;
+                    if ($newStatus === 'finished') $match->stream_url = null;
+                    if (is_numeric($data['minute'] ?? null)) $match->live_minute = (int) $data['minute'];
+                    if ($match->isDirty()) $match->save();
+                }
+
+                if (empty($data)) $this->warn("No {$dataset} data for match {$match->id} from either provider.");
             }
 
             // Check lineups once published; retry only every 15 minutes until available.
