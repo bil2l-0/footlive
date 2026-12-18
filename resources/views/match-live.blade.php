@@ -177,13 +177,14 @@
         ['icon' => '🌍', 'label' => 'البلد',              'value' => $country],
     ];
 
+    // Goal balls are rendered as SVG so the ball itself changes color (not a badge beside it).
     $eventIcon = static function ($event) {
         $type = $event['type'] ?? '';
         $detail = mb_strtolower((string) ($event['detail'] ?? ''));
         if ($type === 'Goal') {
-            if (!empty($event['own_goal']) || str_contains($detail, 'own goal')) return '🔴⚽';
-            if (!empty($event['penalty']) || str_contains($detail, 'penalty')) return '🟢⚽';
-            return '⚽';
+            if (!empty($event['own_goal']) || str_contains($detail, 'own goal')) return 'goal-own';
+            if (!empty($event['penalty']) || str_contains($detail, 'penalty')) return 'goal-penalty';
+            return 'goal-normal';
         }
         if ($type === 'Card') {
             return (($event['card'] ?? null) === 'Red' || str_contains($detail, 'red') || str_contains($detail, 'sent off')) ? '🟥' : '🟨';
@@ -639,8 +640,14 @@
 .mp-event-team-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 4px; border: 1px solid var(--mp-line); border-radius: 12px; background: var(--mp-card-2); font-weight: 900; }
 .mp-event-team-head img { width: 30px; height: 30px; object-fit: contain; }
 .mp-event-team-head .ph { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--mp-bg); }
-.mp-ev .min { color: var(--mp-green); font-weight: 900; }
-.mp-ev .ic { font-size: 22px; text-align: center; }
+.mp-ev .min { color: var(--mp-green); font-weight: 900; white-space:nowrap; }
+.mp-ev .ic { font-size: 22px; text-align: center; display:grid; place-items:center; }
+.mp-ev .goal-ball { width:25px; height:25px; display:block; }
+.mp-ev .goal-ball.normal { color:#f8fafc; }
+.mp-ev .goal-ball.penalty { color:#22c55e; }
+.mp-ev .goal-ball.own { color:#ef4444; }
+.mp-ev .goal-ball circle { fill:currentColor; stroke:#0b1220; stroke-width:1.4; }
+.mp-ev .goal-ball path { fill:#111827; stroke:#111827; stroke-width:1; stroke-linejoin:round; }
 .mp-ev .who { font-weight: 800; }
 .mp-ev .sub { color: var(--mp-mute); font-size: 13px; margin-top: 3px; }
 
@@ -747,6 +754,7 @@
     .mp-event-team-head img, .mp-event-team-head .ph { width:22px; height:22px; }
     .mp-ev { grid-template-columns:30px 20px minmax(0,1fr); gap:3px; padding:7px 0; font-size:10px; }
     .mp-ev .ic { font-size:16px; }
+    .mp-ev .goal-ball { width:19px; height:19px; }
     .mp-ev .sub { font-size:10px; }
 }
 </style>
@@ -1115,13 +1123,29 @@
                                 <div class="min">
                                     {{ $event['time']['elapsed'] ?? '?' }}'@if(!empty($event['time']['extra']))+{{ $event['time']['extra'] }}@endif
                                 </div>
-                                <div class="ic">{{ $eventIcon($event) }}</div>
+                                <div class="ic">
+                                    @if(($event['type'] ?? '') === 'Goal')
+                                        @php
+                                            $ballClass = match($eventIcon($event)) {
+                                                'goal-penalty' => 'penalty',
+                                                'goal-own' => 'own',
+                                                default => 'normal',
+                                            };
+                                        @endphp
+                                        <svg class="goal-ball {{ $ballClass }}" viewBox="0 0 32 32" role="img" aria-label="كرة هدف">
+                                            <circle cx="16" cy="16" r="14"></circle>
+                                            <path d="M12 10 16 7 21 10 20 15 15 17 11 14Z M4 13 9 12 11 16 8 21 4 20Z M21 17 25 15 29 18 27 23 22 23Z M12 22 17 20 21 24 19 29 13 28Z M23 5 26 8 25 12 21 10Z"></path>
+                                        </svg>
+                                    @else
+                                        {{ $eventIcon($event) }}
+                                    @endif
+                                </div>
                                 <div>
                                     @if(($event['type'] ?? '') === 'subst')
                                         <div class="who">🔄 تبديل</div>
-                                        <div class="mp-player-out">{{ $event['player']['name'] ?? 'اللاعب الخارج' }}</div>
+                                        <div class="mp-player-out">خروج: {{ $event['player']['name'] ?? 'اللاعب الخارج' }}</div>
                                         @if(!empty($event['assist']['name']))
-                                            <div class="mp-player-in">{{ $event['assist']['name'] }}</div>
+                                            <div class="mp-player-in">دخول: {{ $event['assist']['name'] }}</div>
                                         @endif
                                     @else
                                         <div class="who">
@@ -1151,7 +1175,23 @@
                         @foreach($unassignedEvents as $event)
                             <div class="mp-ev">
                                 <div class="min">{{ $event['time']['elapsed'] ?? '?' }}'@if(!empty($event['time']['extra']))+{{ $event['time']['extra'] }}@endif</div>
-                                <div class="ic">{{ $eventIcon($event) }}</div>
+                                <div class="ic">
+                                    @if(($event['type'] ?? '') === 'Goal')
+                                        @php
+                                            $ballClass = match($eventIcon($event)) {
+                                                'goal-penalty' => 'penalty',
+                                                'goal-own' => 'own',
+                                                default => 'normal',
+                                            };
+                                        @endphp
+                                        <svg class="goal-ball {{ $ballClass }}" viewBox="0 0 32 32" role="img" aria-label="كرة هدف">
+                                            <circle cx="16" cy="16" r="14"></circle>
+                                            <path d="M12 10 16 7 21 10 20 15 15 17 11 14Z M4 13 9 12 11 16 8 21 4 20Z M21 17 25 15 29 18 27 23 22 23Z M12 22 17 20 21 24 19 29 13 28Z M23 5 26 8 25 12 21 10Z"></path>
+                                        </svg>
+                                    @else
+                                        {{ $eventIcon($event) }}
+                                    @endif
+                                </div>
                                 <div class="who">
                                     {{ $event['player']['name'] ?? $eventLabel($event) }}
                                     @if(!empty($event['player']['name'])) — {{ $eventLabel($event) }} @endif
