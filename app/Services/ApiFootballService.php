@@ -725,6 +725,7 @@ class ApiFootballService
                 'contains' => ['دوري دوري أبطال أفريقيا', 'دوري أبطال أفريقيا', 'دوري ابطال افريقيا', 'أبطال أفريقيا'],
                 'name' => 'CAF Champions League',
                 'country' => 'Africa',
+                'logo' => 'https://media.api-sports.io/football/leagues/12.png',
                 'type' => 'international',
             ],
             [
@@ -792,10 +793,9 @@ class ApiFootballService
 
                     return [
                         'name' => $officialName,
-                        // Never guess a competition logo from an unverified ID.
-                        // A verified API fixture supplies the official logo.
                         'country' => $competition['country'],
                         'flag' => null,
+                        'logo' => $competition['logo'] ?? null,
                         'competition_type' => $competition['type'],
                     ];
                 }
