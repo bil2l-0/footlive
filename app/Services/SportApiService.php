@@ -252,7 +252,16 @@ class SportApiService
     {
         if ($id <= 0) return null;
         $data = $this->request('fixtures/' . $id . '/stats');
-        if ($data === null || ($data['available'] ?? true) !== true || !is_array($data['data'] ?? null)) return null;
+        if ($data === null) return null;
+        if (($data['available'] ?? true) !== true || !is_array($data['data'] ?? null)) {
+            Log::info('SportAPI statistics unavailable for fixture', [
+                'fixture_id' => $id,
+                'available' => $data['available'] ?? null,
+                'success' => $data['success'] ?? null,
+                'data_keys' => is_array($data['data'] ?? null) ? array_keys($data['data']) : [],
+            ]);
+            return null;
+        }
         $map = [
             'shots' => 'Total Shots', 'shots_on_target' => 'Shots on Goal',
             'shots_off_target' => 'Shots off Goal', 'fouls' => 'Fouls',
@@ -348,7 +357,16 @@ class SportApiService
         $key = "sportapi_lineups_{$id}";
         if (Cache::has($key)) return Cache::get($key);
         $data = $this->request('fixtures/' . $id . '/lineups');
-        if ($data === null || ($data['available'] ?? false) !== true || !is_array($data['data'] ?? null)) return null;
+        if ($data === null) return null;
+        if (($data['available'] ?? false) !== true || !is_array($data['data'] ?? null)) {
+            Log::info('SportAPI lineups unavailable for fixture', [
+                'fixture_id' => $id,
+                'available' => $data['available'] ?? null,
+                'success' => $data['success'] ?? null,
+                'data_keys' => is_array($data['data'] ?? null) ? array_keys($data['data']) : [],
+            ]);
+            return null;
+        }
 
         // Some competitions publish the starting XI before substitute benches are complete.
         // Accept both teams' starters independently; an empty bench must not hide the whole lineup.
