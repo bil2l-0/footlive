@@ -34,13 +34,7 @@
 
     <div class="mc-head">
         <div class="mc-comp">
-            @if($c?->competition_type === 'domestic')
-                @if($c->country_flag)
-                    <img src="{{ $c->country_flag }}" alt="{{ $c->country ?? 'Country' }}" title="{{ $c->country ?? '' }}" style="width:32px;height:22px;object-fit:cover;border-radius:4px;flex-shrink:0;">
-                @else
-                    <span style="font-size:24px;">🌍</span>
-                @endif
-            @elseif($cLogo)
+            @if($cLogo)
                 <span style="display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:5px;background:#fff;border-radius:8px;flex-shrink:0;">
                     <img src="{{ $cLogo }}" alt="{{ $c->name }}" style="width:100%;height:100%;object-fit:contain;">
                 </span>
