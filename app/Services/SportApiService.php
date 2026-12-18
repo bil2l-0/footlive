@@ -120,7 +120,6 @@ class SportApiService
             'atletico' => 'atleticomadrid',
             'atleticodemadrid' => 'atleticomadrid',
             'psg' => 'parissaintgermain',
-            'paris' => 'parissaintgermain',
             'bayernmunchen' => 'bayernmunich',
             'dortmund' => 'borussiadortmund',
             'internazionale' => 'inter',
