@@ -82,8 +82,7 @@ class UpdateMatchStatistics extends Command
             })->values();
 
             $remaining = $sportApi->remainingRequests();
-            $daysLeft = max(1, now('UTC')->diffInDays(now('UTC')->endOfMonth()) + 1);
-            $dailyBudget = min(1000, (int) floor($remaining / $daysLeft));
+            $dailyBudget = $sportApi->recommendedDailyBudget();
             $interval = $liveMatches->isEmpty() || $dailyBudget <= 0
                 ? 120
                 : max(5, (int) (ceil(ceil((3 * $liveMatches->count() * 1440) / $dailyBudget) / 5) * 5));
