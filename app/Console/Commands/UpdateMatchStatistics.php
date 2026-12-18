@@ -207,7 +207,25 @@ class UpdateMatchStatistics extends Command
                 $legacyId = (int) $match->api_fixture_id;
                 $lineupKey = $sportId > 0 ? "sportapi_lineups_{$sportId}" : "api_football_lineups_{$legacyId}";
                 $lastKey = $sportId > 0 ? "sportapi_lineups_last_{$sportId}" : "api_football_lineups_last_refresh_{$legacyId}";
-                if (Cache::has($lineupKey)) continue;
+                if (Cache::has($lineupKey)) {
+                    // SportAPI lineups omit player photos/IDs in its documented payload.
+                    // Enrich the already-cached XI from API-Football once when that detail is missing.
+                    if ($sportId > 0 && $legacyId > 0 && !Cache::has("api_football_lineups_{$legacyId}") && $legacyConfigured && $api->remainingRequests() > 0) {
+                        $cachedSportLineups = Cache::get($lineupKey, []);
+                        $needsPlayerEnrichment = collect($cachedSportLineups)->contains(function ($lineup) {
+                            $players = collect($lineup['startXI'] ?? [])->merge($lineup['substitutes'] ?? []);
+                            return $players->contains(function ($entry) {
+                                $player = $entry['player'] ?? [];
+                                return empty($player['photo']) || empty($player['id']);
+                            });
+                        });
+                        if ($needsPlayerEnrichment) {
+                            $this->line("Enriching cached SportAPI lineup with API-Football player details for match {$match->id}.");
+                            $api->refreshLineups($legacyId);
+                        }
+                    }
+                    continue;
+                }
                 $lastAt = (int) Cache::get($lastKey, 0);
                 if ($lastAt && (now()->timestamp - $lastAt) < 15 * 60) continue;
 
