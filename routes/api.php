@@ -145,7 +145,7 @@ Route::post('/bot/save-stream', function (
     $path = $parsed['path'] ?? '';
 
     if (
-        !preg_match('/(^|\.)((sirtv\.info)|(siiir\.online))$/i', $host) ||
+        !preg_match('/(^|\.)((sirtv\.info)|(siiir\.online)|(sirtv\.top))$/i', $host) ||
         $path !== '/playerv5.php'
     ) {
         return response()->json([
