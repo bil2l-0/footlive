@@ -108,10 +108,12 @@ class UpdateMatchStatistics extends Command
 
             $remaining = $sportApiCycleStarted ? $sportApi->remainingRequests() : 0;
             $dailyBudget = $sportApiCycleStarted ? $sportApi->recommendedDailyBudget() : 0;
-            $interval = $this->getDailyMatchUpdateInterval($liveMatches->count(), $dailyBudget);
+            $dailyDetailBudget = max(0, $dailyBudget - 25); // reserve part of the 233 daily requests for fixture discovery and one-time lineups
+            $interval = $this->getDailyMatchUpdateInterval($dailyMatches->count(), $dailyDetailBudget);
 
             $this->info("Live matches with SportAPI fixture: {$liveMatches->count()}");
             $this->info("SportAPI requests remaining: {$remaining}");
+            $this->info("Daily SportAPI allocation: {$dailyBudget} total / {$dailyDetailBudget} match-detail requests; {$dailyMatches->count()} matches today.");
             $this->info("Adaptive match-details interval: {$interval} minutes");
 
             $liveMatches = $liveMatches->sortBy(function (MatchGame $match) {
