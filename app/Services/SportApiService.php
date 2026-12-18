@@ -16,7 +16,7 @@ class SportApiService
     {
         return rtrim((string) config('services.sportapi.base_url', 'https://sportapi.ai/api'), '/');
     }
-    private int $dailyLimit = 1000;
+    private int $dailyLimit = 233;
     private int $monthlyLimit = 7000;
 
     public function isConfigured(): bool
@@ -27,8 +27,8 @@ class SportApiService
     public function remainingRequests(): int
     {
         if (!$this->isConfigured()) return 0;
-        $today = now('UTC')->toDateString();
-        $monthStart = now('UTC')->startOfMonth()->toDateString();
+        $today = now('Africa/Casablanca')->toDateString();
+        $monthStart = now('Africa/Casablanca')->startOfMonth()->toDateString();
         $daily = (int) DB::table('sportapi_daily_quotas')->where('quota_date', $today)->value('used_requests');
         $monthly = (int) DB::table('sportapi_daily_quotas')->whereBetween('quota_date', [$monthStart, $today])->sum('used_requests');
         return max(0, min($this->dailyLimit - $daily, $this->monthlyLimit - $monthly));
@@ -41,20 +41,22 @@ class SportApiService
     public function recommendedDailyBudget(): int
     {
         if (!$this->isConfigured()) return 0;
-        $today = now('UTC')->toDateString();
-        $monthStart = now('UTC')->startOfMonth()->toDateString();
+        $localNow = now('Africa/Casablanca');
+        $today = $localNow->toDateString();
+        $monthStart = $localNow->copy()->startOfMonth()->toDateString();
+        $monthlyEnd = $localNow->copy()->endOfMonth()->toDateString();
         $dailyUsed = (int) DB::table('sportapi_daily_quotas')->where('quota_date', $today)->value('used_requests');
         $monthlyUsed = (int) DB::table('sportapi_daily_quotas')->whereBetween('quota_date', [$monthStart, $today])->sum('used_requests');
-        $daysLeft = max(1, now('UTC')->diffInDays(now('UTC')->endOfMonth()) + 1);
+        $daysLeft = max(1, (int) $localNow->copy()->startOfDay()->diffInDays($monthlyEnd) + 1);
         $dailyRemaining = max(0, $this->dailyLimit - $dailyUsed);
         $monthlyDailyShare = (int) floor(max(0, $this->monthlyLimit - $monthlyUsed) / $daysLeft);
-        return max(0, min($dailyRemaining, $monthlyDailyShare) - 80);
+        return max(0, min($dailyRemaining, $monthlyDailyShare, 233));
     }
 
     private function reserveRequest(): bool
     {
         if (!$this->isConfigured()) return false;
-        $date = now('UTC')->toDateString();
+        $date = now('Africa/Casablanca')->toDateString();
         try {
             return DB::transaction(function () use ($date) {
                 DB::table('sportapi_daily_quotas')->insertOrIgnore([
@@ -62,7 +64,7 @@ class SportApiService
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
                 $row = DB::table('sportapi_daily_quotas')->where('quota_date', $date)->lockForUpdate()->first();
-                $monthStart = now('UTC')->startOfMonth()->toDateString();
+                $monthStart = now('Africa/Casablanca')->startOfMonth()->toDateString();
                 $monthUsed = (int) DB::table('sportapi_daily_quotas')
                     ->whereBetween('quota_date', [$monthStart, $date])->sum('used_requests');
                 if (!$row || $row->used_requests >= $this->dailyLimit || $monthUsed >= $this->monthlyLimit) return false;
