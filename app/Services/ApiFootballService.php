@@ -749,6 +749,7 @@ class ApiFootballService
                 'contains' => ['دوري كأس السوبر السعودي', 'كأس السوبر السعودي', 'السوبر السعودي'],
                 'name' => 'Saudi Super Cup',
                 'country' => 'Saudi Arabia',
+                'logo' => 'https://media.api-sports.io/football/leagues/536.png',
                 'type' => 'domestic',
             ],
             [
