@@ -369,6 +369,7 @@ class TvsiirMatchImporter
                         )) ?: null;
 
                         $competitionLogo = ($apiCompetitionVerified ? ($apiLeague['logo'] ?? null) : null)
+                            ?: ($mappedCompetition['logo'] ?? null)
                             ?: ($existing->competition_logo ?? null);
                         $competitionCountry = ($apiCompetitionVerified ? ($apiLeague['country'] ?? null) : null)
                             ?: ($existing->country ?? null)
