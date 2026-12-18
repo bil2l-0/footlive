@@ -115,12 +115,35 @@ class SportApiService
         $matchHome = $this->normalizeName($match->homeTeam?->name ?? '');
         $homeApiSide = $apiHome !== '' && $apiHome === $matchHome ? 'home' : 'away';
 
+        $match->sportapi_home_api_side = $homeApiSide;
         Cache::put("sportapi_match_map_{$id}", [
             'home_team_name' => $match->homeTeam?->name,
             'away_team_name' => $match->awayTeam?->name,
             'home_api_side' => $homeApiSide,
             'away_api_side' => $homeApiSide === 'home' ? 'away' : 'home',
         ], now()->addDays(30));
+    }
+
+    private function matchTeamMap(int $id): array
+    {
+        $cached = Cache::get("sportapi_match_map_{$id}");
+        if (is_array($cached) && !empty($cached)) return $cached;
+
+        $match = MatchGame::with(['homeTeam', 'awayTeam'])
+            ->where('sportapi_fixture_id', $id)
+            ->first();
+
+        if (!$match || !$match->homeTeam || !$match->awayTeam) return [];
+
+        $homeApiSide = $match->sportapi_home_api_side === 'away' ? 'away' : 'home';
+        $map = [
+            'home_team_name' => $match->homeTeam->name,
+            'away_team_name' => $match->awayTeam->name,
+            'home_api_side' => $homeApiSide,
+            'away_api_side' => $homeApiSide === 'home' ? 'away' : 'home',
+        ];
+        Cache::put("sportapi_match_map_{$id}", $map, now()->addDays(30));
+        return $map;
     }
 
     public function findFixtureForMatch(MatchGame $match): ?array
@@ -200,7 +223,7 @@ class SportApiService
         ];
         $result = [];
         $fixtureMeta = Cache::get("sportapi_fixture_{$id}", []);
-        $teamMap = Cache::get("sportapi_match_map_{$id}", []);
+        $teamMap = $this->matchTeamMap($id);
         foreach (['home', 'away'] as $localSide) {
             $side = $teamMap[$localSide . '_api_side'] ?? $localSide;
             $values = $data['data'][$side] ?? [];
