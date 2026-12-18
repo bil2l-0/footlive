@@ -175,6 +175,27 @@ class MatchPageController extends Controller
         return $merged;
     }
 
+    /**
+     * Check whether SportAPI is missing any of the four requested match statistics.
+     */
+    private function missingImportantStatistics(array $statistics): bool
+    {
+        $required = ['Corner Kicks', 'Ball Possession', 'Yellow Cards', 'Red Cards'];
+        if (count($statistics) < 2) return true;
+
+        for ($i = 0; $i < 2; $i++) {
+            $rows = collect($statistics[$i]['statistics'] ?? [])
+                ->pluck('type')
+                ->map(fn ($type) => mb_strtolower(trim((string) $type)))
+                ->all();
+
+            foreach ($required as $type) {
+                if (!in_array(mb_strtolower($type), $rows, true)) return true;
+            }
+        }
+        return false;
+    }
+
     public function show(
         MatchGame $match,
         ApiFootballService $apiFootball,
@@ -233,6 +254,31 @@ class MatchPageController extends Controller
         $newData = $match->sportapi_fixture_id
             ? $sportApi->getCachedFixtureData((int) $match->sportapi_fixture_id)
             : ['statistics' => [], 'lineups' => [], 'events' => [], 'fixture' => []];
+
+        // Fill individual missing statistics from API-Football, even if SportAPI
+        // supplied other rows. Throttle to one fallback request per fixture per 10 minutes.
+        $primaryStatistics = $newData['statistics'] ?? [];
+        $fallbackStatistics = $oldData['statistics'] ?? [];
+        if (
+            (int) $match->api_fixture_id > 0 &&
+            $this->missingImportantStatistics($primaryStatistics) &&
+            $this->missingImportantStatistics($fallbackStatistics) &&
+            $apiFootball->remainingRequests() > 0 &&
+            Cache::add('api_football_missing_stats_retry_' . $match->api_fixture_id, true, now()->addMinutes(10))
+        ) {
+            $refreshed = $apiFootball->refreshStatistics((int) $match->api_fixture_id);
+            if (is_array($refreshed)) {
+                $oldData['statistics'] = $refreshed;
+                Log::info('API-Football filled missing match statistics', [
+                    'match_id' => $match->id,
+                    'api_fixture_id' => $match->api_fixture_id,
+                    'provider_rows' => array_sum(array_map(
+                        static fn ($team) => count($team['statistics'] ?? []),
+                        $refreshed
+                    )),
+                ]);
+            }
+        }
 
         Log::info('Match page cached API data loaded', [
             'match_id' => $match->id,
