@@ -109,18 +109,29 @@ Route::post('/logout', [LoginController::class, 'logout'])
 // Temporary explicit admin-only diagnostics endpoint.
 Route::get('/admin/statistics-log', function () {
     $path = storage_path('logs/footlive-statistics-scheduler.log');
+    $logsDirectory = storage_path('logs');
+    $exists = is_file($path);
+    $readable = $exists && is_readable($path);
+    $writable = is_dir($logsDirectory) && is_writable($logsDirectory);
 
-    if (!is_file($path) || !is_readable($path)) {
-        return response(
-            "ملف التشخيص غير موجود أو غير قابل للقراءة بعد. انتظر تشغيل مهمة الإحصائيات التالية.",
-            404
-        )->header('Content-Type', 'text/plain; charset=UTF-8');
+    $output = [
+        'ROUTE_OK: admin statistics diagnostics endpoint reached',
+        'LOG_FILE_EXISTS: ' . ($exists ? 'yes' : 'no'),
+        'LOG_FILE_READABLE: ' . ($readable ? 'yes' : 'no'),
+        'LOG_DIRECTORY_WRITABLE: ' . ($writable ? 'yes' : 'no'),
+        'LOG_FILE: ' . $path,
+        '--- LOG CONTENT ---',
+    ];
+
+    if ($readable) {
+        $contents = file_get_contents($path);
+        $contents = substr($contents === false ? '' : $contents, -30000);
+        $output[] = $contents !== '' ? $contents : '[Log file exists but is empty.]';
+    } else {
+        $output[] = '[The scheduler log file is not available yet. This endpoint is working; check the file and directory status above.]';
     }
 
-    $contents = file_get_contents($path);
-    $contents = substr($contents === false ? '' : $contents, -30000);
-
-    return response($contents !== '' ? $contents : 'ملف التشخيص فارغ حالياً.')
+    return response(implode("\n", $output), 200)
         ->header('Content-Type', 'text/plain; charset=UTF-8')
         ->header('Cache-Control', 'no-store, private');
 })->middleware('admin')->name('admin.statistics-log');
