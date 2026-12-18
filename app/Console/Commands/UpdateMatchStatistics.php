@@ -136,14 +136,6 @@ class UpdateMatchStatistics extends Command
             $dailyDetailBudget = max(0, $dailyBudget - 25); // reserve part of the 233 daily requests for fixture discovery and one-time lineups
             $interval = $this->getDailyMatchUpdateInterval($dailyMatches->count(), $dailyDetailBudget);
 
-            Log::info('FootLive statistics queue prepared', [
-                'daily_matches' => $dailyMatches->count(),
-                'live_matches_with_fixture' => $liveMatches->count(),
-                'detail_jobs_ready' => count($detailJobs),
-                'update_interval_minutes' => $interval,
-                'sportapi_remaining' => $remaining,
-                'daily_budget' => $dailyBudget,
-            ]);
             $this->info("Live matches with SportAPI fixture: {$liveMatches->count()}");
             $this->info("SportAPI requests remaining: {$remaining}");
             $this->info("Daily SportAPI allocation: {$dailyBudget} total / {$dailyDetailBudget} match-detail requests; {$dailyMatches->count()} matches today.");
@@ -162,6 +154,14 @@ class UpdateMatchStatistics extends Command
                     $detailJobs[] = ['match' => $match, 'dataset' => $dataset, 'sport_id' => $sportId, 'cache_id' => $cacheId, 'last_at' => $lastAt];
                 }
             }
+            Log::info('FootLive statistics queue prepared', [
+                'daily_matches' => $dailyMatches->count(),
+                'live_matches_with_fixture' => $liveMatches->count(),
+                'detail_jobs_ready' => count($detailJobs),
+                'update_interval_minutes' => $interval,
+                'sportapi_remaining' => $remaining,
+                'daily_budget' => $dailyBudget,
+            ]);
             // Sort across all matches by oldest refresh, then dataset priority.
             // Without the dataset tie-breaker, the first match consumed all 3
             // requests (stats + events + fixture) before other live matches got stats.
