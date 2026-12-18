@@ -170,7 +170,9 @@ class UpdateMatchStatistics extends Command
                         if (Cache::has($legacyCacheKey)) {
                             $this->line("Using cached API-Football {$dataset} fallback for fixture {$legacyId}.");
                             $data = Cache::get($legacyCacheKey) ?? [];
-                            $hasUsableFallback = is_array($data) && !empty($data['response']);
+                            // ApiFootballService::refreshStatistics/refreshEvents return the
+                            // response list itself (not the outer {response: ...} envelope).
+                            $hasUsableFallback = is_array($data) && !empty($data);
                             Cache::put(
                                 $attemptKey,
                                 true,
@@ -183,7 +185,9 @@ class UpdateMatchStatistics extends Command
                             $data = $dataset === 'statistics'
                                 ? $api->refreshStatistics($legacyId)
                                 : $api->refreshEvents($legacyId, 180);
-                            $hasUsableFallback = is_array($data) && !empty($data['response']);
+                            // ApiFootballService::refreshStatistics/refreshEvents return the
+                            // response list itself (not the outer {response: ...} envelope).
+                            $hasUsableFallback = is_array($data) && !empty($data);
                             Cache::put(
                                 $attemptKey,
                                 true,
@@ -225,13 +229,14 @@ class UpdateMatchStatistics extends Command
             }
 
             // Check lineups once published; retry only every 15 minutes until available.
-            $lineupWindowStart = now('UTC')->copy()->subHour();
+            // Keep checking recent finished matches too: SportAPI may publish
+            // historical lineups up to about an hour after the final whistle.
+            $lineupWindowStart = now('UTC')->copy()->subHours(5);
             $lineupWindowEnd = now('UTC')->copy()->addHours(12);
             $lineupMatches = MatchGame::where(function ($query) {
                     $query->whereNotNull('sportapi_fixture_id')->orWhereNotNull('api_fixture_id');
                 })
                 ->whereBetween('starts_at', [$lineupWindowStart, $lineupWindowEnd])
-                ->where('starts_at', '>=', now('UTC')->subHour())
                 ->orderBy('starts_at')->get();
 
             foreach (($sportApiCycleStarted ? $lineupMatches : collect()) as $match) {
