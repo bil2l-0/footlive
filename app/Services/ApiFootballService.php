@@ -513,8 +513,12 @@ class ApiFootballService
             'horoyaac' => 'horoya',
             'horoya' => 'horoya',
             'maghrebfes' => 'maghrebfes',
+            'maghrebdefes' => 'maghrebfes',
+            'maghrebfes' => 'maghrebfes',
             'simba' => 'simba',
             'rsbberkane' => 'rsberkane',
+            'renaissanceberkane' => 'rsberkane',
+            'renaissancesportiveberkane' => 'rsberkane',
             'rsberkane' => 'rsberkane',
             'alahli' => 'alahli',
             'alahlijeddah' => 'alahli',
@@ -597,11 +601,14 @@ class ApiFootballService
             $apiHome = (string) data_get($fixture, 'teams.home.name', '');
             $apiAway = (string) data_get($fixture, 'teams.away.name', '');
 
-            // Keep home/away order strict; never match a reversed fixture.
-            if (
-                $this->teamNamesMatch($homeName, $apiHome) &&
-                $this->teamNamesMatch($awayName, $apiAway)
-            ) {
+            // The source may reverse the displayed order. The fixture is still
+            // uniquely identified by the same two clubs, regardless of order.
+            $sameOrder = $this->teamNamesMatch($homeName, $apiHome)
+                && $this->teamNamesMatch($awayName, $apiAway);
+            $reversedOrder = $this->teamNamesMatch($homeName, $apiAway)
+                && $this->teamNamesMatch($awayName, $apiHome);
+
+            if ($sameOrder || $reversedOrder) {
                 $candidates[] = $fixture;
             }
         }
