@@ -17,8 +17,8 @@ class MatchPageController extends Controller
                 'round' => $fixture['stage'] ?? null,
             ],
             'venue' => [
-                'name' => $fixture['venue'] ?? $fixture['venue_name'] ?? null,
-                'city' => $fixture['venue_city'] ?? null,
+                'name' => $fixture['venue'] ?? $fixture['venue_name'] ?? $fixture['home_stadium'] ?? null,
+                'city' => $fixture['venue_city'] ?? $fixture['home_city'] ?? null,
             ],
             'referee' => $fixture['referee'] ?? null,
             'score' => [
