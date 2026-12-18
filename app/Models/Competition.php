@@ -39,9 +39,15 @@ class Competition extends Model
 
     public function getLogoAttribute($value): ?string
     {
-        $name = (string) ($this->attributes['name'] ?? '');
+        $name = trim((string) ($this->attributes['name'] ?? ''));
+
+        // Arabic source names must be recognized before ASCII normalization.
+        if (mb_stripos($name, 'كأس فرنسا') !== false || mb_stripos($name, 'كاس فرنسا') !== false) {
+            return 'https://media.api-sports.io/football/leagues/66.png';
+        }
+
         $normalized = Str::lower(
-            preg_replace('/[^a-z0-9]/i', '', Str::ascii(trim($name)))
+            preg_replace('/[^a-z0-9]/i', '', Str::ascii($name))
         );
 
         $officialLogos = [
@@ -67,6 +73,9 @@ class Competition extends Model
             'coupedefrance' => 'https://media.api-sports.io/football/leagues/66.png',
             'frenchcup' => 'https://media.api-sports.io/football/leagues/66.png',
             'francecup' => 'https://media.api-sports.io/football/leagues/66.png',
+            'saudisupercup' => 'https://media.api-sports.io/football/leagues/536.png',
+            'saudisupercupsemifinals' => 'https://media.api-sports.io/football/leagues/536.png',
+            'supercupsaudiarabia' => 'https://media.api-sports.io/football/leagues/536.png',
         ];
 
         foreach ($officialLogos as $alias => $logo) {
