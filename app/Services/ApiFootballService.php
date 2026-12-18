@@ -667,31 +667,99 @@ class ApiFootballService
 
         $known = [
             [
+                'contains' => ['دوري الدوري الإنجليزي', 'الدوري الإنجليزي', 'الدوري الانجليزي', 'الدوري الممتاز الانجليزي'],
+                'name' => 'Premier League',
+                'country' => 'England',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['دوري الدوري الإسباني', 'الدوري الإسباني', 'الدوري الاسباني'],
+                'name' => 'La Liga',
+                'country' => 'Spain',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['دوري الدوري الإيطالي', 'الدوري الإيطالي', 'الدوري الايطالي'],
+                'name' => 'Serie A',
+                'country' => 'Italy',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['دوري الدوري الألماني', 'الدوري الألماني', 'الدوري الالماني'],
+                'name' => 'Bundesliga',
+                'country' => 'Germany',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['دوري الدوري الفرنسي', 'الدوري الفرنسي'],
+                'name' => 'Ligue 1',
+                'country' => 'France',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['الدوري البرتغالي', 'دوري البرتغال'],
+                'name' => 'Primeira Liga',
+                'country' => 'Portugal',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['الدوري الهولندي', 'دوري هولندا'],
+                'name' => 'Eredivisie',
+                'country' => 'Netherlands',
+                'type' => 'domestic',
+            ],
+            [
                 'contains' => ['دوري الكونفدرالية الافريقية', 'الكونفدرالية الافريقية', 'كأس الكونفدرالية الافريقية'],
                 'name' => 'CAF Confederation Cup',
-                'league_id' => 390,
                 'country' => 'Africa',
                 'type' => 'international',
             ],
             [
                 'contains' => ['دوري دوري أبطال أفريقيا', 'دوري أبطال أفريقيا', 'دوري ابطال افريقيا', 'أبطال أفريقيا'],
                 'name' => 'CAF Champions League',
-                'league_id' => 346,
                 'country' => 'Africa',
                 'type' => 'international',
             ],
             [
                 'contains' => ['دوري الدوري المغربي', 'الدوري المغربي', 'البطولة الاحترافية المغربية', 'البطولة الاحترافية'],
                 'name' => 'Botola Pro',
-                'league_id' => 239,
                 'country' => 'Morocco',
                 'type' => 'domestic',
             ],
             [
                 'contains' => ['دوري كأس السوبر السعودي', 'كأس السوبر السعودي', 'السوبر السعودي'],
                 'name' => 'Saudi Super Cup',
-                'league_id' => 536,
                 'country' => 'Saudi Arabia',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['الدوري السعودي', 'دوري روشن السعودي', 'دوري روشن'],
+                'name' => 'Saudi Pro League',
+                'country' => 'Saudi Arabia',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['الدوري المصري', 'الدوري المصري الممتاز'],
+                'name' => 'Egyptian Premier League',
+                'country' => 'Egypt',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['الدوري الجزائري', 'الرابطة المحترفة الجزائرية'],
+                'name' => 'Algerian Ligue 1',
+                'country' => 'Algeria',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['الدوري التركي', 'السوبر ليغ التركي'],
+                'name' => 'Süper Lig',
+                'country' => 'Türkiye',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['الدوري الأمريكي', 'الدوري الامريكي'],
+                'name' => 'Major League Soccer',
+                'country' => 'USA',
                 'type' => 'domestic',
             ],
         ];
