@@ -27,9 +27,6 @@ return new class extends Migration
                 ->whereRaw('LOWER(REPLACE(REPLACE(name, \' \', \'\'), \'-\', \'\')) = ?', [
                     strtolower(str_replace([' ', '-'], '', $name)),
                 ])
-                ->where(function ($query) {
-                    $query->whereNull('logo')->orWhere('logo', '');
-                })
                 ->update(['logo' => $logo]);
         }
     }
