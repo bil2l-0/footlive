@@ -62,14 +62,22 @@
 
     // Split the match timeline into the two teams. Events without a confirmed
     // team stay in a separate group instead of being incorrectly assigned.
-    $eventBelongsTo = static function ($event, $teamName) {
-        $eventTeam = trim((string) data_get($event, 'team.name', ''));
-        return $eventTeam !== '' && mb_strtolower($eventTeam) === mb_strtolower(trim($teamName));
+    $eventBelongsTo = static function ($event, $team) {
+        $eventTeamId = (int) data_get($event, 'team.id', 0);
+        $apiTeamId = (int) ($team->api_team_id ?? 0);
+
+        if ($eventTeamId > 0 && $apiTeamId > 0) {
+            return $eventTeamId === $apiTeamId;
+        }
+
+        $eventTeamName = trim((string) data_get($event, 'team.name', ''));
+        return $eventTeamName !== '' &&
+            mb_strtolower($eventTeamName) === mb_strtolower(trim($team->name));
     };
     $eventSortKey = static fn ($event) => ((int) data_get($event, 'time.elapsed', 0) * 1000) + (int) data_get($event, 'time.extra', 0);
-    $homeEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $h->name))->sortBy($eventSortKey)->values();
-    $awayEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $a->name))->sortBy($eventSortKey)->values();
-    $unassignedEvents = $events->reject(fn ($event) => $eventBelongsTo($event, $h->name) || $eventBelongsTo($event, $a->name))->values();
+    $homeEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $h))->sortBy($eventSortKey)->values();
+    $awayEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $a))->sortBy($eventSortKey)->values();
+    $unassignedEvents = $events->reject(fn ($event) => $eventBelongsTo($event, $h) || $eventBelongsTo($event, $a))->values();
 
     // الإحصائيات المطلوبة؛ القيم التي لا يرسلها المصدر تظهر كـ غير متوفر.
     $statRows = [
@@ -173,8 +181,8 @@
         $type = $event['type'] ?? '';
         $detail = mb_strtolower((string) ($event['detail'] ?? ''));
         if ($type === 'Goal') {
-            if (!empty($event['own_goal']) || str_contains($detail, 'own goal')) return '🔴';
-            if (!empty($event['penalty']) || str_contains($detail, 'penalty')) return '🟢';
+            if (!empty($event['own_goal']) || str_contains($detail, 'own goal')) return '🔴⚽';
+            if (!empty($event['penalty']) || str_contains($detail, 'penalty')) return '🟢⚽';
             return '⚽';
         }
         if ($type === 'Card') {
