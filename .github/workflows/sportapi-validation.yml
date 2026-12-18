@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integrate-sportapi-match-details
+      - main
   pull_request:
     branches:
       - main
@@ -32,3 +33,16 @@ jobs:
         run: php artisan view:cache
       - name: Verify Artisan boot
         run: php artisan route:list --path=watch
+      - name: Run migrations and test suite
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          DB_CONNECTION: sqlite
+          DB_DATABASE: database/database.sqlite
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          QUEUE_CONNECTION: sync
+        run: |
+          touch database/database.sqlite
+          php artisan migrate --force
+          php artisan test
