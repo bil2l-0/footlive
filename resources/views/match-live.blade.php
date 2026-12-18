@@ -738,7 +738,17 @@
 .mp-event-team.away { grid-column:1; }
 .mp-player-out { color:#fb7185; display:block; }
 .mp-player-in { color:#4ade80; display:block; margin-top:4px; }
-@media (max-width:650px) { .mp-event-columns { grid-template-columns:1fr; } .mp-event-team.home,.mp-event-team.away { grid-column:1; } }
+@media (max-width:650px) {
+    /* Keep the first team on the right and the second team on the left on phones too. */
+    .mp-event-columns { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; }
+    .mp-event-team.home { grid-column:2; }
+    .mp-event-team.away { grid-column:1; }
+    .mp-event-team-head { gap:4px; padding:6px 5px; font-size:10px; }
+    .mp-event-team-head img, .mp-event-team-head .ph { width:22px; height:22px; }
+    .mp-ev { grid-template-columns:30px 20px minmax(0,1fr); gap:3px; padding:7px 0; font-size:10px; }
+    .mp-ev .ic { font-size:16px; }
+    .mp-ev .sub { font-size:10px; }
+}
 </style>
 @endpush
 
