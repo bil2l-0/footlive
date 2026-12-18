@@ -261,7 +261,7 @@
                 @else
                     <span>🏆</span>
                 @endif
-                <span>{{ $match->competition_name ?: 'Competition not matched yet' }}</span>
+                <span>{{ $match->competition_name ?: ($match->competition_source_name ?: 'بطولة غير محددة') }}</span>
             </div>
 
             <div class="teams">
