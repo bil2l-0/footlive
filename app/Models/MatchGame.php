@@ -20,6 +20,7 @@ class MatchGame extends Model
         'external_id',
         'api_fixture_id',
         'sportapi_fixture_id',
+        'sportapi_home_api_side',
         'stream_url',
         'stadium',
         'referee',
