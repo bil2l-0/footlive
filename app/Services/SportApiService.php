@@ -34,6 +34,23 @@ class SportApiService
         return max(0, min($this->dailyLimit - $daily, $this->monthlyLimit - $monthly));
     }
 
+    /**
+     * Sustainable request budget for the current day, respecting both plan limits.
+     * Keep a small reserve for daily fixture discovery and pre-match lineup checks.
+     */
+    public function recommendedDailyBudget(): int
+    {
+        if (!$this->isConfigured()) return 0;
+        $today = now('UTC')->toDateString();
+        $monthStart = now('UTC')->startOfMonth()->toDateString();
+        $dailyUsed = (int) DB::table('sportapi_daily_quotas')->where('quota_date', $today)->value('used_requests');
+        $monthlyUsed = (int) DB::table('sportapi_daily_quotas')->whereBetween('quota_date', [$monthStart, $today])->sum('used_requests');
+        $daysLeft = max(1, now('UTC')->diffInDays(now('UTC')->endOfMonth()) + 1);
+        $dailyRemaining = max(0, $this->dailyLimit - $dailyUsed);
+        $monthlyDailyShare = (int) floor(max(0, $this->monthlyLimit - $monthlyUsed) / $daysLeft);
+        return max(0, min($dailyRemaining, $monthlyDailyShare) - 25);
+    }
+
     private function reserveRequest(): bool
     {
         if (!$this->isConfigured()) return false;
