@@ -31,17 +31,24 @@
     @forelse($competitions as $competition)
         @php
             $logo = $competition->logo;
+            $countryFlag = $competition->country_flag;
 
             if ($logo && !\Illuminate\Support\Str::startsWith($logo, ['http://', 'https://', '//', 'data:'])) {
                 $logo = asset(ltrim($logo, '/'));
+            }
+
+            // Local flags are stored as relative public paths (storage/...)
+            // and must be converted to absolute application URLs before rendering.
+            if ($countryFlag && !\Illuminate\Support\Str::startsWith($countryFlag, ['http://', 'https://', '//', 'data:'])) {
+                $countryFlag = asset(ltrim($countryFlag, '/'));
             }
         @endphp
 
         <a href="{{ route('competition.show', $competition->id) }}" class="cl">
             <div class="cl-logo">
                 @if($competition->competition_type === 'domestic')
-                    @if($competition->country_flag)
-                        <img src="{{ $competition->country_flag }}" alt="{{ $competition->country }}" style="width:58px;height:40px;object-fit:cover;border-radius:6px;">
+                    @if($countryFlag)
+                        <img src="{{ $countryFlag }}" alt="{{ $competition->country }}" style="width:58px;height:40px;object-fit:cover;border-radius:6px;">
                     @else
                         <span style="font-size:36px">🌍</span>
                     @endif
