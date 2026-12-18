@@ -103,22 +103,11 @@
         ['key' => 'Tackle Success %','label' => 'نجاح الافتكاك',          'pct' => true],
     ];
 
-    // Guarantee numeric values for both sides for every displayed statistic.
-    // Missing provider values (commonly before kickoff) are zero, never text.
-    foreach ($statRows as $row) {
-        $homeValue = data_get($homeStats->get($row['key']), 'value');
-        $awayValue = data_get($awayStats->get($row['key']), 'value');
-        if ($homeValue === null || $homeValue === '') {
-            $homeStats->put($row['key'], ['value' => 0]);
-        }
-        if ($awayValue === null || $awayValue === '') {
-            $awayStats->put($row['key'], ['value' => 0]);
-        }
-    }
-
+    // Keep missing values missing. Never turn an unavailable statistic into a fake zero.
     $toNumber = static function ($v) {
+        if ($v === null || $v === '') return null;
         $v = str_replace('%', '', (string) $v);
-        return is_numeric($v) ? (float) $v : 0;
+        return is_numeric($v) ? (float) $v : null;
     };
 
     // ---------- حالة المباراة ----------
@@ -875,18 +864,18 @@
 
             @foreach($statRows as $row)
                 @php
-                    $hv = $homeStats->get($row['key'])['value'] ?? 0;
-                    $av = $awayStats->get($row['key'])['value'] ?? 0;
+                    $hv = data_get($homeStats->get($row['key']), 'value');
+                    $av = data_get($awayStats->get($row['key']), 'value');
 
                     $hn = $toNumber($hv);
                     $an = $toNumber($av);
-                    $sum = $hn + $an;
+                    $sum = ($hn ?? 0) + ($an ?? 0);
 
-                    $hp = $sum > 0 ? round(($hn / $sum) * 100) : 0;
-                    $ap = $sum > 0 ? round(($an / $sum) * 100) : 0;
+                    $hp = $sum > 0 && $hn !== null ? round(($hn / $sum) * 100) : 0;
+                    $ap = $sum > 0 && $an !== null ? round(($an / $sum) * 100) : 0;
 
-                    $hShow = $row['pct'] ? (int) $hn . '%' : (int) $hn;
-                    $aShow = $row['pct'] ? (int) $an . '%' : (int) $an;
+                    $hShow = $hn === null ? '—' : ($row['pct'] ? (int) $hn . '%' : (int) $hn);
+                    $aShow = $an === null ? '—' : ($row['pct'] ? (int) $an . '%' : (int) $an);
                 @endphp
 
                 <div class="mp-stat">
@@ -914,28 +903,39 @@
 
             @if($lineups->isNotEmpty())
                 @php
-                    // ترتيب الفريقين: المستضيف أولاً (يُطابق بـ api_team_id ثم بالترتيب)
-                    $homeLineup = $lineups->first(function ($l) use ($h) {
-                        $nameMatches = mb_strtolower(trim((string) data_get($l, 'team.name', ''))) === mb_strtolower(trim($h->name));
-                        $idMatches = $h->api_team_id && (int) data_get($l, 'team.id', 0) === (int) $h->api_team_id;
-                        return $nameMatches || $idMatches;
-                    });
+                    // Match each team independently. Provider team names may differ slightly
+                    // (FC/SC, accents, punctuation), so use normalized names and a safe unused index fallback.
+                    $normalizeTeamName = static function ($name) {
+                        $name = mb_strtolower(trim((string) $name));
+                        $name = \Illuminate\Support\Str::ascii($name);
+                        return preg_replace('/[^a-z0-9]/', '', $name) ?? '';
+                    };
+                    $usedLineupIndexes = [];
+                    $findLineup = static function ($team, $preferredIndex) use ($lineups, $normalizeTeamName, &$usedLineupIndexes) {
+                        $wantedName = $normalizeTeamName($team->name);
+                        $found = $lineups->first(function ($item, $index) use ($team, $wantedName, $normalizeTeamName, &$usedLineupIndexes) {
+                            if (isset($usedLineupIndexes[$index])) return false;
+                            $providerId = (int) data_get($item, 'team.id', 0);
+                            $teamId = (int) ($team->api_team_id ?? 0);
+                            $providerName = $normalizeTeamName(data_get($item, 'team.name', ''));
+                            return ($teamId > 0 && $providerId === $teamId)
+                                || ($wantedName !== '' && $providerName === $wantedName);
+                        });
+                        if ($found !== null) {
+                            $index = $lineups->search(fn ($item) => $item === $found);
+                            if ($index !== false) $usedLineupIndexes[$index] = true;
+                            return $found;
+                        }
 
-                    $awayLineup = $lineups->first(function ($l) use ($a) {
-                        $nameMatches = mb_strtolower(trim((string) data_get($l, 'team.name', ''))) === mb_strtolower(trim($a->name));
-                        $idMatches = $a->api_team_id && (int) data_get($l, 'team.id', 0) === (int) $a->api_team_id;
-                        return $nameMatches || $idMatches;
-                    });
+                        if (isset($lineups[$preferredIndex]) && !isset($usedLineupIndexes[$preferredIndex])) {
+                            $usedLineupIndexes[$preferredIndex] = true;
+                            return $lineups[$preferredIndex];
+                        }
+                        return null;
+                    };
 
-                    // Use provider order only when neither provider team can be identified by name or ID.
-                    if (!$homeLineup && !$awayLineup && $lineups->count() >= 2) {
-                        $homeLineup = $lineups->get(0);
-                        $awayLineup = $lineups->get(1);
-                    }
-
-                    if ($homeLineup && $awayLineup && $homeLineup === $awayLineup) {
-                        $awayLineup = $lineups->get(1);
-                    }
+                    $homeLineup = $findLineup($h, 0);
+                    $awayLineup = $findLineup($a, 1);
 
                     // يحوّل startXI إلى صفوف حسب grid (حارس = الصف 1)
                     $buildRows = static function ($lineup) {
