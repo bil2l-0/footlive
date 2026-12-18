@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use App\\Models\\PendingMatch;
-use App\\Services\\ApiFootballService;
-use Illuminate\\Console\\Command;
+use App\Models\PendingMatch;
+use App\Services\ApiFootballService;
+use Illuminate\Console\Command;
 use Throwable;
 
 class ImportApiFootballFixtures extends Command
