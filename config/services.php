@@ -27,6 +27,11 @@ return [
         ],
     ],
 
+    'sportapi' => [
+        'key' => env('SPORTAPI_KEY'),
+        'base_url' => env('SPORTAPI_BASE_URL', 'https://sportapi.ai/api'),
+    ],
+
     'api_football' => [
         // API-Football is the active provider for scores, status, statistics, lineups and events.
         'enabled' => env('API_FOOTBALL_ENABLED', true),

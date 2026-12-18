@@ -37,11 +37,15 @@
     $statistics = collect($apiData['statistics'] ?? []);
 
     $homeStatistics = $statistics->first(function ($item) use ($h) {
-        return (int) ($item['team']['id'] ?? 0) === (int) ($h->api_team_id ?? -1);
+        $idMatches = $h->api_team_id && (int) ($item['team']['id'] ?? 0) === (int) $h->api_team_id;
+        $nameMatches = mb_strtolower(trim((string) data_get($item, 'team.name', ''))) === mb_strtolower(trim($h->name));
+        return $idMatches || $nameMatches;
     });
 
     $awayStatistics = $statistics->first(function ($item) use ($a) {
-        return (int) ($item['team']['id'] ?? 0) === (int) ($a->api_team_id ?? -1);
+        $idMatches = $a->api_team_id && (int) ($item['team']['id'] ?? 0) === (int) $a->api_team_id;
+        $nameMatches = mb_strtolower(trim((string) data_get($item, 'team.name', ''))) === mb_strtolower(trim($a->name));
+        return $idMatches || $nameMatches;
     });
 
     if (!$homeStatistics && isset($apiData['statistics'][0])) {
@@ -55,7 +59,7 @@
     $homeStats = collect($homeStatistics['statistics'] ?? [])->keyBy('type');
     $awayStats = collect($awayStatistics['statistics'] ?? [])->keyBy('type');
 
-    // API-Football is the only source for match statistics, lineups and events.
+    // SportAPI is primary; the controller supplies API-Football data for missing datasets.
     $hasStats = $homeStats->isNotEmpty() || $awayStats->isNotEmpty();
     $lineups = collect($apiData['lineups'] ?? []);
     $events = collect($apiData['events'] ?? []);
@@ -71,6 +75,9 @@
         }
 
         $eventTeamName = trim((string) data_get($event, 'team.name', ''));
+        if (in_array(mb_strtolower($eventTeamName), ['home', 'away'], true)) {
+            return mb_strtolower($eventTeamName) === ($team->id === $h->id ? 'home' : 'away');
+        }
         return $eventTeamName !== '' &&
             mb_strtolower($eventTeamName) === mb_strtolower(trim($team->name));
     };
@@ -88,6 +95,12 @@
         ['key' => 'Fouls',           'label' => 'الأخطاء',              'pct' => false],
         ['key' => 'Yellow Cards',    'label' => 'البطاقات الصفراء',     'pct' => false],
         ['key' => 'Red Cards',       'label' => 'البطاقات الحمراء',     'pct' => false],
+        ['key' => 'Shots off Goal',  'label' => 'التسديدات خارج المرمى', 'pct' => false],
+        ['key' => 'Total passes',    'label' => 'إجمالي التمريرات',      'pct' => false],
+        ['key' => 'Passes %',        'label' => 'دقة التمرير',           'pct' => true],
+        ['key' => 'Tackles',         'label' => 'افتكاك الكرة',          'pct' => false],
+        ['key' => 'Goalkeeper Saves','label' => 'تصديات الحارس',         'pct' => false],
+        ['key' => 'Tackle Success %','label' => 'نجاح الافتكاك',          'pct' => true],
     ];
 
     // Guarantee numeric values for both sides for every displayed statistic.
@@ -186,6 +199,7 @@
             if (!empty($event['penalty']) || str_contains($detail, 'penalty')) return 'goal-penalty';
             return 'goal-normal';
         }
+        if ($type === 'Assist') return '🎯';
         if ($type === 'Card') {
             return (($event['card'] ?? null) === 'Red' || str_contains($detail, 'red') || str_contains($detail, 'sent off')) ? '🟥' : '🟨';
         }
@@ -208,6 +222,7 @@
                 default => 'هدف',
             };
         }
+        if ($type === 'Assist') return 'تمريرة حاسمة';
         if ($type === 'Card') {
             $lower = mb_strtolower($detail);
             return (($event['card'] ?? null) === 'Red' || str_contains($lower, 'red') || str_contains($lower, 'sent off'))
@@ -947,8 +962,50 @@
                         return array_values($map);
                     };
 
+                    // Remove substitutes who have already entered the pitch from the bench list.
+                    $removeUsedSubstitutes = static function ($lineup, $teamEvents) {
+                        if (!$lineup) return $lineup;
+                        $usedNames = $teamEvents->where('type', 'subst')
+                            ->map(fn ($event) => mb_strtolower(trim((string) data_get($event, 'assist.name'))))
+                            ->filter()->all();
+                        $lineup['substitutes'] = array_values(array_filter(
+                            $lineup['substitutes'] ?? [],
+                            fn ($entry) => !in_array(mb_strtolower(trim((string) data_get($entry, 'player.name', ''))), $usedNames, true)
+                        ));
+                        return $lineup;
+                    };
+                    $homeLineup = $removeUsedSubstitutes($homeLineup, $homeEvents);
+                    $awayLineup = $removeUsedSubstitutes($awayLineup, $awayEvents);
+
                     $homeRows = $homeLineup ? $buildRows($homeLineup) : null;
                     $awayRows = $awayLineup ? $buildRows($awayLineup) : null;
+
+                    // Reflect confirmed substitutions on the pitch by replacing the outgoing starter.
+                    $applySubstitutions = static function ($rows, $lineup, $teamEvents) {
+                        if (!$rows || !$lineup) return $rows;
+                        $subs = collect($lineup['substitutes'] ?? [])->pluck('player')->filter();
+                        foreach ($teamEvents->where('type', 'subst') as $event) {
+                            $outName = trim((string) data_get($event, 'player.name', ''));
+                            $inName = trim((string) data_get($event, 'assist.name', ''));
+                            if ($outName === '' || $inName === '') continue;
+                            $incoming = $subs->first(fn ($player) => mb_strtolower(trim((string) ($player['name'] ?? ''))) === mb_strtolower($inName));
+                            if (!$incoming) $incoming = ['name' => $inName, 'number' => null, 'pos' => null];
+                            foreach ($rows as &$row) {
+                                foreach ($row as &$player) {
+                                    if (mb_strtolower(trim((string) ($player['name'] ?? ''))) !== mb_strtolower($outName)) continue;
+                                    $incoming['grid'] = $player['grid'] ?? null;
+                                    $player = $incoming;
+                                    break 2;
+                                }
+                                unset($player);
+                            }
+                            unset($row);
+                        }
+                        return $rows;
+                    };
+
+                    $homeRows = $applySubstitutions($homeRows, $homeLineup, $homeEvents);
+                    $awayRows = $applySubstitutions($awayRows, $awayLineup, $awayEvents);
                     $singlePitch = (bool) ($homeRows || $awayRows);
 
                     $ratingClass = static function ($r) {
@@ -1256,7 +1313,7 @@
 </div>
 @endsection
 
-{{-- TABS + AUTO REFRESH (كل 10 دقائق، بدون المساس بالمشغل) --}}
+{{-- TABS + AUTO REFRESH (كل 5 دقائق، بدون المساس بالمشغل) --}}
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -1279,7 +1336,7 @@ document.addEventListener('DOMContentLoaded', function () {
         applyTab();
     });
 
-    const REFRESH_MS = 60 * 1000;
+    const REFRESH_MS = 5 * 60 * 1000;
 
     setInterval(function () {
         if (document.hidden) return;

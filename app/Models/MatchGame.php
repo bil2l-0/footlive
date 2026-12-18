@@ -19,6 +19,8 @@ class MatchGame extends Model
         'away_score',
         'external_id',
         'api_fixture_id',
+        'sportapi_fixture_id',
+        'sportapi_home_api_side',
         'stream_url',
         'stadium',
         'referee',
@@ -28,6 +30,7 @@ class MatchGame extends Model
     protected $casts = [
         'starts_at' => 'datetime',
         'api_fixture_id' => 'integer',
+        'sportapi_fixture_id' => 'integer',
         'live_minute' => 'integer',
     ];
 

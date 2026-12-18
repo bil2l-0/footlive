@@ -4,6 +4,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schema;
 use App\Services\TvsiirMatchImporter;
 use App\Models\MatchGame;
 
@@ -222,13 +223,20 @@ Route::post('/bot/update-match-statuses', function (
 
     $now = now();
 
-    $matches = MatchGame::query()
+    $matchQuery = MatchGame::query()
         ->where('status', '!=', 'finished')
         ->whereNull('api_fixture_id')
         ->whereNotNull('starts_at')
         ->whereNotNull('stream_url')
-        ->where('starts_at', '<=', $now)
-        ->get();
+        ->where('starts_at', '<=', $now);
+
+    // During the first deployment, the migration may not have run yet.
+    // Once present, exclude matches already linked to SportAPI from the 0-0 fallback.
+    if (Schema::hasColumn('match_games', 'sportapi_fixture_id')) {
+        $matchQuery->whereNull('sportapi_fixture_id');
+    }
+
+    $matches = $matchQuery->get();
 
     $updated = 0;
     $live = 0;
@@ -273,6 +281,19 @@ Route::post('/bot/run-scheduler', function (
     }
 
     try {
+        // Apply pending migrations before scheduled jobs so the new provider quota
+        // table and fixture-ID column exist even when the host has no deploy terminal.
+        $migrationExitCode = Artisan::call('migrate', ['--force' => true, '--isolated' => true]);
+        $migrationOutput = trim(Artisan::output());
+
+        if ($migrationExitCode !== 0) {
+            return response()->json([
+                'status' => 'migration_failed',
+                'message' => 'Database migrations failed; scheduled jobs were not started.',
+                'migration_output' => $migrationOutput,
+            ], 500);
+        }
+
         // Run the two essential jobs explicitly. Calling schedule:run from an
         // external five-minute heartbeat can legitimately report "No scheduled
         // commands are ready"; explicit calls guarantee these jobs actually run.

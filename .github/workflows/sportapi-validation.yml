@@ -1,0 +1,48 @@
+name: Validate SportAPI integration
+
+on:
+  push:
+    branches:
+      - integrate-sportapi-match-details
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  php-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_sqlite, sqlite3, curl, xml, dom, fileinfo, openssl, tokenizer
+          coverage: none
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Check PHP syntax
+        run: |
+          php -l app/Services/SportApiService.php
+          php -l app/Console/Commands/UpdateMatchStatistics.php
+          php -l app/Http/Controllers/MatchPageController.php
+          php -l app/Models/MatchGame.php
+          php -l config/services.php
+          php -l database/migrations/2026_12_18_180000_add_sportapi_match_data.php
+      - name: Compile Blade views
+        run: php artisan view:cache
+      - name: Verify Artisan boot
+        run: php artisan route:list --path=watch
+      - name: Run migrations and test suite
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          DB_CONNECTION: sqlite
+          DB_DATABASE: database/database.sqlite
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          QUEUE_CONNECTION: sync
+        run: |
+          touch database/database.sqlite
+          php artisan migrate --force
+          php artisan test --testsuite=Unit
