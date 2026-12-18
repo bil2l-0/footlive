@@ -225,6 +225,7 @@ Route::post('/bot/update-match-statuses', function (
     $matches = MatchGame::query()
         ->where('status', '!=', 'finished')
         ->whereNull('api_fixture_id')
+        ->whereNull('sportapi_fixture_id')
         ->whereNotNull('starts_at')
         ->whereNotNull('stream_url')
         ->where('starts_at', '<=', $now)
