@@ -81,6 +81,25 @@ class UpdateMatchStatistics extends Command
 
             $this->info("Newly linked Admin matches to API-Football: {$linked}");
             $this->info("Newly linked Admin matches to SportAPI: {$sportApiLinked}");
+
+            $unlinkedCount = MatchGame::with(['homeTeam', 'awayTeam'])
+                ->whereIn('status', ['scheduled', 'live'])
+                ->whereBetween('starts_at', [$sportDayStart, $sportDayEnd])
+                ->where(function ($query) {
+                    $query->whereNull('sportapi_fixture_id')->orWhere('sportapi_fixture_id', 0);
+                })
+                ->where(function ($query) {
+                    $query->whereNull('api_fixture_id')->orWhere('api_fixture_id', 0);
+                })
+                ->count();
+
+            if ($unlinkedCount > 0) {
+                Log::warning('FootLive matches still have no provider fixture ID after linking', [
+                    'count' => $unlinkedCount,
+                    'date' => now('Africa/Casablanca')->toDateString(),
+                ]);
+                $this->warn("Matches still without SportAPI/API-Football fixture IDs: {$unlinkedCount}");
+            }
             $this->info("Matches with updated results/status: {$synced}");
 
             // 3. إنهاء المباريات المباشرة غير المرتبطة بالـ API بعد مدة اللعب القصوى.
@@ -222,7 +241,11 @@ class UpdateMatchStatistics extends Command
             $lineupWindowStart = now('UTC')->copy()->subHours(5);
             $lineupWindowEnd = now('UTC')->copy()->addHours(12);
             $lineupMatches = MatchGame::where(function ($query) {
-                    $query->whereNotNull('sportapi_fixture_id')->orWhereNotNull('api_fixture_id');
+                    $query->where(function ($ids) {
+                    $ids->whereNotNull('sportapi_fixture_id')->where('sportapi_fixture_id', '>', 0);
+                })->orWhere(function ($ids) {
+                    $ids->whereNotNull('api_fixture_id')->where('api_fixture_id', '>', 0);
+                });
                 })
                 ->whereBetween('starts_at', [$lineupWindowStart, $lineupWindowEnd])
                 ->orderBy('starts_at')->get();
@@ -353,7 +376,7 @@ class UpdateMatchStatistics extends Command
                 'competition',
             ])
             ->where(function ($query) {
-                $query->whereNull('api_fixture_id')
+                $query->whereNull('api_fixture_id')->orWhere('api_fixture_id', 0)
                     ->orWhereNull('competition_id')
                     ->orWhereHas('competition', function ($competitionQuery) {
                         $competitionQuery->whereNull('competition_type');
@@ -416,7 +439,9 @@ class UpdateMatchStatistics extends Command
         $start = now('Africa/Casablanca')->startOfDay()->utc();
         $end = now('Africa/Casablanca')->endOfDay()->utc();
         $matches = MatchGame::with(['homeTeam', 'awayTeam', 'competition'])
-            ->whereNull('sportapi_fixture_id')
+            ->where(function ($query) {
+                $query->whereNull('sportapi_fixture_id')->orWhere('sportapi_fixture_id', 0);
+            })
             ->whereIn('status', ['scheduled', 'live'])
             ->whereBetween('starts_at', [$start, $end])
             ->orderBy('starts_at')
