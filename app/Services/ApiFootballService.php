@@ -665,6 +665,17 @@ class ApiFootballService
             return null;
         }
 
+        // French domestic cup (including Arabic source labels such as "كأس فرنسا – دور الـ...").
+        if (mb_stripos($source, 'كأس فرنسا') !== false || mb_stripos($source, 'كاس فرنسا') !== false || mb_stripos($source, 'Coupe de France') !== false) {
+            return [
+                'name' => 'Coupe de France',
+                'country' => 'France',
+                'flag' => null,
+                'logo' => 'https://media.api-sports.io/football/leagues/66.png',
+                'competition_type' => 'domestic',
+            ];
+        }
+
         $known = [
             [
                 'contains' => ['دوري الدوري الإنجليزي', 'الدوري الإنجليزي', 'الدوري الانجليزي', 'الدوري الممتاز الانجليزي'],
