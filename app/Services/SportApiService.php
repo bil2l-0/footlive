@@ -371,7 +371,7 @@ class SportApiService
             $positionGroups = ['gk' => [], 'def' => [], 'mid' => [], 'att' => []];
             foreach ($starters as $index => $starter) {
                 $position = strtolower((string) ($starter['player']['pos'] ?? ''));
-                $group = (str_contains($position, 'goal') || $position === 'gk')
+                $group = (str_contains($position, 'goal') || in_array($position, ['gk', 'g'], true))
                     ? 'gk'
                     : ((str_contains($position, 'def') || $position === 'd')
                         ? 'def'
