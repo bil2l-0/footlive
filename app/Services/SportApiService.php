@@ -235,6 +235,27 @@ class SportApiService
                     'grid' => $player['grid'] ?? null, 'photo' => $player['photo'] ?? null,
                 ]];
             }
+            // Create approximate pitch rows from positions when the provider has no exact grid.
+            $positionGroups = ['gk' => [], 'def' => [], 'mid' => [], 'att' => []];
+            foreach ($starters as $index => $starter) {
+                $position = strtolower((string) ($starter['player']['pos'] ?? ''));
+                $group = (str_contains($position, 'goal') || $position === 'gk')
+                    ? 'gk'
+                    : ((str_contains($position, 'def') || $position === 'd')
+                        ? 'def'
+                        : ((str_contains($position, 'mid') || $position === 'm') ? 'mid' : 'att'));
+                $positionGroups[$group][] = $index;
+            }
+            $rowNumber = 1;
+            foreach (['gk', 'def', 'mid', 'att'] as $group) {
+                foreach ($positionGroups[$group] as $column => $starterIndex) {
+                    if (empty($starters[$starterIndex]['player']['grid'])) {
+                        $starters[$starterIndex]['player']['grid'] = $rowNumber . ':' . ($column + 1);
+                    }
+                }
+                if (!empty($positionGroups[$group])) $rowNumber++;
+            }
+
             $subs = [];
             foreach (($team['subs'] ?? []) as $player) {
                 $subs[] = ['player' => [
@@ -243,8 +264,9 @@ class SportApiService
                     'photo' => $player['photo'] ?? null,
                 ]];
             }
+            $fixtureMeta = Cache::get("sportapi_fixture_{$id}", []);
             $result[] = [
-                'team' => ['name' => $side, 'id' => null],
+                'team' => ['name' => $fixtureMeta[$side . '_team'] ?? ucfirst($side), 'id' => null],
                 'formation' => $team['formation'] ?? null,
                 'startXI' => $starters,
                 'substitutes' => $subs,
