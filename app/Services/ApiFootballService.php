@@ -756,6 +756,7 @@ class ApiFootballService
                 'contains' => ['الدوري السعودي', 'دوري روشن السعودي', 'دوري روشن'],
                 'name' => 'Saudi Pro League',
                 'country' => 'Saudi Arabia',
+                'logo' => 'https://media.api-sports.io/football/leagues/307.png',
                 'type' => 'domestic',
             ],
             [
