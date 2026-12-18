@@ -73,6 +73,11 @@ class Competition extends Model
             'coupedefrance' => 'https://media.api-sports.io/football/leagues/66.png',
             'frenchcup' => 'https://media.api-sports.io/football/leagues/66.png',
             'francecup' => 'https://media.api-sports.io/football/leagues/66.png',
+            // Saudi Pro League is league 307; keep it separate from Saudi Super Cup (536).
+            'saudiproleague' => 'https://media.api-sports.io/football/leagues/307.png',
+            'saudiroshnleague' => 'https://media.api-sports.io/football/leagues/307.png',
+            'saudileague' => 'https://media.api-sports.io/football/leagues/307.png',
+            'proleague' => 'https://media.api-sports.io/football/leagues/307.png',
             'saudisupercup' => 'https://media.api-sports.io/football/leagues/536.png',
             'saudisupercupsemifinals' => 'https://media.api-sports.io/football/leagues/536.png',
             'supercupsaudiarabia' => 'https://media.api-sports.io/football/leagues/536.png',
