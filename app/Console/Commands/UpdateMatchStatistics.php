@@ -108,7 +108,10 @@ class UpdateMatchStatistics extends Command
                     $cacheId = $sportId > 0 ? (string) $sportId : 'legacy_' . (int) $match->api_fixture_id;
                     $lastKey = "sportapi_{$dataset}_last_{$cacheId}";
                     $lastAt = (int) Cache::get($lastKey, 0);
-                    $refreshWindow = $dataset === 'fixture' ? 24 * 60 : $interval;
+                    $fixtureSuccessKey = "sportapi_fixture_success_{$sportId}";
+                    $refreshWindow = $dataset === 'fixture'
+                        ? (Cache::get($fixtureSuccessKey, false) ? 24 * 60 : 30)
+                        : $interval;
                     if ($lastAt && (now()->timestamp - $lastAt) < ($refreshWindow * 60)) continue;
 
                     $this->line("Refreshing SportAPI {$dataset} for fixture {$sportId}.");
@@ -140,6 +143,7 @@ class UpdateMatchStatistics extends Command
                     $requestsMade++;
 
                     if ($dataset === 'fixture' && is_array($data) && !empty($data)) {
+                        Cache::put($fixtureSuccessKey, true, now()->addDays(7));
                         if (array_key_exists('home_score', $data) && $data['home_score'] !== null) $match->home_score = (int) $data['home_score'];
                         if (array_key_exists('away_score', $data) && $data['away_score'] !== null) $match->away_score = (int) $data['away_score'];
                         $fixtureStatus = strtoupper((string) ($data['status'] ?? ''));
