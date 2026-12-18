@@ -198,7 +198,7 @@ class SportApiService
             $extra = $event['extra_minute'] ?? null;
             if ($extra === null && preg_match('/\+(\d+)/', $minuteRaw, $extraMatch)) $extra = $extraMatch[1];
             $player = $event['player_name'] ?? data_get($event, 'player.name');
-            $inRaw = $event['player_in_name'] ?? data_get($event, 'player_in.name') ?? ($event['player_in'] ?? null) ?? $event['related_player_name'] ?? $event['substitute_name'] ?? null;
+            $inRaw = $event['player_in_name'] ?? data_get($event, 'player_in.name') ?? data_get($event, 'substitute.name') ?? data_get($event, 'assist.name') ?? ($event['player_in'] ?? null) ?? $event['related_player_name'] ?? $event['substitute_name'] ?? null;
             $outRaw = $event['player_out_name'] ?? data_get($event, 'player_out.name') ?? ($event['player_out'] ?? null) ?? $player;
             $inPlayer = is_array($inRaw) ? ($inRaw['name'] ?? null) : $inRaw;
             $outPlayer = is_array($outRaw) ? ($outRaw['name'] ?? null) : $outRaw;
@@ -234,7 +234,7 @@ class SportApiService
         if (Cache::has($key)) return Cache::get($key);
         $data = $this->request('fixtures/' . $id . '/lineups');
         if ($data === null || ($data['available'] ?? false) !== true || !is_array($data['data'] ?? null)) return null;
-        if (empty($data['data']['home']['starters']) && empty($data['data']['away']['starters'])) return null;
+        if (empty($data['data']['home']['starters']) || empty($data['data']['away']['starters'])) return null;
         $result = [];
         foreach (['home', 'away'] as $side) {
             $team = $data['data'][$side] ?? [];
@@ -257,14 +257,17 @@ class SportApiService
                         : ((str_contains($position, 'mid') || $position === 'm') ? 'mid' : 'att'));
                 $positionGroups[$group][] = $index;
             }
+            $hasRecognizedPositions = !empty($positionGroups['gk']) || !empty($positionGroups['def']) || !empty($positionGroups['mid']);
             $rowNumber = 1;
-            foreach (['gk', 'def', 'mid', 'att'] as $group) {
-                foreach ($positionGroups[$group] as $column => $starterIndex) {
-                    if (empty($starters[$starterIndex]['player']['grid'])) {
-                        $starters[$starterIndex]['player']['grid'] = $rowNumber . ':' . ($column + 1);
+            if ($hasRecognizedPositions) {
+                foreach (['gk', 'def', 'mid', 'att'] as $group) {
+                    foreach ($positionGroups[$group] as $column => $starterIndex) {
+                        if (empty($starters[$starterIndex]['player']['grid'])) {
+                            $starters[$starterIndex]['player']['grid'] = $rowNumber . ':' . ($column + 1);
+                        }
                     }
+                    if (!empty($positionGroups[$group])) $rowNumber++;
                 }
-                if (!empty($positionGroups[$group])) $rowNumber++;
             }
 
             $subs = [];
