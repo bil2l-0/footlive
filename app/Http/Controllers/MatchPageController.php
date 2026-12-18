@@ -70,6 +70,20 @@ class MatchPageController extends Controller
             if (!isset($seen[$key])) {
                 $merged[] = $event;
                 $seen[$key] = true;
+                continue;
+            }
+
+            // If SportAPI identifies a substitution but omits the incoming player,
+            // enrich that exact event from API-Football without duplicating it.
+            if (($event['type'] ?? '') === 'subst') {
+                foreach ($merged as &$existing) {
+                    if ($fingerprint($existing) !== $key) continue;
+                    if (empty(data_get($existing, 'assist.name')) && !empty(data_get($event, 'assist.name'))) {
+                        $existing['assist']['name'] = data_get($event, 'assist.name');
+                    }
+                    break;
+                }
+                unset($existing);
             }
         }
         usort($merged, static fn ($a, $b) =>
@@ -86,7 +100,24 @@ class MatchPageController extends Controller
         for ($i = 0; $i < 2; $i++) {
             if (empty($merged[$i]['startXI']) && !empty($fallback[$i]['startXI'])) {
                 $merged[$i] = $fallback[$i];
-            } elseif (!empty($merged[$i]) && empty($merged[$i]['substitutes']) && !empty($fallback[$i]['substitutes'])) {
+                continue;
+            }
+
+            foreach (['startXI', 'substitutes'] as $group) {
+                $oldPlayers = collect($fallback[$i][$group] ?? [])->pluck('player')->filter();
+                foreach (($merged[$i][$group] ?? []) as $index => $entry) {
+                    $player = $entry['player'] ?? [];
+                    $name = mb_strtolower(trim((string) ($player['name'] ?? '')));
+                    $oldPlayer = $oldPlayers->first(fn ($candidate) =>
+                        mb_strtolower(trim((string) ($candidate['name'] ?? ''))) === $name
+                    );
+                    if ($oldPlayer) {
+                        $merged[$i][$group][$index]['player'] = array_replace($oldPlayer, $player);
+                    }
+                }
+            }
+
+            if (empty($merged[$i]['substitutes']) && !empty($fallback[$i]['substitutes'])) {
                 $merged[$i]['substitutes'] = $fallback[$i]['substitutes'];
             }
         }
