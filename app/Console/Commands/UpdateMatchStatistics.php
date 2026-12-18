@@ -101,6 +101,9 @@ class UpdateMatchStatistics extends Command
             // Each live fixture receives one request per turn. Alternate between
             // statistics and events according to which dataset was refreshed longest ago.
             // Sorting by oldest refresh time prevents the same fixtures taking priority.
+            $detailsRequestsMade = 0;
+            $maxDetailsRequestsPerRun = 4;
+
             $liveMatches = $liveMatches->sortBy(function (MatchGame $match) {
                 $fixtureId = (int) $match->api_fixture_id;
                 $statsAt = (int) Cache::get("api_football_live_last_refresh_{$fixtureId}", 0);
@@ -109,7 +112,11 @@ class UpdateMatchStatistics extends Command
             })->values();
 
             foreach ($liveMatches as $match) {
-                if ($api->remainingRequests() <= 0) {
+                if (
+                    $api->remainingRequests() <= 0 ||
+                    $detailsRequestsMade >= $statisticsEventsBudget ||
+                    $detailsRequestsMade >= $maxDetailsRequestsPerRun
+                ) {
                     break;
                 }
 
@@ -143,6 +150,7 @@ class UpdateMatchStatistics extends Command
                 // Record attempted checks as well, so an unavailable endpoint
                 // does not consume the whole quota through repeated retries.
                 Cache::put($lastKey, now()->timestamp, now()->addHours(24));
+                $detailsRequestsMade++;
 
                 if ($data === null) {
                     $this->warn(ucfirst($endpoint) . " unavailable for fixture {$fixtureId}.");
