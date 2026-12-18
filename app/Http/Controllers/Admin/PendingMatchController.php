@@ -153,6 +153,14 @@ class PendingMatchController extends Controller
                 'flag' => 'storage/competitions/flag-france.svg',
                 'logo' => 'https://media.api-sports.io/football/leagues/61.png',
             ],
+            'primeiraliga' => [
+                'country' => 'portugal',
+                'logo' => 'https://media.api-sports.io/football/leagues/94.png',
+            ],
+            'eredivisie' => [
+                'country' => 'netherlands',
+                'logo' => 'https://media.api-sports.io/football/leagues/88.png',
+            ],
             'egyptianpremierleague' => [
                 'country' => 'egypt',
                 'flag' => 'storage/competitions/flag-egypt.svg',
