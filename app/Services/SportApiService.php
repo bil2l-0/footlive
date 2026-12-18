@@ -190,7 +190,7 @@ class SportApiService
         if (!is_array($fixtures)) {
             $response = $this->request('fixtures/date/' . $date);
             if ($response === null) {
-                Cache::put($cacheKey, [], now()->addMinutes(30));
+                Cache::put($cacheKey, [], now()->addHours(2));
                 return null;
             }
             $fixtures = $response['data'] ?? [];
