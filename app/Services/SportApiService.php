@@ -48,7 +48,7 @@ class SportApiService
         $daysLeft = max(1, now('UTC')->diffInDays(now('UTC')->endOfMonth()) + 1);
         $dailyRemaining = max(0, $this->dailyLimit - $dailyUsed);
         $monthlyDailyShare = (int) floor(max(0, $this->monthlyLimit - $monthlyUsed) / $daysLeft);
-        return max(0, min($dailyRemaining, $monthlyDailyShare) - 45);
+        return max(0, min($dailyRemaining, $monthlyDailyShare) - 80);
     }
 
     private function reserveRequest(): bool
