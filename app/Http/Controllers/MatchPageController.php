@@ -7,6 +7,7 @@ use App\Services\ApiFootballService;
 use App\Services\SportApiService;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 
 class MatchPageController extends Controller
 {
@@ -195,6 +196,96 @@ class MatchPageController extends Controller
     }
 
     /**
+     * Find missing player portraits through Wikipedia's public MediaWiki API.
+     * Results are cached per player/team to avoid repeated external requests.
+     */
+    private function enrichLineupsWithWikipediaPhotos(array $lineups): array
+    {
+        $normalize = static function ($value): string {
+            $value = mb_strtolower(trim((string) $value));
+            $value = \\Illuminate\\Support\\Str::ascii($value);
+            return preg_replace('/[^a-z0-9]/', '', $value) ?? '';
+        };
+
+        foreach ($lineups as &$lineup) {
+            $teamName = (string) data_get($lineup, 'team.name', '');
+            foreach (['startXI', 'substitutes'] as $group) {
+                foreach (($lineup[$group] ?? []) as $index => $entry) {
+                    $player = $entry['player'] ?? [];
+                    $playerName = trim((string) ($player['name'] ?? ''));
+                    if ($playerName === '' || !empty($player['photo'])) {
+                        continue;
+                    }
+
+                    $cacheKey = 'wikipedia_player_portrait_' . sha1($normalize($playerName) . '|' . $normalize($teamName));
+                    $photo = Cache::remember($cacheKey, now()->addDays(30), function () use ($playerName, $teamName, $normalize) {
+                        try {
+                            $response = Http::connectTimeout(2)
+                                ->timeout(4)
+                                ->withHeaders(['User-Agent' => 'FootLive/1.0 (football player portrait lookup)'])
+                                ->get('https://en.wikipedia.org/w/api.php', [
+                                    'action' => 'query',
+                                    'generator' => 'search',
+                                    'gsrsearch' => '"' . $playerName . '" footballer "' . $teamName . '"',
+                                    'gsrlimit' => 6,
+                                    'prop' => 'pageimages',
+                                    'piprop' => 'thumbnail',
+                                    'pithumbsize' => 240,
+                                    'format' => 'json',
+                                    'formatversion' => 2,
+                                ]);
+
+                            if (!$response->successful()) {
+                                return null;
+                            }
+
+                            $pages = data_get($response->json(), 'query.pages', []);
+                            $wanted = $normalize($playerName);
+                            $bestPhoto = null;
+                            $bestScore = 0;
+
+                            foreach ($pages as $page) {
+                                $title = $normalize($page['title'] ?? '');
+                                $thumbnail = data_get($page, 'thumbnail.source');
+                                if (!$thumbnail || $title === '') {
+                                    continue;
+                                }
+
+                                similar_text($wanted, $title, $score);
+                                if (str_contains($title, $wanted) || str_contains($wanted, $title)) {
+                                    $score = max($score, 90);
+                                }
+
+                                if ($score > $bestScore) {
+                                    $bestScore = $score;
+                                    $bestPhoto = $thumbnail;
+                                }
+                            }
+
+                            // Avoid assigning a portrait from an unrelated Wikipedia page.
+                            return $bestScore >= 75 ? $bestPhoto : null;
+                        } catch (\\Throwable $exception) {
+                            Log::notice('Wikipedia player portrait lookup failed', [
+                                'player' => $playerName,
+                                'team' => $teamName,
+                                'error' => $exception->getMessage(),
+                            ]);
+                            return null;
+                        }
+                    });
+
+                    if (!empty($photo)) {
+                        $lineup[$group][$index]['player']['photo'] = $photo;
+                    }
+                }
+            }
+        }
+        unset($lineup);
+
+        return $lineups;
+    }
+
+    /**
      * True when the primary provider has players but no usable portrait URLs.
      */
     private function lineupsNeedPhotos(array $lineups): bool
@@ -364,6 +455,10 @@ class MatchPageController extends Controller
         $apiData['lineups'] = !empty($newData['lineups'])
             ? $this->mergeLineups($newData['lineups'], $oldData['lineups'] ?? [])
             : ($oldData['lineups'] ?? []);
+
+        // Wikipedia is the final portrait fallback when both football providers
+        // omit a player's photo. It applies to starters and substitutes.
+        $apiData['lineups'] = $this->enrichLineupsWithWikipediaPhotos($apiData['lineups']);
 
         $apiData['events'] = !empty($newData['events'])
             ? $this->mergeEvents($newData['events'], $oldData['events'] ?? [])
