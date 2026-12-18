@@ -25,6 +25,18 @@ class Competition extends Model
      * Resolve official logos for the seven major leagues at read time.
      * This works even when a production database row has a blank or stale logo.
      */
+    public function getNameAttribute($value): string
+    {
+        $sourceName = trim((string) $value);
+
+        // Keep French Cup names in English even when an old imported row is Arabic.
+        if (mb_stripos($sourceName, 'كأس فرنسا') !== false || mb_stripos($sourceName, 'كاس فرنسا') !== false) {
+            return 'Coupe de France';
+        }
+
+        return $sourceName;
+    }
+
     public function getLogoAttribute($value): ?string
     {
         $name = (string) ($this->attributes['name'] ?? '');
@@ -52,6 +64,9 @@ class Competition extends Model
             // The group-stage suffix is a display label, not a separate league.
             'cafchampionsleague' => 'https://media.api-sports.io/football/leagues/12.png',
             'totalenergiescafchampionsleague' => 'https://media.api-sports.io/football/leagues/12.png',
+            'coupedefrance' => 'https://media.api-sports.io/football/leagues/66.png',
+            'frenchcup' => 'https://media.api-sports.io/football/leagues/66.png',
+            'francecup' => 'https://media.api-sports.io/football/leagues/66.png',
         ];
 
         foreach ($officialLogos as $alias => $logo) {
