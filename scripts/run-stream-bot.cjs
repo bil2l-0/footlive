@@ -141,7 +141,9 @@ async function getTeamNames(name, logo) {
     // Real Avila يظهر في SirTV باسم "ريال أفيلا"، بينما الترجمة الحرفية
     // "أفيلا الحقيقية" تمنع مطابقة المباراة.
     const knownAliases = {
-        'realavila': ['ريال أفيلا', 'ريال افِيلا', 'أفيلا', 'افيلا']
+        'realavila': ['ريال أفيلا', 'ريال افِيلا', 'أفيلا', 'افيلا'],
+        'pyramids': ['بيراميدز', 'نادي بيراميدز'],
+        'alhilalomdurman': ['الهلال السوداني', 'الهلال أم درمان', 'الهلال امدرمان', 'نادي الهلال السوداني']
     };
 
     const aliases = knownAliases[normalizeText(name)] || [];
