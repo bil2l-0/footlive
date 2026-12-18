@@ -163,7 +163,13 @@ class MatchPageController extends Controller
                         $normalize($candidate['name'] ?? '') === $name
                     );
                     if ($oldPlayer) {
-                        $merged[$i][$group][$index]['player'] = array_replace($oldPlayer, $player);
+                        $mergedPlayer = array_replace($oldPlayer, $player);
+                        // Keep the primary provider's identity/number, but use the fallback portrait
+                        // whenever the primary provider omitted a usable player photo.
+                        if (empty($player['photo']) && !empty($oldPlayer['photo'])) {
+                            $mergedPlayer['photo'] = $oldPlayer['photo'];
+                        }
+                        $merged[$i][$group][$index]['player'] = $mergedPlayer;
                     }
                 }
             }
@@ -173,6 +179,24 @@ class MatchPageController extends Controller
             }
         }
         return $merged;
+    }
+
+    /**
+     * True when the primary provider has players but no usable portrait URLs.
+     */
+    private function lineupsNeedPhotos(array $lineups): bool
+    {
+        foreach ($lineups as $lineup) {
+            foreach (['startXI', 'substitutes'] as $group) {
+                foreach (($lineup[$group] ?? []) as $entry) {
+                    $player = $entry['player'] ?? [];
+                    if (!empty($player['name']) && empty($player['photo'])) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -254,6 +278,28 @@ class MatchPageController extends Controller
         $newData = $match->sportapi_fixture_id
             ? $sportApi->getCachedFixtureData((int) $match->sportapi_fixture_id)
             : ['statistics' => [], 'lineups' => [], 'events' => [], 'fixture' => []];
+
+        // SportAPI may provide complete lineups but omit player portraits. In that case,
+        // fetch the same lineups once from API-Football so its photo URLs can enrich players.
+        $primaryLineups = $newData['lineups'] ?? [];
+        $legacyIdForPhotos = (int) $match->api_fixture_id;
+        if (
+            $legacyIdForPhotos > 0 &&
+            !empty($primaryLineups) &&
+            $this->lineupsNeedPhotos($primaryLineups) &&
+            !Cache::has("api_football_lineups_{$legacyIdForPhotos}") &&
+            $apiFootball->remainingRequests() > 0 &&
+            Cache::add('api_football_lineup_photos_retry_' . $legacyIdForPhotos, true, now()->addHours(6))
+        ) {
+            $photoLineups = $apiFootball->refreshLineups($legacyIdForPhotos);
+            if (is_array($photoLineups) && !empty($photoLineups)) {
+                $oldData['lineups'] = $photoLineups;
+                Log::info('API-Football lineup portraits fetched for missing player photos', [
+                    'match_id' => $match->id,
+                    'api_fixture_id' => $legacyIdForPhotos,
+                ]);
+            }
+        }
 
         // Fill individual missing statistics from API-Football, even if SportAPI
         // supplied other rows. Throttle to one fallback request per fixture per 10 minutes.
