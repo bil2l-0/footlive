@@ -129,7 +129,17 @@ class UpdateMatchStatistics extends Command
                     $detailJobs[] = ['match' => $match, 'dataset' => $dataset, 'sport_id' => $sportId, 'cache_id' => $cacheId, 'last_at' => $lastAt];
                 }
             }
-            usort($detailJobs, fn ($a, $b) => $a['last_at'] <=> $b['last_at']);
+            // Sort across all matches by oldest refresh, then dataset priority.
+            // Without the dataset tie-breaker, the first match consumed all 3
+            // requests (stats + events + fixture) before other live matches got stats.
+            $datasetPriority = ['statistics' => 0, 'events' => 1, 'fixture' => 2];
+            usort($detailJobs, function ($a, $b) use ($datasetPriority) {
+                $byAge = $a['last_at'] <=> $b['last_at'];
+                if ($byAge !== 0) return $byAge;
+                $byDataset = ($datasetPriority[$a['dataset']] ?? 9) <=> ($datasetPriority[$b['dataset']] ?? 9);
+                if ($byDataset !== 0) return $byDataset;
+                return $a['match']->starts_at <=> $b['match']->starts_at;
+            });
             $maxRequestsPerRun = 3;
 
             foreach (array_slice($detailJobs, 0, $maxRequestsPerRun) as $job) {
