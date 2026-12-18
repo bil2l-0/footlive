@@ -236,6 +236,7 @@ class SportApiService
         if ($data === null) return null;
         $fixture = array_replace(Cache::get("sportapi_fixture_{$id}", []), $data['fixture'] ?? []);
         Cache::put("sportapi_fixture_{$id}", $fixture, now()->addHours(12));
+        Log::info('SportAPI fixture metadata refreshed', ['fixture_id' => $id, 'status' => $fixture['status'] ?? null]);
         return $fixture;
     }
 
@@ -270,6 +271,11 @@ class SportApiService
             $result[] = ['team' => ['name' => $teamMap[$localSide . '_team_name'] ?? ($fixtureMeta[$side . '_team'] ?? $side)], 'statistics' => $rows];
         }
         Cache::put("sportapi_statistics_{$id}", $result, now()->addHours(3));
+        Log::info('SportAPI statistics refreshed', [
+            'fixture_id' => $id,
+            'home_rows' => count($result[0]['statistics'] ?? []),
+            'away_rows' => count($result[1]['statistics'] ?? []),
+        ]);
         return $result;
     }
 
@@ -324,6 +330,7 @@ class SportApiService
             ];
         }
         Cache::put("sportapi_events_{$id}", $events, now()->addHours(3));
+        Log::info('SportAPI events refreshed', ['fixture_id' => $id, 'events_count' => count($events)]);
         return $events;
     }
 
@@ -399,6 +406,13 @@ class SportApiService
             ];
         }
         Cache::put($key, $result, now()->addDays(30));
+        Log::info('SportAPI lineups cached', [
+            'fixture_id' => $id,
+            'home_starters' => count($result[0]['startXI'] ?? []),
+            'away_starters' => count($result[1]['startXI'] ?? []),
+            'home_substitutes' => count($result[0]['substitutes'] ?? []),
+            'away_substitutes' => count($result[1]['substitutes'] ?? []),
+        ]);
         return $result;
     }
 
