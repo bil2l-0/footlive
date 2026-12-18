@@ -275,7 +275,7 @@ Route::post('/bot/run-scheduler', function (
     try {
         // Apply pending migrations before scheduled jobs so the new provider quota
         // table and fixture-ID column exist even when the host has no deploy terminal.
-        $migrationExitCode = Artisan::call('migrate', ['--force' => true]);
+        $migrationExitCode = Artisan::call('migrate', ['--force' => true, '--isolated' => true]);
         $migrationOutput = trim(Artisan::output());
 
         if ($migrationExitCode !== 0) {
