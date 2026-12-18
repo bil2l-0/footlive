@@ -9,9 +9,9 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// API-Football is the single source for match results and match details.
+// SportAPI is the primary match-details source; run the quota-aware updater every five minutes.
 Schedule::command('footlive:update-statistics')
-    ->everyMinute()
+    ->everyFiveMinutes()
     ->withoutOverlapping();
 
 // Import the complete API-Football fixture list (leagues, cups and continental competitions).
