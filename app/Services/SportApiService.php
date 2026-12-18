@@ -195,11 +195,14 @@ class SportApiService
             preg_match('/(\d+)/', $minuteRaw, $minuteMatch);
             $minute = (int) ($minuteMatch[1] ?? 0);
             $extra = $event['extra_minute'] ?? null;
+            if ($extra === null && preg_match('/\+(\d+)/', $minuteRaw, $extraMatch)) $extra = $extraMatch[1];
             $player = $event['player_name'] ?? data_get($event, 'player.name');
-            $inPlayer = $event['player_in_name'] ?? $event['player_in'] ?? $event['related_player_name'] ?? $event['substitute_name'] ?? null;
-            $outPlayer = $event['player_out_name'] ?? $event['player_out'] ?? $player;
+            $inRaw = $event['player_in_name'] ?? data_get($event, 'player_in.name') ?? ($event['player_in'] ?? null) ?? $event['related_player_name'] ?? $event['substitute_name'] ?? null;
+            $outRaw = $event['player_out_name'] ?? data_get($event, 'player_out.name') ?? ($event['player_out'] ?? null) ?? $player;
+            $inPlayer = is_array($inRaw) ? ($inRaw['name'] ?? null) : $inRaw;
+            $outPlayer = is_array($outRaw) ? ($outRaw['name'] ?? null) : $outRaw;
             $isSub = str_contains($kind, 'sub');
-            $isGoal = str_contains($kind, 'goal');
+            $isGoal = str_contains($kind, 'goal') || (str_contains($kind, 'penalty') && (str_contains($kind, 'miss') || str_contains($kind, 'saved')));
             $isCard = str_contains($kind, 'card');
             $type = $isSub ? 'subst' : ($isGoal ? 'Goal' : ($isCard ? 'Card' : (str_contains($kind, 'assist') ? 'Assist' : (str_contains($kind, 'var') ? 'Var' : 'Other'))));
             $detail = (string) ($event['extra_info'] ?? $event['detail'] ?? $event['description'] ?? $kind);
@@ -211,7 +214,8 @@ class SportApiService
                 'detail' => $detail,
                 'comments' => $detail,
                 'player' => ['name' => $isSub ? $outPlayer : $player],
-                'assist' => ['name' => $isSub ? $inPlayer : ($event['assist_name'] ?? $event['assist'] ?? null)],
+                'assist' => ['name' => $isSub ? $inPlayer : ($event['assist_name'] ?? data_get($event, 'assist.name') ?? (is_string($event['assist'] ?? null) ? $event['assist'] : null))],
+                'missed_penalty' => str_contains($kind, 'miss') || str_contains(strtolower($detail), 'missed') || str_contains(strtolower($detail), 'saved'),
                 'card' => $card,
                 'own_goal' => str_contains(strtolower($detail), 'own goal') || str_contains($kind, 'own_goal'),
                 'penalty' => str_contains(strtolower($detail), 'penalty') || str_contains($kind, 'penalty'),
@@ -273,7 +277,11 @@ class SportApiService
             $fixtureMeta = Cache::get("sportapi_fixture_{$id}", []);
             $result[] = [
                 'team' => ['name' => $fixtureMeta[$side . '_team'] ?? ucfirst($side), 'id' => null],
-                'formation' => $team['formation'] ?? null,
+                'formation' => $team['formation'] ?? (
+                    count($positionGroups['def']) > 0 && count($positionGroups['mid']) > 0
+                        ? count($positionGroups['def']) . '-' . count($positionGroups['mid']) . '-' . count($positionGroups['att'])
+                        : null
+                ),
                 'startXI' => $starters,
                 'substitutes' => $subs,
                 'coach' => ['name' => $team['coach'] ?? null],
