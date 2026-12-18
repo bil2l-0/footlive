@@ -708,7 +708,8 @@ class ApiFootballService
 
                     return [
                         'name' => $officialName,
-                        'logo' => 'https://media.api-sports.io/football/leagues/' . $competition['league_id'] . '.png',
+                        // Never guess a competition logo from an unverified ID.
+                        // A verified API fixture supplies the official logo.
                         'country' => $competition['country'],
                         'flag' => null,
                         'competition_type' => $competition['type'],
