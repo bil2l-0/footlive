@@ -349,7 +349,28 @@ class SportApiService
         if (Cache::has($key)) return Cache::get($key);
         $data = $this->request('fixtures/' . $id . '/lineups');
         if ($data === null || ($data['available'] ?? false) !== true || !is_array($data['data'] ?? null)) return null;
-        if (empty($data['data']['home']['starters']) || empty($data['data']['away']['starters']) || empty($data['data']['home']['subs']) || empty($data['data']['away']['subs'])) return null;
+
+        // Some competitions publish the starting XI before substitute benches are complete.
+        // Accept both teams' starters independently; an empty bench must not hide the whole lineup.
+        $homeData = $data['data']['home'] ?? $data['data']['teams']['home'] ?? [];
+        $awayData = $data['data']['away'] ?? $data['data']['teams']['away'] ?? [];
+        $homeStarters = $homeData['starters'] ?? $homeData['startXI'] ?? $homeData['starting_xi'] ?? [];
+        $awayStarters = $awayData['starters'] ?? $awayData['startXI'] ?? $awayData['starting_xi'] ?? [];
+        if (empty($homeStarters) || empty($awayStarters)) {
+            Log::info('SportAPI lineups not ready: both starting XIs are required', [
+                'fixture_id' => $id,
+                'home_starters' => count($homeStarters),
+                'away_starters' => count($awayStarters),
+            ]);
+            return null;
+        }
+
+        $homeData['starters'] = $homeStarters;
+        $awayData['starters'] = $awayStarters;
+        $homeData['subs'] = $homeData['subs'] ?? $homeData['substitutes'] ?? [];
+        $awayData['subs'] = $awayData['subs'] ?? $awayData['substitutes'] ?? [];
+        $data['data']['home'] = $homeData;
+        $data['data']['away'] = $awayData;
         $result = [];
         $teamMap = $this->matchTeamMap($id);
         $fixtureMeta = Cache::get("sportapi_fixture_{$id}", []);
