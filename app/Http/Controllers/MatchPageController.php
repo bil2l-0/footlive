@@ -103,13 +103,19 @@ class MatchPageController extends Controller
     {
         $merged = $primary;
         for ($i = 0; $i < 2; $i++) {
-            if (empty($merged[$i]['startXI']) && !empty($fallback[$i]['startXI'])) {
-                $merged[$i] = $fallback[$i];
+            $newName = mb_strtolower(trim((string) data_get($merged[$i] ?? [], 'team.name', '')));
+            $oldLineup = collect($fallback)->first(function ($candidate) use ($newName) {
+                $oldName = mb_strtolower(trim((string) data_get($candidate, 'team.name', '')));
+                return $newName !== '' && $oldName === $newName;
+            }) ?? ($fallback[$i] ?? []);
+
+            if (empty($merged[$i]['startXI']) && !empty($oldLineup['startXI'])) {
+                $merged[$i] = $oldLineup;
                 continue;
             }
 
             foreach (['startXI', 'substitutes'] as $group) {
-                $oldPlayers = collect($fallback[$i][$group] ?? [])->pluck('player')->filter();
+                $oldPlayers = collect($oldLineup[$group] ?? [])->pluck('player')->filter();
                 foreach (($merged[$i][$group] ?? []) as $index => $entry) {
                     $player = $entry['player'] ?? [];
                     $name = mb_strtolower(trim((string) ($player['name'] ?? '')));
@@ -122,8 +128,8 @@ class MatchPageController extends Controller
                 }
             }
 
-            if (empty($merged[$i]['substitutes']) && !empty($fallback[$i]['substitutes'])) {
-                $merged[$i]['substitutes'] = $fallback[$i]['substitutes'];
+            if (empty($merged[$i]['substitutes']) && !empty($oldLineup['substitutes'])) {
+                $merged[$i]['substitutes'] = $oldLineup['substitutes'];
             }
         }
         return $merged;
