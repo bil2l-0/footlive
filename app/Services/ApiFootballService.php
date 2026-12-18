@@ -690,8 +690,24 @@ class ApiFootballService
         foreach ($known as $competition) {
             foreach ($competition['contains'] as $phrase) {
                 if (mb_stripos($source, $phrase) !== false) {
+                    $officialName = $competition['name'];
+
+                    if (
+                        $competition['name'] === 'CAF Champions League'
+                        && (mb_stripos($source, 'المجموعات') !== false)
+                    ) {
+                        $officialName .= ' - Group Stage';
+                    }
+
+                    if (
+                        $competition['name'] === 'Saudi Super Cup'
+                        && (mb_stripos($source, 'نصف النهائي') !== false)
+                    ) {
+                        $officialName .= ' - Semi-finals';
+                    }
+
                     return [
-                        'name' => $competition['name'],
+                        'name' => $officialName,
                         'logo' => 'https://media.api-sports.io/football/leagues/' . $competition['league_id'] . '.png',
                         'country' => $competition['country'],
                         'flag' => null,
