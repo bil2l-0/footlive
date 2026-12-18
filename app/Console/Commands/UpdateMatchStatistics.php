@@ -96,10 +96,9 @@ class UpdateMatchStatistics extends Command
             $remainingForDetails = $api->remainingRequests();
 
             // Keep a small share available for one-time lineup checks and fixture linking.
-            $lineupReserve = min(
-                $remainingForDetails,
-                (int) ceil($dailyMatchCount / 3)
-            );
+            // Reserve the first lineup lookup for every match scheduled today.
+            // Empty results are retried on the 15-minute lineup cadence when quota permits.
+            $lineupReserve = min($remainingForDetails, $dailyMatchCount);
             $statisticsEventsBudget = max(0, $remainingForDetails - $lineupReserve);
 
             $interval = $this->getDailyMatchUpdateInterval(
