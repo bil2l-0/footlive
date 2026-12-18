@@ -479,14 +479,14 @@ class ApiFootballService
 
         $from = $center->modify('-1 day')->format('Y-m-d');
         $to = $center->modify('+1 day')->format('Y-m-d');
-        $key = "api_football_fixtures_window_{$from}_{$to}";
+        $key = "api_football_fixtures_window_v2_{$from}_{$to}";
 
         if (Cache::has($key)) {
             return Cache::get($key) ?? [];
         }
 
         $allFixtures = [];
-        $maxPages = 8;
+        $maxPages = 30;
 
         for ($page = 1; $page <= $maxPages; $page++) {
             if ($this->remainingRequests() <= 0) {
@@ -525,6 +525,8 @@ class ApiFootballService
             'from' => $from,
             'to' => $to,
             'fixtures_loaded' => count($allFixtures),
+            'pages_limit' => $maxPages,
+            'possibly_truncated' => count($allFixtures) >= ($maxPages * 20),
         ]);
 
         return $allFixtures;
