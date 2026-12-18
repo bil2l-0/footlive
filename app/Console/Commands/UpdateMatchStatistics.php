@@ -86,7 +86,7 @@ class UpdateMatchStatistics extends Command
             $dailyBudget = min(1000, (int) floor($remaining / $daysLeft));
             $interval = $liveMatches->isEmpty() || $dailyBudget <= 0
                 ? 120
-                : max(5, (int) (ceil(ceil((2 * $liveMatches->count() * 1440) / $dailyBudget) / 5) * 5));
+                : max(5, (int) (ceil(ceil((3 * $liveMatches->count() * 1440) / $dailyBudget) / 5) * 5));
 
             $this->info("Live matches with SportAPI fixture: {$liveMatches->count()}");
             $this->info("SportAPI requests remaining: {$remaining}");
@@ -99,7 +99,7 @@ class UpdateMatchStatistics extends Command
 
             $requestsMade = 0;
             $maxRequestsPerRun = 3;
-            foreach (['statistics', 'events'] as $dataset) {
+            foreach (['statistics', 'events', 'fixture'] as $dataset) {
                 foreach ($liveMatches as $match) {
                     if ($requestsMade >= $maxRequestsPerRun) break 2;
                     $sportId = (int) $match->sportapi_fixture_id;
@@ -109,10 +109,14 @@ class UpdateMatchStatistics extends Command
 
                     $this->line("Refreshing SportAPI {$dataset} for fixture {$sportId}.");
                     $data = $sportId > 0
-                        ? ($dataset === 'statistics' ? $sportApi->refreshStatistics($sportId) : $sportApi->refreshEvents($sportId))
+                        ? match ($dataset) {
+                            'statistics' => $sportApi->refreshStatistics($sportId),
+                            'events' => $sportApi->refreshEvents($sportId),
+                            default => $sportApi->refreshFixture($sportId),
+                        }
                         : null;
 
-                    if (empty($data) && $legacyConfigured && (int) $match->api_fixture_id > 0 && $api->remainingRequests() > 0) {
+                    if ($dataset !== 'fixture' && empty($data) && $legacyConfigured && (int) $match->api_fixture_id > 0 && $api->remainingRequests() > 0) {
                         $this->warn("SportAPI {$dataset} unavailable for {$sportId}; trying API-Football fallback.");
                         $data = $dataset === 'statistics'
                             ? $api->refreshStatistics((int) $match->api_fixture_id)
@@ -121,22 +125,26 @@ class UpdateMatchStatistics extends Command
 
                     Cache::put($lastKey, now()->timestamp, now()->addDays(2));
                     $requestsMade++;
-                    if (empty($data)) $this->warn("No {$dataset} data for match {$match->id} from either provider.");
-                }
-            }
 
-            // Venue, stage and penalty information is refreshed less often than live events.
-            foreach ($liveMatches as $match) {
-                $sportId = (int) $match->sportapi_fixture_id;
-                if ($sportId <= 0) continue;
-                $lastKey = "sportapi_fixture_last_{$sportId}";
-                $lastAt = (int) Cache::get($lastKey, 0);
-                if (!$lastAt || (now()->timestamp - $lastAt) >= 30 * 60) {
-                    if ($requestsMade >= $maxRequestsPerRun) break;
-                    $fixture = $sportApi->refreshFixture($sportId);
-                    Cache::put($lastKey, now()->timestamp, now()->addDays(2));
-                    $requestsMade++;
-                    if (empty($fixture)) $this->warn("SportAPI fixture metadata unavailable for {$sportId}.");
+                    if ($dataset === 'fixture' && is_array($data) && !empty($data)) {
+                        if (array_key_exists('home_score', $data) && $data['home_score'] !== null) $match->home_score = (int) $data['home_score'];
+                        if (array_key_exists('away_score', $data) && $data['away_score'] !== null) $match->away_score = (int) $data['away_score'];
+                        $fixtureStatus = strtoupper((string) ($data['status'] ?? ''));
+                        $newStatus = match ($fixtureStatus) {
+                            'FT', 'AET', 'PENS' => 'finished',
+                            'LIVE', '1H', '2H', 'HT', 'ET' => 'live',
+                            'POSTPONED' => 'postponed',
+                            'CANCELLED', 'CANCELED' => 'cancelled',
+                            'SUSPENDED' => 'suspended',
+                            default => $match->status,
+                        };
+                        $match->status = $newStatus;
+                        if ($newStatus === 'finished') $match->stream_url = null;
+                        if (is_numeric($data['minute'] ?? null)) $match->live_minute = (int) $data['minute'];
+                        if ($match->isDirty()) $match->save();
+                    }
+
+                    if (empty($data)) $this->warn("No {$dataset} data for match {$match->id} from either provider.");
                 }
             }
 
