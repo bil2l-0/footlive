@@ -220,6 +220,12 @@ Route::post('/bot/update-match-statuses', function (
         return response()->json(['message' => 'Unauthorized'], 401);
     }
 
+    // Ensure the SportAPI fixture-link column exists before filtering unlinked matches.
+    $migrationExitCode = Artisan::call('migrate', ['--force' => true, '--isolated' => true]);
+    if ($migrationExitCode !== 0) {
+        return response()->json(['status' => 'migration_failed'], 500);
+    }
+
     $now = now();
 
     $matches = MatchGame::query()
