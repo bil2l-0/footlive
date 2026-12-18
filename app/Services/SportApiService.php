@@ -251,7 +251,7 @@ class SportApiService
             $kind = strtolower((string) ($event['event_type'] ?? $event['type'] ?? ''));
             $side = strtolower((string) ($event['team_side'] ?? ''));
             $fixtureMeta = Cache::get("sportapi_fixture_{$id}", []);
-            $teamMap = Cache::get("sportapi_match_map_{$id}", []);
+            $teamMap = $this->matchTeamMap($id);
             $localSide = $side === ($teamMap['home_api_side'] ?? 'home') ? 'home' : ($side === ($teamMap['away_api_side'] ?? 'away') ? 'away' : '');
             $teamName = $localSide !== ''
                 ? ($teamMap[$localSide . '_team_name'] ?? ($fixtureMeta[$side . '_team'] ?? $side))
@@ -304,7 +304,7 @@ class SportApiService
         if ($data === null || ($data['available'] ?? false) !== true || !is_array($data['data'] ?? null)) return null;
         if (empty($data['data']['home']['starters']) || empty($data['data']['away']['starters'])) return null;
         $result = [];
-        $teamMap = Cache::get("sportapi_match_map_{$id}", []);
+        $teamMap = $this->matchTeamMap($id);
         $fixtureMeta = Cache::get("sportapi_fixture_{$id}", []);
         $apiSides = [
             ['api' => $teamMap['home_api_side'] ?? 'home', 'local' => 'home'],
