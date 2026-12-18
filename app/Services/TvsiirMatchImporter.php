@@ -349,20 +349,59 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        // Tvsiir supplies the initial competition label only.
-                        // API-Football is the authoritative source for competition metadata.
-                        $competitionLogo = null;
-                        $competitionCountry = null;
-                        $competitionFlag = null;
-                        $competitionType = null;
+                        // Match the pending fixture with API-Football and use its
+                        // competition name, logo, country and flag as the authority.
+                        $fixtureDate = $startsAt->copy()
+                            ->timezone('Africa/Casablanca')
+                            ->toDateString();
+
+                        $apiFixture = $this->apiFootball->findFixtureForTeamsOnDate(
+                            $fixtureDate,
+                            $slugNames['home'],
+                            $slugNames['away'],
+                            $competitionName
+                        );
+
+                        $apiLeague = $apiFixture['league'] ?? [];
+                        $apiFixtureId = (int) data_get($apiFixture, 'fixture.id', 0);
+
+                        $competitionName = trim((string) (
+                            $apiLeague['name']
+                            ?? $competitionName
+                            ?? $competitionSourceName
+                            ?? ''
+                        )) ?: null;
+
+                        $competitionLogo = $apiLeague['logo'] ?? null;
+                        $competitionCountry = $apiLeague['country'] ?? null;
+                        $competitionFlag = $apiLeague['flag'] ?? null;
+
+                        $leagueCountry = strtolower(trim((string) $competitionCountry));
+                        $internationalCountries = [
+                            '', 'world', 'international', 'europe', 'asia',
+                            'africa', 'south america', 'north america', 'oceania',
+                        ];
+                        $competitionType = in_array($leagueCountry, $internationalCountries, true)
+                            ? 'international'
+                            : 'domestic';
+
+                        $apiCompetitionData = $apiFixtureId > 0 ? [
+                            'fixture_id' => $apiFixtureId,
+                            'name' => $competitionName,
+                            'logo' => $competitionLogo,
+                            'country' => $competitionCountry,
+                            'flag' => $competitionFlag,
+                            'competition_type' => $competitionType,
+                        ] : null;
 
                         $result['competition_diagnostics'][] = [
                             'external_id' => $externalId,
                             'competition' => $competitionName,
                             'diagnostic' => [
-                                'source' => 'tvsiir',
-                                'status' => 'awaiting_api_fixture',
-                                'competition_type' => null,
+                                'source' => $apiFixtureId > 0 ? 'api_football' : 'tvsiir',
+                                'status' => $apiFixtureId > 0 ? 'matched' : 'not_matched',
+                                'fixture_id' => $apiFixtureId > 0 ? $apiFixtureId : null,
+                                'competition_type' => $competitionType,
                             ],
                         ];
 
@@ -388,7 +427,8 @@ class TvsiirMatchImporter
                                     'source' => 'tvsiir',
                                     'day_page' => $day,
                                     'source_title' => $sourceTitle,
-                                    'competition_source' => 'tvsiir',
+                                    'competition_source' => $apiFixtureId > 0 ? 'api_football' : 'tvsiir',
+                                    'api_competition' => $apiCompetitionData,
                                 ]
                             ),
                         ];
