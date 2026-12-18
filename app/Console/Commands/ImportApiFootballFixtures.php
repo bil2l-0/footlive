@@ -120,19 +120,22 @@ class ImportApiFootballFixtures extends Command
                 $rawData = is_array($pendingMatch->raw_data)
                     ? $pendingMatch->raw_data
                     : [];
+                $verifiedFixture = $fixtureId > 0;
+                $verifiedLogo = $verifiedFixture ? ($league['logo'] ?? null) : null;
+
                 $rawData['api_competition'] = [
-                    'fixture_id' => $fixtureId,
+                    'fixture_id' => $verifiedFixture ? $fixtureId : null,
                     'name' => $name,
-                    'logo' => $league['logo'] ?? $mappedCompetition['logo'] ?? null,
-                    'country' => $league['country'] ?? null,
-                    'flag' => $league['flag'] ?? $mappedCompetition['flag'] ?? null,
+                    'logo' => $verifiedLogo ?: $pendingMatch->competition_logo,
+                    'country' => $league['country'] ?? $mappedCompetition['country'] ?? null,
+                    'flag' => $league['flag'] ?? $mappedCompetition['flag'] ?? $pendingMatch->country_flag,
                     'competition_type' => $type,
                 ];
 
                 $pendingMatch->update([
                     'competition_name' => $name,
                     'competition_source_name' => $pendingMatch->competition_source_name ?: $name,
-                    'competition_logo' => $league['logo'] ?? $mappedCompetition['logo'] ?? $pendingMatch->competition_logo,
+                    'competition_logo' => $verifiedLogo ?: $pendingMatch->competition_logo,
                     'country' => $league['country'] ?? $pendingMatch->country,
                     'country_flag' => $league['flag'] ?? $mappedCompetition['flag'] ?? $pendingMatch->country_flag,
                     'competition_type' => $type,
