@@ -82,25 +82,6 @@ Route::prefix('admin')
         // إدارة المباريات العادية
         Route::resource('matches', MatchGameController::class);
 
-        // Temporary admin-only diagnostics: show the latest statistics scheduler output.
-        Route::get('/diagnostics/statistics-log', function () {
-            $path = storage_path('logs/footlive-statistics-scheduler.log');
-
-            if (!is_file($path) || !is_readable($path)) {
-                return response(
-                    "ملف التشخيص غير موجود أو غير قابل للقراءة بعد. انتظر تشغيل مهمة الإحصائيات التالية.",
-                    404
-                )->header('Content-Type', 'text/plain; charset=UTF-8');
-            }
-
-            $contents = file_get_contents($path);
-            $contents = substr($contents === false ? '' : $contents, -30000);
-
-            return response($contents !== '' ? $contents : 'ملف التشخيص فارغ حالياً.')
-                ->header('Content-Type', 'text/plain; charset=UTF-8')
-                ->header('Cache-Control', 'no-store, private');
-        })->name('diagnostics.statistics-log');
-
         // عرض المباريات المعلقة
         Route::get('/pending-matches', [PendingMatchController::class, 'index'])
             ->name('pending-matches.index');
@@ -124,3 +105,22 @@ Route::post('/login', [LoginController::class, 'login'])
 // تسجيل الخروج
 Route::post('/logout', [LoginController::class, 'logout'])
     ->name('logout');
+
+// Temporary explicit admin-only diagnostics endpoint.
+Route::get('/admin/statistics-log', function () {
+    $path = storage_path('logs/footlive-statistics-scheduler.log');
+
+    if (!is_file($path) || !is_readable($path)) {
+        return response(
+            "ملف التشخيص غير موجود أو غير قابل للقراءة بعد. انتظر تشغيل مهمة الإحصائيات التالية.",
+            404
+        )->header('Content-Type', 'text/plain; charset=UTF-8');
+    }
+
+    $contents = file_get_contents($path);
+    $contents = substr($contents === false ? '' : $contents, -30000);
+
+    return response($contents !== '' ? $contents : 'ملف التشخيص فارغ حالياً.')
+        ->header('Content-Type', 'text/plain; charset=UTF-8')
+        ->header('Cache-Control', 'no-store, private');
+})->middleware('admin')->name('admin.statistics-log');
