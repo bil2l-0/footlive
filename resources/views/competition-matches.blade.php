@@ -1,4 +1,14 @@
+@extends('layouts.app')
+@section('title', 'FootLive | ' . $competition->name)
+@section('hero_img', 'hero-competitions.jpg')
 
+@section('hero')
+    <h1 class="g">{{ $competition->name }}</h1>
+    <p>مباريات البطولة</p>
+@endsection
+
+@section('content')
+    @forelse($matches as $match)
 @php
     $h = $match->homeTeam;
     $a = $match->awayTeam;
@@ -89,3 +99,10 @@
         <span class="chev">‹</span>
     </div>
 </a>
+    @empty
+        <div class="empty">
+            <h3>لا توجد مباريات لهذه البطولة اليوم</h3>
+            <p>عد لاحقاً للاطلاع على المباريات القادمة.</p>
+        </div>
+    @endforelse
+@endsection
