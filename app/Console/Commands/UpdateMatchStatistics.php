@@ -160,6 +160,8 @@ class UpdateMatchStatistics extends Command
                             Cache::put($attemptKey, true, now()->addHours($attemptHours));
                             if ($data === null) {
                                 Cache::put($legacyCacheKey, [], now()->addMinutes(15));
+                            } elseif (is_array($data)) {
+                                Cache::put($legacyCacheKey, $data, now()->addHours($attemptHours));
                             }
                         }
                     }
