@@ -73,7 +73,7 @@ class ApiFootballService
      * حجز طلب واحد بشكل آمن باستعمال MySQL.
      * كل حساب عنده 100 طلب يومياً.
      */
-    private function reserveApiKey(): ?array
+    private function reserveApiKey(string $endpoint): ?array
     {
         $keys = $this->configuredKeys();
 
@@ -100,7 +100,8 @@ class ApiFootballService
                 $reserved = DB::transaction(function () use (
                     $account,
                     $date,
-                    $keys
+                    $keys,
+                    $endpoint
                 ) {
                     DB::table('api_football_daily_quotas')->insertOrIgnore([
                         'account' => $account,
@@ -117,6 +118,23 @@ class ApiFootballService
                         ->first();
 
                     if (!$quota || $quota->used_requests >= $this->dailyLimit) {
+                        return false;
+                    }
+
+                    // Protect 60% of each API key's daily quota for match details.
+                    // Fixture discovery/import can use at most 40%.
+                    $detailEndpoints = [
+                        'fixtures/statistics',
+                        'fixtures/events',
+                        'fixtures/lineups',
+                    ];
+                    $isMatchDetailRequest = in_array($endpoint, $detailEndpoints, true);
+                    $fixtureRequestLimit = (int) floor($this->dailyLimit * 0.40);
+
+                    if (
+                        !$isMatchDetailRequest &&
+                        $quota->used_requests >= $fixtureRequestLimit
+                    ) {
                         return false;
                     }
 
@@ -156,7 +174,7 @@ class ApiFootballService
         string $endpoint,
         array $params = []
     ): ?array {
-        $reserved = $this->reserveApiKey();
+        $reserved = $this->reserveApiKey($endpoint);
 
         if (!$reserved) {
             Log::warning('API-Football quota exhausted or API keys missing.');
