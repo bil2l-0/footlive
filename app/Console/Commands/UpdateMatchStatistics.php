@@ -150,8 +150,31 @@ class UpdateMatchStatistics extends Command
                     $cacheId = $sportId > 0 ? (string) $sportId : 'legacy_' . (int) $match->api_fixture_id;
                     $lastKey = "sportapi_{$dataset}_last_{$cacheId}";
                     $lastAt = (int) Cache::get($lastKey, 0);
-                    if ($lastAt && (now()->timestamp - $lastAt) < ($interval * 60)) continue;
-                    $detailJobs[] = ['match' => $match, 'dataset' => $dataset, 'sport_id' => $sportId, 'cache_id' => $cacheId, 'last_at' => $lastAt];
+
+                    // If statistics have never been published (or the cached
+                    // response contains no usable rows), retry quickly instead
+                    // of waiting the full adaptive interval and leaving the
+                    // match permanently blank during live play.
+                    $datasetInterval = $interval;
+                    if ($dataset === 'statistics' && $sportId > 0) {
+                        $cachedStats = Cache::get("sportapi_statistics_{$sportId}", []);
+                        $hasUsableStats = collect($cachedStats)->contains(
+                            fn ($teamStats) => !empty($teamStats['statistics'] ?? [])
+                        );
+                        if (!$hasUsableStats) {
+                            $datasetInterval = min($datasetInterval, 5);
+                        }
+                    }
+
+                    if ($lastAt && (now()->timestamp - $lastAt) < ($datasetInterval * 60)) continue;
+                    $detailJobs[] = [
+                        'match' => $match,
+                        'dataset' => $dataset,
+                        'sport_id' => $sportId,
+                        'cache_id' => $cacheId,
+                        'last_at' => $lastAt,
+                        'interval' => $datasetInterval,
+                    ];
                 }
             }
             Log::info('FootLive statistics queue prepared', [
@@ -320,7 +343,10 @@ class UpdateMatchStatistics extends Command
                     continue;
                 }
                 $lastAt = (int) Cache::get($lastKey, 0);
-                if ($lastAt && (now()->timestamp - $lastAt) < 15 * 60) {
+                // Missing lineups are retried every five minutes while the
+                // match is near kickoff/live; a 15-minute delay was too long
+                // and caused repeated skips during the match.
+                if ($lastAt && (now()->timestamp - $lastAt) < 5 * 60) {
                     Log::info('FootLive lineup refresh skipped: retry interval not elapsed', [
                         'match_id' => $match->id,
                         'sportapi_fixture_id' => $sportId,
