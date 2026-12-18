@@ -1,13 +1,13 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\MatchGame;
-use Illuminate\\Support\\Str;
-use Illuminate\\Support\\Facades\\Cache;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Http;
-use Illuminate\\Support\\Facades\\Log;
+use App\Models\MatchGame;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class SportApiService
@@ -85,7 +85,7 @@ class SportApiService
     private function normalizeName(?string $name): string
     {
         $name = Str::ascii(mb_strtolower(trim((string) $name)));
-        $name = preg_replace('/\\b(football club|soccer club|fc|cf|sc|afc)\\b/i', ' ', $name) ?? $name;
+        $name = preg_replace('/\b(football club|soccer club|fc|cf|sc|afc)\b/i', ' ', $name) ?? $name;
         return preg_replace('/[^a-z0-9]/', '', $name) ?? '';
     }
 
@@ -176,7 +176,7 @@ class SportApiService
             $side = strtolower((string) ($event['team_side'] ?? ''));
             $teamName = $event['team_name'] ?? ($side === 'home' ? 'home' : ($side === 'away' ? 'away' : ''));
             $minuteRaw = (string) ($event['minute'] ?? '0');
-            preg_match('/(\\d+)/', $minuteRaw, $minuteMatch);
+            preg_match('/(\d+)/', $minuteRaw, $minuteMatch);
             $minute = (int) ($minuteMatch[1] ?? 0);
             $extra = $event['extra_minute'] ?? null;
             $player = $event['player_name'] ?? data_get($event, 'player.name');
