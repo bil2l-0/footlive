@@ -96,6 +96,7 @@
         ['key' => 'Passes %',        'label' => 'دقة التمرير',           'pct' => true],
         ['key' => 'Tackles',         'label' => 'افتكاك الكرة',          'pct' => false],
         ['key' => 'Goalkeeper Saves','label' => 'تصديات الحارس',         'pct' => false],
+        ['key' => 'Tackle Success %','label' => 'نجاح الافتكاك',          'pct' => true],
     ];
 
     // Guarantee numeric values for both sides for every displayed statistic.
@@ -959,6 +960,33 @@
 
                     $homeRows = $homeLineup ? $buildRows($homeLineup) : null;
                     $awayRows = $awayLineup ? $buildRows($awayLineup) : null;
+
+                    // Reflect confirmed substitutions on the pitch by replacing the outgoing starter.
+                    $applySubstitutions = static function ($rows, $lineup, $teamEvents) {
+                        if (!$rows || !$lineup) return $rows;
+                        $subs = collect($lineup['substitutes'] ?? [])->pluck('player')->filter();
+                        foreach ($teamEvents->where('type', 'subst') as $event) {
+                            $outName = trim((string) data_get($event, 'player.name', ''));
+                            $inName = trim((string) data_get($event, 'assist.name', ''));
+                            if ($outName === '' || $inName === '') continue;
+                            $incoming = $subs->first(fn ($player) => mb_strtolower(trim((string) ($player['name'] ?? ''))) === mb_strtolower($inName));
+                            if (!$incoming) $incoming = ['name' => $inName, 'number' => null, 'pos' => null];
+                            foreach ($rows as &$row) {
+                                foreach ($row as &$player) {
+                                    if (mb_strtolower(trim((string) ($player['name'] ?? ''))) !== mb_strtolower($outName)) continue;
+                                    $incoming['grid'] = $player['grid'] ?? null;
+                                    $player = $incoming;
+                                    break 2;
+                                }
+                                unset($player);
+                            }
+                            unset($row);
+                        }
+                        return $rows;
+                    };
+
+                    $homeRows = $applySubstitutions($homeRows, $homeLineup, $homeEvents);
+                    $awayRows = $applySubstitutions($awayRows, $awayLineup, $awayEvents);
                     $singlePitch = (bool) ($homeRows || $awayRows);
 
                     $ratingClass = static function ($r) {
