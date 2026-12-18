@@ -150,6 +150,7 @@ class UpdateMatchStatistics extends Command
                         $newStatus = match ($fixtureStatus) {
                             'FT', 'AET', 'PENS' => 'finished',
                             'LIVE', '1H', '2H', 'HT', 'ET' => 'live',
+                            'SCHEDULED' => 'scheduled',
                             'POSTPONED' => 'postponed',
                             'CANCELLED', 'CANCELED' => 'cancelled',
                             'SUSPENDED' => 'suspended',
@@ -361,6 +362,7 @@ class UpdateMatchStatistics extends Command
             $match->status = match ($status) {
                 'FT', 'AET', 'PENS' => 'finished',
                 'LIVE', '1H', '2H', 'HT', 'ET' => 'live',
+                'SCHEDULED' => 'scheduled',
                 default => $match->status,
             };
             $match->save();
