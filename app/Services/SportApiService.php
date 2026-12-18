@@ -162,6 +162,7 @@ class SportApiService
             'possession' => 'Ball Possession',
         ];
         $result = [];
+        $fixtureMeta = Cache::get("sportapi_fixture_{$id}", []);
         foreach (['home', 'away'] as $side) {
             $values = $data['data'][$side] ?? [];
             $rows = [];
@@ -172,7 +173,7 @@ class SportApiService
                     $rows[] = ['type' => $label, 'value' => $value];
                 }
             }
-            $result[] = ['team' => ['name' => $side], 'statistics' => $rows];
+            $result[] = ['team' => ['name' => $fixtureMeta[$side . '_team'] ?? $side], 'statistics' => $rows];
         }
         Cache::put("sportapi_statistics_{$id}", $result, now()->addHours(3));
         return $result;
