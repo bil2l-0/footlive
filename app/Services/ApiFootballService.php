@@ -645,6 +645,66 @@ class ApiFootballService
     }
 
     /**
+     * Resolve known Arabic Tvsiir competition labels to official API-Football
+     * competition identities. Logos use the documented API-Football league IDs.
+     */
+    public function resolveCompetitionFromSourceName(?string $sourceName): ?array
+    {
+        $source = trim((string) $sourceName);
+
+        if ($source === '') {
+            return null;
+        }
+
+        $known = [
+            [
+                'contains' => ['دوري الكونفدرالية الافريقية', 'الكونفدرالية الافريقية', 'كأس الكونفدرالية الافريقية'],
+                'name' => 'CAF Confederation Cup',
+                'league_id' => 390,
+                'country' => 'Africa',
+                'type' => 'international',
+            ],
+            [
+                'contains' => ['دوري دوري أبطال أفريقيا', 'دوري أبطال أفريقيا', 'دوري ابطال افريقيا', 'أبطال أفريقيا'],
+                'name' => 'CAF Champions League',
+                'league_id' => 346,
+                'country' => 'Africa',
+                'type' => 'international',
+            ],
+            [
+                'contains' => ['دوري الدوري المغربي', 'الدوري المغربي', 'البطولة الاحترافية المغربية', 'البطولة الاحترافية'],
+                'name' => 'Botola Pro',
+                'league_id' => 239,
+                'country' => 'Morocco',
+                'type' => 'domestic',
+            ],
+            [
+                'contains' => ['دوري كأس السوبر السعودي', 'كأس السوبر السعودي', 'السوبر السعودي'],
+                'name' => 'Saudi Super Cup',
+                'league_id' => 536,
+                'country' => 'Saudi Arabia',
+                'type' => 'domestic',
+            ],
+        ];
+
+        foreach ($known as $competition) {
+            foreach ($competition['contains'] as $phrase) {
+                if (mb_stripos($source, $phrase) !== false) {
+                    return [
+                        'name' => $competition['name'],
+                        'logo' => 'https://media.api-sports.io/football/leagues/' . $competition['league_id'] . '.png',
+                        'country' => $competition['country'],
+                        'flag' => null,
+                        'competition_type' => $competition['type'],
+                    ];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * البحث عن Fixture كامل بالتاريخ والفريقين.
      * لا يرجع بيانات البطولة إلا عند وجود تطابق مؤكد.
      */
