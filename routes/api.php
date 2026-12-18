@@ -4,6 +4,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schema;
 use App\Services\TvsiirMatchImporter;
 use App\Models\MatchGame;
 
@@ -231,7 +232,7 @@ Route::post('/bot/update-match-statuses', function (
 
     // During the first deployment, the migration may not have run yet.
     // Once present, exclude matches already linked to SportAPI from the 0-0 fallback.
-    if (\\Illuminate\\Support\\Facades\\Schema::hasColumn('match_games', 'sportapi_fixture_id')) {
+    if (Schema::hasColumn('match_games', 'sportapi_fixture_id')) {
         $matchQuery->whereNull('sportapi_fixture_id');
     }
 
