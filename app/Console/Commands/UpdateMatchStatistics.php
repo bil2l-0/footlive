@@ -201,15 +201,19 @@ class UpdateMatchStatistics extends Command
                 $lastAt = (int) Cache::get($lastKey, 0);
                 if ($lastAt && (now()->timestamp - $lastAt) < 15 * 60) continue;
 
-                if ($sportId > 0) {
+                $allowSportApiLineup = $sportId > 0;
+                if ($allowSportApiLineup) {
                     $lineupDailyKey = 'sportapi_lineup_checks_' . now('UTC')->toDateString();
-                    if ((int) Cache::get($lineupDailyKey, 0) >= 60) continue;
-                    Cache::add($lineupDailyKey, 0, now('UTC')->endOfDay());
-                    Cache::increment($lineupDailyKey);
+                    if ((int) Cache::get($lineupDailyKey, 0) >= 60) {
+                        $allowSportApiLineup = false;
+                    } else {
+                        Cache::add($lineupDailyKey, 0, now('UTC')->endOfDay());
+                        Cache::increment($lineupDailyKey);
+                    }
                 }
 
-                $this->line("Checking SportAPI lineups for fixture {$sportId}.");
-                $lineups = $sportId > 0 ? $sportApi->refreshLineups($sportId) : null;
+                if ($allowSportApiLineup) $this->line("Checking SportAPI lineups for fixture {$sportId}.");
+                $lineups = $allowSportApiLineup ? $sportApi->refreshLineups($sportId) : null;
                 $lineupsIncomplete = empty($lineups) || count($lineups) < 2 || collect($lineups)->contains(fn ($lineup) => empty($lineup['startXI']) || empty($lineup['substitutes']));
                 if ($lineupsIncomplete && $legacyConfigured && $legacyId > 0 && $api->remainingRequests() > 0) {
                     $lineups = $api->refreshLineups($legacyId);
