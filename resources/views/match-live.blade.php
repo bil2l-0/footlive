@@ -962,6 +962,21 @@
                         return array_values($map);
                     };
 
+                    // Remove substitutes who have already entered the pitch from the bench list.
+                    $removeUsedSubstitutes = static function ($lineup, $teamEvents) {
+                        if (!$lineup) return $lineup;
+                        $usedNames = $teamEvents->where('type', 'subst')
+                            ->map(fn ($event) => mb_strtolower(trim((string) data_get($event, 'assist.name'))))
+                            ->filter()->all();
+                        $lineup['substitutes'] = array_values(array_filter(
+                            $lineup['substitutes'] ?? [],
+                            fn ($entry) => !in_array(mb_strtolower(trim((string) data_get($entry, 'player.name', ''))), $usedNames, true)
+                        ));
+                        return $lineup;
+                    };
+                    $homeLineup = $removeUsedSubstitutes($homeLineup, $homeEvents);
+                    $awayLineup = $removeUsedSubstitutes($awayLineup, $awayEvents);
+
                     $homeRows = $homeLineup ? $buildRows($homeLineup) : null;
                     $awayRows = $awayLineup ? $buildRows($awayLineup) : null;
 
