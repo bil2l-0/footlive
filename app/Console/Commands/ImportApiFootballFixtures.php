@@ -138,7 +138,7 @@ class ImportApiFootballFixtures extends Command
                 $rawData['api_competition'] = [
                     'fixture_id' => $verifiedFixture ? $fixtureId : null,
                     'name' => $name,
-                    'logo' => $verifiedLogo ?: $pendingMatch->competition_logo,
+                    'logo' => $verifiedLogo ?: ($mappedCompetition['logo'] ?? null) ?: $pendingMatch->competition_logo,
                     'country' => $country ?: null,
                     'flag' => $flag,
                     'competition_type' => $type,
@@ -147,7 +147,7 @@ class ImportApiFootballFixtures extends Command
                 $pendingMatch->update([
                     'competition_name' => $name,
                     'competition_source_name' => $pendingMatch->competition_source_name ?: $name,
-                    'competition_logo' => $verifiedLogo ?: $pendingMatch->competition_logo,
+                    'competition_logo' => $verifiedLogo ?: ($mappedCompetition['logo'] ?? null) ?: $pendingMatch->competition_logo,
                     'country' => $country ?: $pendingMatch->country,
                     'country_flag' => $flag,
                     'competition_type' => $type,
