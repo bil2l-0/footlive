@@ -66,7 +66,7 @@ class ImportApiFootballFixtures extends Command
                             $date,
                             $pendingMatch->home_team_name,
                             $pendingMatch->away_team_name,
-                            $sourceCompetition
+                            $mappedCompetition['name'] ?? $sourceCompetition
                         );
                     } else {
                         Log::warning('API-Football fixture lookup skipped; applying source competition mapping only', [
@@ -84,9 +84,18 @@ class ImportApiFootballFixtures extends Command
 
                 $league = data_get($fixture, 'league', []);
                 $fixtureId = (int) data_get($fixture, 'fixture.id', 0);
+                $expectedCompetition = $mappedCompetition['name'] ?? null;
+                $verifiedFixture = $fixtureId > 0
+                    && !empty($league['name'])
+                    && (
+                        !$expectedCompetition
+                        || $api->normalizeCompetitionIdentityForImport($league['name'])
+                            === $api->normalizeCompetitionIdentityForImport($expectedCompetition)
+                    );
                 $name = trim((string) (
-                    $league['name']
+                    ($verifiedFixture ? ($league['name'] ?? null) : null)
                     ?? $mappedCompetition['name']
+                    ?? $pendingMatch->competition_name
                     ?? ''
                 ));
 
@@ -120,7 +129,6 @@ class ImportApiFootballFixtures extends Command
                 $rawData = is_array($pendingMatch->raw_data)
                     ? $pendingMatch->raw_data
                     : [];
-                $verifiedFixture = $fixtureId > 0;
                 $verifiedLogo = $verifiedFixture ? ($league['logo'] ?? null) : null;
 
                 $rawData['api_competition'] = [
