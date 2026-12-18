@@ -55,7 +55,7 @@
     $homeStats = collect($homeStatistics['statistics'] ?? [])->keyBy('type');
     $awayStats = collect($awayStatistics['statistics'] ?? [])->keyBy('type');
 
-    // API-Football is the only source for match statistics, lineups and events.
+    // SportAPI is primary; the controller supplies API-Football data for missing datasets.
     $hasStats = $homeStats->isNotEmpty() || $awayStats->isNotEmpty();
     $lineups = collect($apiData['lineups'] ?? []);
     $events = collect($apiData['events'] ?? []);
@@ -71,6 +71,9 @@
         }
 
         $eventTeamName = trim((string) data_get($event, 'team.name', ''));
+        if (in_array(mb_strtolower($eventTeamName), ['home', 'away'], true)) {
+            return mb_strtolower($eventTeamName) === ($team->id === $h->id ? 'home' : 'away');
+        }
         return $eventTeamName !== '' &&
             mb_strtolower($eventTeamName) === mb_strtolower(trim($team->name));
     };
@@ -88,6 +91,11 @@
         ['key' => 'Fouls',           'label' => 'الأخطاء',              'pct' => false],
         ['key' => 'Yellow Cards',    'label' => 'البطاقات الصفراء',     'pct' => false],
         ['key' => 'Red Cards',       'label' => 'البطاقات الحمراء',     'pct' => false],
+        ['key' => 'Shots off Goal',  'label' => 'التسديدات خارج المرمى', 'pct' => false],
+        ['key' => 'Total passes',    'label' => 'إجمالي التمريرات',      'pct' => false],
+        ['key' => 'Passes %',        'label' => 'دقة التمرير',           'pct' => true],
+        ['key' => 'Tackles',         'label' => 'افتكاك الكرة',          'pct' => false],
+        ['key' => 'Goalkeeper Saves','label' => 'تصديات الحارس',         'pct' => false],
     ];
 
     // Guarantee numeric values for both sides for every displayed statistic.
@@ -186,6 +194,7 @@
             if (!empty($event['penalty']) || str_contains($detail, 'penalty')) return 'goal-penalty';
             return 'goal-normal';
         }
+        if ($type === 'Assist') return '🎯';
         if ($type === 'Card') {
             return (($event['card'] ?? null) === 'Red' || str_contains($detail, 'red') || str_contains($detail, 'sent off')) ? '🟥' : '🟨';
         }
@@ -208,6 +217,7 @@
                 default => 'هدف',
             };
         }
+        if ($type === 'Assist') return 'تمريرة حاسمة';
         if ($type === 'Card') {
             $lower = mb_strtolower($detail);
             return (($event['card'] ?? null) === 'Red' || str_contains($lower, 'red') || str_contains($lower, 'sent off'))
