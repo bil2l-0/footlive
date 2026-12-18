@@ -16,50 +16,6 @@ use Throwable;
 
 class TvsiirMatchImporter
 {
-    private array $competitionTranslations = [
-        'الدوري الإنجليزي' => 'Premier League',
-        'الدوري الانجليزي' => 'Premier League',
-        'الدوري الإسباني' => 'La Liga',
-        'الدوري الاسباني' => 'La Liga',
-        'الدوري الإيطالي' => 'Serie A',
-        'الدوري الايطالي' => 'Serie A',
-        'الدوري الألماني' => 'Bundesliga',
-        'الدوري الالماني' => 'Bundesliga',
-        'الدوري الفرنسي' => 'Ligue 1',
-        'الدوري المصري الممتاز' => 'Egyptian Premier League',
-        'الدوري المغربي' => 'Botola Pro',
-        'البطولة الاحترافية المغربية' => 'Botola Pro',
-        'دوري أبطال أفريقيا المجموعات' => 'CAF Champions League',
-        'دوري أبطال أفريقيا' => 'CAF Champions League',
-        'دوري ابطال افريقيا' => 'CAF Champions League',
-        'دوري أبطال أوروبا' => 'UEFA Champions League',
-        'دوري ابطال اوروبا' => 'UEFA Champions League',
-        'الدوري الأوروبي' => 'UEFA Europa League',
-        'الدوري الاوروبي' => 'UEFA Europa League',
-        'دوري المؤتمر الأوروبي' => 'UEFA Conference League',
-        'كأس الكونفدرالية الأفريقية' => 'CAF Confederation Cup',
-        'كأس الكونفدرالية الافريقية' => 'CAF Confederation Cup',
-        'كأس أمم أفريقيا' => 'Africa Cup of Nations',
-        'كأس العالم للأندية' => 'FIFA Club World Cup',
-        'كأس العالم' => 'FIFA World Cup',
-
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂµÃ˜Â±Ã™Å ' => 'Egyptian Premier League',
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â¥Ã™â€ Ã˜Â¬Ã™â€žÃ™Å Ã˜Â²Ã™Å ' => 'Premier League',
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â¥Ã˜Â³Ã˜Â¨Ã˜Â§Ã™â€ Ã™Å ' => 'La Liga',
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â¥Ã™Å Ã˜Â·Ã˜Â§Ã™â€žÃ™Å ' => 'Serie A',
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â£Ã™â€žÃ™â€¦Ã˜Â§Ã™â€ Ã™Å ' => 'Bundesliga',
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™ÂÃ˜Â±Ã™â€ Ã˜Â³Ã™Å ' => 'Ligue 1',
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã™Å ' => 'UEFA Europa League',
-        'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â£Ã˜Â¨Ã˜Â·Ã˜Â§Ã™â€ž Ã˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã˜Â§' => 'UEFA Champions League',
-        'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â£Ã˜Â¨Ã˜Â·Ã˜Â§Ã™â€ž Ã˜Â§Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã˜Â§' => 'UEFA Champions League',
-        'Ã˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€¦Ã˜Â¤Ã˜ÂªÃ™â€¦Ã˜Â± Ã˜Â§Ã™â€žÃ˜Â£Ã™Ë†Ã˜Â±Ã™Ë†Ã˜Â¨Ã™Å ' => 'UEFA Conference League',
-        'Ã™Æ’Ã˜Â£Ã˜Â³ Ã˜Â§Ã™â€žÃ˜Â¹Ã˜Â§Ã™â€žÃ™â€¦' => 'FIFA World Cup',
-        'Ã™Æ’Ã˜Â£Ã˜Â³ Ã˜Â£Ã™â€¦Ã™â€¦ Ã˜Â£Ã™ÂÃ˜Â±Ã™Å Ã™â€šÃ™Å Ã˜Â§' => 'Africa Cup of Nations',
-
-        'Ã˜Â§Ã™â€žÃ˜Â¯Ã™Ë†Ã˜Â±Ã™Å  Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å ' => 'Botola Pro',
-        'Ã˜Â§Ã™â€žÃ˜Â¨Ã˜Â·Ã™Ë†Ã™â€žÃ˜Â© Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â­Ã˜ÂªÃ˜Â±Ã˜Â§Ã™ÂÃ™Å Ã˜Â© Ã˜Â§Ã™â€žÃ™â€¦Ã˜ÂºÃ˜Â±Ã˜Â¨Ã™Å Ã˜Â©' => 'Botola Pro',
-        'Ã˜Â§Ã™â€žÃ˜Â¨Ã˜Â·Ã™Ë†Ã™â€žÃ˜Â© Ã˜Â§Ã™â€žÃ˜Â§Ã˜Â­Ã˜ÂªÃ˜Â±Ã˜Â§Ã™ÂÃ™Å Ã˜Â©' => 'Botola Pro',
-    ];
 
     public function __construct(
         private ApiFootballService $apiFootball
@@ -778,28 +734,10 @@ class TvsiirMatchImporter
 
     private function translateCompetition(?string $name): ?string
     {
-        if (!$name) {
-            return null;
-        }
+        // Keep the source name unchanged. The English competition name and
+        // official logo are supplied automatically by API-Football when the
+        // fixture is matched by its teams and date.
+        $name = trim((string) $name);
 
-        $normalized = preg_replace('/[\s\p{P}]+/u', '', trim($name)) ?? '';
-
-        $arabicTranslations = [
-            'دوريأبطالأفريقيالمجموعات' => 'CAF Champions League',
-            'دوريأبطالأفريقيا' => 'CAF Champions League',
-            'كأسالكونفدراليةالأفريقية' => 'CAF Confederation Cup',
-            'كأسالعالمللأندية' => 'FIFA Club World Cup',
-            'كأسالعالم' => 'FIFA World Cup',
-            'الدوريالمصريالممتاز' => 'Egyptian Premier League',
-            'الدوريالإنجليزي' => 'Premier League',
-            'الدوريالإسباني' => 'La Liga',
-            'الدوريالإيطالي' => 'Serie A',
-            'الدوريالألماني' => 'Bundesliga',
-            'الدوريالفرنسي' => 'Ligue 1',
-        ];
-
-        return $arabicTranslations[$normalized]
-            ?? $this->competitionTranslations[$name]
-            ?? $name;
-    }
-}
+        return $name !== '' ? $name : null;
+    }}
