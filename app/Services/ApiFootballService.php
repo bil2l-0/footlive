@@ -220,6 +220,22 @@ class ApiFootballService
                 return null;
             }
 
+            // Synchronize our local quota with the provider's authoritative usage.
+            $providerUsed = data_get($json, 'requests.current');
+            if (is_numeric($providerUsed)) {
+                DB::table('api_football_daily_quotas')->updateOrInsert(
+                    [
+                        'account' => $reserved['account'],
+                        'quota_date' => $this->quotaDate(),
+                    ],
+                    [
+                        'used_requests' => min($this->dailyLimit, max(0, (int) $providerUsed)),
+                        'updated_at' => now(),
+                        'created_at' => now(),
+                    ]
+                );
+            }
+
             return $json['response'] ?? [];
 
         } catch (Throwable $e) {
