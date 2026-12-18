@@ -46,6 +46,23 @@ class Competition extends Model
             return 'https://media.api-sports.io/football/leagues/66.png';
         }
 
+        // Distinguish Saudi competitions while the original database name is still Arabic.
+        if (
+            mb_stripos($name, 'كأس السوبر السعودي') !== false ||
+            mb_stripos($name, 'كاس السوبر السعودي') !== false ||
+            mb_stripos($name, 'السوبر السعودي') !== false
+        ) {
+            return 'https://media.api-sports.io/football/leagues/536.png';
+        }
+
+        if (
+            mb_stripos($name, 'الدوري السعودي') !== false ||
+            mb_stripos($name, 'دوري روشن') !== false ||
+            mb_stripos($name, 'دوري المحترفين السعودي') !== false
+        ) {
+            return 'https://media.api-sports.io/football/leagues/307.png';
+        }
+
         $normalized = Str::lower(
             preg_replace('/[^a-z0-9]/i', '', Str::ascii($name))
         );
