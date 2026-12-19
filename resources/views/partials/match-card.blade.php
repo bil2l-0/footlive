@@ -18,6 +18,9 @@
     $isReady = $hasStream && !$kickoffReached && !$isFinished;
     $isLiveOrFinished = $isLive || $isFinished;
 
+    $goalScorers = $match->goal_scorers ?? ['home' => [], 'away' => []];
+    $renderGoalBalls = static fn ($count) => str_repeat('⚽', min(5, max(0, (int) $count)));
+
     if ($isLive) {
         $midStyle = 'background:#052e24 !important; border:1px solid #22c55e !important; color:#4ade80 !important; box-shadow:0 0 12px rgba(34,197,94,.20) !important;';
         $vsStyle = 'color:#4ade80 !important;';
@@ -60,6 +63,9 @@
         {{-- الفريق المستضيف --}}
         <div class="t h" style="direction:rtl;">
             <span>{{ $h->name }}</span>
+            @if(!empty($goalScorers['home']))
+                <small class="mc-scorers">@foreach($goalScorers['home'] as $scorer)<span>{{ $scorer['name'] }} <b>{{ $renderGoalBalls($scorer['count']) }}</b></span>@endforeach</small>
+            @endif
             @if($h->logo)
                 <img src="{{ $h->logo }}" alt="{{ $h->name }}">
             @else
@@ -85,8 +91,18 @@
                 <span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>
             @endif
             <span>{{ $a->name }}</span>
+            @if(!empty($goalScorers['away']))
+                <small class="mc-scorers">@foreach($goalScorers['away'] as $scorer)<span>{{ $scorer['name'] }} <b>{{ $renderGoalBalls($scorer['count']) }}</b></span>@endforeach</small>
+            @endif
         </div>
 
         <span class="chev">‹</span>
     </div>
 </a>
+
+
+<style>
+.mc-scorers { display:flex; flex-direction:column; gap:2px; margin-top:3px; color:#cbd5e1; font-size:clamp(8px,1vw,10px); line-height:1.25; font-weight:600; }
+.mc-scorers span { display:block; overflow-wrap:anywhere; }
+.mc-scorers b { color:#4ade80; font-size:10px; white-space:nowrap; }
+</style>
