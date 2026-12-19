@@ -97,9 +97,18 @@
         if ($scorerName !== '') $goalCountsByPlayer[$side][mb_strtolower($scorerName)] =
             ($goalCountsByPlayer[$side][mb_strtolower($scorerName)] ?? 0) + 1;
     }
+    $goalScorerNames = ['home' => [], 'away' => []];
+    foreach ($events as $goalEvent) {
+        if (($goalEvent['type'] ?? '') !== 'Goal' || !empty($goalEvent['missed_penalty'])) continue;
+        $side = $eventBelongsTo($goalEvent, $h) ? 'home' : ($eventBelongsTo($goalEvent, $a) ? 'away' : null);
+        if (!$side) continue;
+        if (!empty($goalEvent['own_goal'])) $side = $side === 'home' ? 'away' : 'home';
+        $scorerName = trim((string) data_get($goalEvent, 'player.name', ''));
+        if ($scorerName !== '') $goalScorerNames[$side][mb_strtolower($scorerName)] = $scorerName;
+    }
     $goalScorers = [
-        'home' => collect($goalCountsByPlayer['home'])->map(fn ($count, $name) => ['name' => $name, 'count' => $count])->values(),
-        'away' => collect($goalCountsByPlayer['away'])->map(fn ($count, $name) => ['name' => $name, 'count' => $count])->values(),
+        'home' => collect($goalCountsByPlayer['home'])->map(fn ($count, $name) => ['name' => $goalScorerNames['home'][$name] ?? $name, 'count' => $count])->values(),
+        'away' => collect($goalCountsByPlayer['away'])->map(fn ($count, $name) => ['name' => $goalScorerNames['away'][$name] ?? $name, 'count' => $count])->values(),
     ];
     $goalBalls = static fn ($count) => str_repeat('⚽', min(5, max(0, (int) $count)));
 
