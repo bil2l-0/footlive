@@ -690,7 +690,7 @@
 .mp-goal-scorers b { color:#4ade80; white-space:nowrap; font-size:10px; }
 .pm-sub-mark { display:inline-grid; place-items:center; width:13px; height:13px; margin-inline-start:2px; border-radius:50%; background:#16a34a; color:#fff; font-size:11px; line-height:1; vertical-align:middle; }
 .pm-goal-balls { display:inline-block; margin-inline-start:2px; font-size:10px; white-space:nowrap; }
-.pm-replaced { display:block; color:#fb7185; font-size:8px; line-height:1.15; font-weight:600; white-space:normal; }
+.pm-replaced { display:block; width:max-content; max-width:100%; margin:2px auto 0; padding:2px 5px; border:1px solid rgba(251,113,133,.35); border-radius:5px; background:rgba(127,29,29,.28); color:#fecdd3; font-size:8px; line-height:1.2; font-weight:700; white-space:normal; }
 @media(max-width:650px) { .mp-goal-scorers { font-size:8px; } .pm-goal-balls { font-size:8px; } .pm-replaced { font-size:7px; } }
 
 /* ---------- EVENTS ---------- */
