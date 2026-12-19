@@ -555,8 +555,11 @@ class UpdateMatchStatistics extends Command
             if ($fixtureId <= 0) continue;
 
             $match->sportapi_fixture_id = $fixtureId;
-            if (array_key_exists('home_score', $fixture) && $fixture['home_score'] !== null) $match->home_score = (int) $fixture['home_score'];
-            if (array_key_exists('away_score', $fixture) && $fixture['away_score'] !== null) $match->away_score = (int) $fixture['away_score'];
+            $matchStarted = $match->starts_at && $match->starts_at->lte(now('UTC'));
+            if ($matchStarted && in_array(strtoupper((string) ($fixture['status'] ?? '')), ['LIVE', '1H', '2H', 'HT', 'ET', 'FT', 'AET', 'PENS'], true)) {
+                if (array_key_exists('home_score', $fixture) && $fixture['home_score'] !== null) $match->home_score = (int) $fixture['home_score'];
+                if (array_key_exists('away_score', $fixture) && $fixture['away_score'] !== null) $match->away_score = (int) $fixture['away_score'];
+            }
 
             $status = strtoupper((string) ($fixture['status'] ?? ''));
             $match->status = match ($status) {
@@ -776,8 +779,22 @@ class UpdateMatchStatistics extends Command
 
                 $homeScore = $fixture['goals']['home'] ?? null;
                 $awayScore = $fixture['goals']['away'] ?? null;
+                $previousStatus = $match->status;
+
+                // A match starts at 0-0 exactly once when API-Football confirms live.
+                if ($previousStatus !== 'live' && $newStatus === 'live') {
+                    $match->home_score = 0;
+                    $match->away_score = 0;
+                }
 
                 $match->status = $newStatus;
+
+                // Never write a score returned before the scheduled kickoff.
+                $matchStarted = $match->starts_at && $match->starts_at->lte(now('UTC'));
+                if (!$matchStarted || !in_array($newStatus, ['live', 'finished'], true)) {
+                    $homeScore = null;
+                    $awayScore = null;
+                }
 
                 // Once API-Football confirms FT/AET/PEN, remove the player URL.
                 // This prevents a completed match from continuing to show Live.
