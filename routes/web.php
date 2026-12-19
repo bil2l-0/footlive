@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\Request;
 use App\Models\MatchGame;
@@ -53,6 +54,30 @@ Route::get('/', function (Request $request) {
         ->orderByRaw("status = 'live' DESC")
         ->orderBy('starts_at')
         ->get();
+
+    // Read already-cached match events only; the homepage must not spend API requests.
+    foreach ($matches as $match) {
+        $cachedEvents = (int) $match->sportapi_fixture_id > 0
+            ? Cache::get('sportapi_events_' . (int) $match->sportapi_fixture_id, [])
+            : [];
+        $scorers = ['home' => [], 'away' => []];
+        foreach ((array) $cachedEvents as $event) {
+            if (($event['type'] ?? '') !== 'Goal' || !empty($event['missed_penalty'])) continue;
+            $teamName = mb_strtolower(trim((string) data_get($event, 'team.name', '')));
+            $homeName = mb_strtolower(trim((string) $match->homeTeam?->name));
+            $awayName = mb_strtolower(trim((string) $match->awayTeam?->name));
+            $side = $teamName === $homeName ? 'home' : ($teamName === $awayName ? 'away' : null);
+            if (!$side) continue;
+            if (!empty($event['own_goal'])) $side = $side === 'home' ? 'away' : 'home';
+            $playerName = trim((string) data_get($event, 'player.name', ''));
+            if ($playerName === '') continue;
+            $scorers[$side][$playerName] = ($scorers[$side][$playerName] ?? 0) + 1;
+        }
+        $match->setAttribute('goal_scorers', [
+            'home' => collect($scorers['home'])->map(fn ($count, $name) => ['name' => $name, 'count' => $count])->values()->all(),
+            'away' => collect($scorers['away'])->map(fn ($count, $name) => ['name' => $name, 'count' => $count])->values()->all(),
+        ]);
+    }
 
     return view('home', compact('matches', 'day'));
 })->name('home');
