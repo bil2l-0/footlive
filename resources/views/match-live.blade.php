@@ -67,7 +67,7 @@
     // Normalize provider team/player names: providers may append FC/SC or accents.
     $normalizeEventName = static function ($value) {
         $value = mb_strtolower(trim((string) $value));
-        $value = \\Illuminate\\Support\\Str::ascii($value);
+        $value = \Illuminate\Support\Str::ascii($value);
         $value = preg_replace('/\\b(football club|soccer club|fc|cf|sc|afc|cfc)\\b/i', ' ', $value) ?? $value;
         $value = preg_replace('/[^a-z0-9]/', '', $value) ?? '';
         $aliases = [
