@@ -5,7 +5,7 @@ const { promisify } = require('util');
 const run = promisify(execFile);
 
 const BASE_URL = 'https://footlive.ethiodeploy.xyz';
-const SIRTV_LIST_URL = 'https://tvsiir.co/?d=today';
+const SIRTV_LIST_URL = 'https://tvsiiir.co/?d=today';
 
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
 
@@ -142,6 +142,8 @@ async function getTeamNames(name, logo) {
     // "أفيلا الحقيقية" تمنع مطابقة المباراة.
     const knownAliases = {
         'realavila': ['ريال أفيلا', 'ريال افِيلا', 'أفيلا', 'افيلا'],
+        'racingsantander': ['راسينج سانتاندير', 'راسينغ سانتاندير', 'راسينغ سانتاندر', 'راسينج سانتاندر'],
+        'sevilla': ['إشبيلية', 'اشبيلية', 'إشبيلية الإسباني'],
         'pyramids': ['بيراميدز', 'نادي بيراميدز'],
         'alhilalomdurman': ['الهلال السوداني', 'الهلال أم درمان', 'الهلال امدرمان', 'نادي الهلال السوداني']
     };
