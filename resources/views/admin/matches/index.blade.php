@@ -233,7 +233,7 @@
                         </td>
                         <td data-label="التاريخ والوقت">{{ $match->starts_at?->format('Y-m-d H:i') ?? '-' }}</td>
                         <td data-label="الحالة"><span class="status {{ $statusClass }}">{{ $match->display_status }}</span></td>
-                        <td data-label="النتيجة" class="score">{{ $match->home_score ?? '-' }} : {{ $match->away_score ?? '-' }}</td>
+                        <td data-label="النتيجة" class="score">{{ $match->home_score ?? ($match->status === 'live' ? 0 : '-') }} : {{ $match->away_score ?? ($match->status === 'live' ? 0 : '-') }}</td>
                         <td data-label="الإجراءات">
                             <div class="actions">
                                 <a href="{{ route('admin.matches.edit', $match) }}" class="edit">تعديل</a>
