@@ -86,6 +86,23 @@
     $awayEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $a))->sortBy($eventSortKey)->values();
     $unassignedEvents = $events->reject(fn ($event) => $eventBelongsTo($event, $h) || $eventBelongsTo($event, $a))->values();
 
+    // Count goals per player for the team that receives the goal (own goals count for opponents).
+    $goalCountsByPlayer = ['home' => [], 'away' => []];
+    foreach ($events as $goalEvent) {
+        if (($goalEvent['type'] ?? '') !== 'Goal' || !empty($goalEvent['missed_penalty'])) continue;
+        $side = $eventBelongsTo($goalEvent, $h) ? 'home' : ($eventBelongsTo($goalEvent, $a) ? 'away' : null);
+        if (!$side) continue;
+        if (!empty($goalEvent['own_goal'])) $side = $side === 'home' ? 'away' : 'home';
+        $scorerName = trim((string) data_get($goalEvent, 'player.name', ''));
+        if ($scorerName !== '') $goalCountsByPlayer[$side][mb_strtolower($scorerName)] =
+            ($goalCountsByPlayer[$side][mb_strtolower($scorerName)] ?? 0) + 1;
+    }
+    $goalScorers = [
+        'home' => collect($goalCountsByPlayer['home'])->map(fn ($count, $name) => ['name' => $name, 'count' => $count])->values(),
+        'away' => collect($goalCountsByPlayer['away'])->map(fn ($count, $name) => ['name' => $name, 'count' => $count])->values(),
+    ];
+    $goalBalls = static fn ($count) => str_repeat('⚽', min(5, max(0, (int) $count)));
+
     // الإحصائيات المطلوبة؛ القيم التي لا يرسلها المصدر تظهر كـ غير متوفر.
     $statRows = [
         ['key' => 'Ball Possession', 'label' => 'الاستحواذ',            'pct' => true],
@@ -646,6 +663,14 @@
     .mp-pitch-head { font-size: 12px; }
 }
 
+.mp-goal-scorers { display:flex; flex-direction:column; align-items:center; gap:2px; max-width:100%; color:#cbd5e1; font-size:clamp(8px,1vw,10px); font-weight:600; line-height:1.2; }
+.mp-goal-scorers span { overflow-wrap:anywhere; }
+.mp-goal-scorers b { color:#4ade80; white-space:nowrap; font-size:10px; }
+.pm-sub-mark { display:inline-grid; place-items:center; width:13px; height:13px; margin-inline-start:2px; border-radius:50%; background:#16a34a; color:#fff; font-size:11px; line-height:1; vertical-align:middle; }
+.pm-goal-balls { display:inline-block; margin-inline-start:2px; font-size:10px; white-space:nowrap; }
+.pm-replaced { display:block; color:#fb7185; font-size:8px; line-height:1.15; font-weight:600; white-space:normal; }
+@media(max-width:650px) { .mp-goal-scorers { font-size:8px; } .pm-goal-balls { font-size:8px; } .pm-replaced { font-size:7px; } }
+
 /* ---------- EVENTS ---------- */
 .mp-ev {
     display: grid; grid-template-columns: 62px 36px 1fr; align-items: center; gap: 12px;
@@ -834,6 +859,7 @@
                         <span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>
                     @endif
                     <span>{{ $h->name }}</span>
+                    @if($goalScorers['home']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['home'] as $scorer)<span>{{ $scorer['name'] }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
                 </div>
 
                 <div class="mp-center">
@@ -851,6 +877,7 @@
                         <span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>
                     @endif
                     <span>{{ $a->name }}</span>
+                    @if($goalScorers['away']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['away'] as $scorer)<span>{{ $scorer['name'] }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
                 </div>
             </div>
 
@@ -1128,7 +1155,16 @@
                                                 <em class="pm-r {{ $ratingClass($pl['rating']) }}">{{ $pl['rating'] }}</em>
                                             @endif
                                         </span>
-                                        <span class="pm-n"><b>{{ $pl['number'] ?? '' }}</b> {{ $pl['name'] ?? '' }}</span>
+                                        <span class="pm-n">
+                                            <b>{{ $pl['number'] ?? '' }}</b> {{ $pl['name'] ?? '' }}
+                                            @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل بديلاً">↻</span>@endif
+                                            @php
+                                                $playerSide = $team['side'];
+                                                $playerGoalCount = $goalCountsByPlayer[$playerSide][mb_strtolower(trim((string) ($pl['name'] ?? '')))] ?? 0;
+                                            @endphp
+                                            @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
+                                            @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">بدل {{ $pl['_replaced_player_name'] }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
+                                        </span>
                                     </div>
                                 @endforeach
                             @endforeach
