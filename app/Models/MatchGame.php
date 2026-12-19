@@ -47,8 +47,15 @@ class MatchGame extends Model
                 && $match->isDirty('status');
 
             if ($isNewLiveMatch || $justBecameLive) {
-                $match->home_score ??= 0;
-                $match->away_score ??= 0;
+                // Reset only scores that were not explicitly supplied in this save.
+                // This lets the API set the real score in the same update that marks
+                // the fixture live, while clearing any stale pre-live score otherwise.
+                if (!$match->isDirty('home_score')) {
+                    $match->home_score = 0;
+                }
+                if (!$match->isDirty('away_score')) {
+                    $match->away_score = 0;
+                }
             }
         });
     }
