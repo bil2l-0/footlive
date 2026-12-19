@@ -55,7 +55,6 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
 .tabs{display:flex;width:100%;max-width:400px}.tabs a{flex:1;text-align:center;padding:9px 4px;font-size:12px}.tabs .ic{display:none}
 .mc-body{grid-template-columns:1fr auto 1fr;padding:14px 10px;gap:8px}.chev{display:none}.mc-comp{font-size:15px}.mc-comp img{width:28px;height:28px}
 .t,.t.h,.t.a{flex-direction:column;justify-content:center;gap:8px;font-size:14px;text-align:center}.t.h{flex-direction:column-reverse}.t img,.ph{width:42px;height:42px}.mid{min-width:80px;padding:5px 10px;font-size:18px}.mid b{font-size:18px}.foot{flex-direction:column;text-align:center}}
-</style>
 /* تصغير اسم البطولة وشارة حالة المباراة داخل بطاقة المباراة */
 .mc-head{gap:8px;padding:9px 12px;min-width:0}
 .mc-comp{flex:1;min-width:0;gap:7px;font-size:13px;line-height:1.25}
@@ -70,6 +69,7 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
  .mc-comp>span:first-child{width:25px!important;height:25px!important;padding:3px!important}
  .mc-head>.badge{font-size:9px;padding:3px 6px;max-width:52%}
 }
+</style>
 
 @stack('head')
 </head>
