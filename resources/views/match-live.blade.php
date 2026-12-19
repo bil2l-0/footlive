@@ -89,7 +89,7 @@
     // Count goals per player for the team that receives the goal (own goals count for opponents).
     $goalCountsByPlayer = ['home' => [], 'away' => []];
     foreach ($events as $goalEvent) {
-        if (($goalEvent['type'] ?? '') !== 'Goal' || !empty($goalEvent['missed_penalty'])) continue;
+        if (mb_strtolower(trim((string) ($goalEvent['type'] ?? ''))) !== 'goal' || !empty($goalEvent['missed_penalty'])) continue;
         $side = $eventBelongsTo($goalEvent, $h) ? 'home' : ($eventBelongsTo($goalEvent, $a) ? 'away' : null);
         if (!$side) continue;
         if (!empty($goalEvent['own_goal'])) $side = $side === 'home' ? 'away' : 'home';
@@ -99,7 +99,7 @@
     }
     $goalScorerNames = ['home' => [], 'away' => []];
     foreach ($events as $goalEvent) {
-        if (($goalEvent['type'] ?? '') !== 'Goal' || !empty($goalEvent['missed_penalty'])) continue;
+        if (mb_strtolower(trim((string) ($goalEvent['type'] ?? ''))) !== 'goal' || !empty($goalEvent['missed_penalty'])) continue;
         $side = $eventBelongsTo($goalEvent, $h) ? 'home' : ($eventBelongsTo($goalEvent, $a) ? 'away' : null);
         if (!$side) continue;
         if (!empty($goalEvent['own_goal'])) $side = $side === 'home' ? 'away' : 'home';
@@ -1060,8 +1060,8 @@
                         if (!$rows || !$lineup) return $rows;
                         $subs = collect($lineup['substitutes'] ?? [])->pluck('player')->filter();
                         foreach ($teamEvents->where('type', 'subst') as $event) {
-                            $outName = trim((string) data_get($event, 'player.name', ''));
-                            $inName = trim((string) data_get($event, 'assist.name', ''));
+                            $outName = trim((string) data_get($event, 'player.name', data_get($event, 'player_out.name', '')));
+                            $inName = trim((string) data_get($event, 'assist.name', data_get($event, 'player_in.name', data_get($event, 'substitution.player_in.name', ''))));
                             if ($outName === '' || $inName === '') continue;
                             $incoming = $subs->first(fn ($player) => mb_strtolower(trim((string) ($player['name'] ?? ''))) === mb_strtolower($inName));
                             if (!$incoming) $incoming = ['name' => $inName, 'number' => null, 'pos' => null];
@@ -1084,6 +1084,33 @@
 
                     $homeRows = $applySubstitutions($homeRows, $homeLineup, $homeEvents);
                     $awayRows = $applySubstitutions($awayRows, $awayLineup, $awayEvents);
+
+                    // Carry substitution metadata into the actual lineup lists.
+                    $annotateLineupSubstitutions = static function ($lineup, $teamEvents) {
+                        if (!$lineup) return $lineup;
+                        foreach ($teamEvents->filter(fn ($event) => mb_strtolower((string) ($event['type'] ?? '')) === 'subst') as $event) {
+                            $outName = trim((string) data_get($event, 'player.name', data_get($event, 'player_out.name', '')));
+                            $inName = trim((string) data_get($event, 'assist.name', data_get($event, 'player_in.name', data_get($event, 'substitution.player_in.name', ''))));
+                            if ($outName === '' || $inName === '') continue;
+                            foreach ($lineup['startXI'] ?? [] as $index => $entry) {
+                                if (mb_strtolower(trim((string) data_get($entry, 'player.name', ''))) === mb_strtolower($outName)) {
+                                    $lineup['startXI'][$index]['player']['_substituted_out'] = true;
+                                    $lineup['startXI'][$index]['player']['_substituted_by'] = $inName;
+                                    $lineup['startXI'][$index]['player']['_substitution_minute'] = data_get($event, 'time.elapsed');
+                                }
+                            }
+                            foreach ($lineup['substitutes'] ?? [] as $index => $entry) {
+                                if (mb_strtolower(trim((string) data_get($entry, 'player.name', ''))) === mb_strtolower($inName)) {
+                                    $lineup['substitutes'][$index]['player']['_substituted_in'] = true;
+                                    $lineup['substitutes'][$index]['player']['_replaced_player_name'] = $outName;
+                                    $lineup['substitutes'][$index]['player']['_substitution_minute'] = data_get($event, 'time.elapsed');
+                                }
+                            }
+                        }
+                        return $lineup;
+                    };
+                    $homeLineup = $annotateLineupSubstitutions($homeLineup, $homeEvents);
+                    $awayLineup = $annotateLineupSubstitutions($awayLineup, $awayEvents);
 
                     // Remove players who entered the pitch from the bench after their
                     // player data has been used to place them on the pitch.
@@ -1247,6 +1274,12 @@
                                         </span>
                                         <span class="nm">{{ $pl['name'] ?? 'لاعب' }}
                                             @if(!empty($pl['pos']))<span class="pos">({{ $pl['pos'] }})</span>@endif
+                                            @php $playerGoalCount = $playerGoals($lineupSide, $pl['name'] ?? ''); @endphp
+                                            @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
+                                            @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل كبديل">↻</span>@endif
+                                            @if(!empty($pl['_substituted_out']))<span class="pm-sub-mark" title="خرج بالتبديل">↗</span>@endif
+                                            @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">بدل {{ $pl['_replaced_player_name'] }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
+                                            @if(!empty($pl['_substituted_by']))<small class="pm-replaced">دخل {{ $pl['_substituted_by'] }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
                                         </span>
                                     </div>
                                 @empty
