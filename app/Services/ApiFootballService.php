@@ -121,15 +121,16 @@ class ApiFootballService
                         return false;
                     }
 
-                    // Protect 60% of each API key's daily quota for match details.
-                    // Fixture discovery/import can use at most 40%.
+                    // Keep 25% of each key available for match-detail fallback.
+                    // Fixture discovery/import can use up to 75%, so IDs can be linked
+                    // for today's matches before the details queue is processed.
                     $detailEndpoints = [
                         'fixtures/statistics',
                         'fixtures/events',
                         'fixtures/lineups',
                     ];
                     $isMatchDetailRequest = in_array($endpoint, $detailEndpoints, true);
-                    $fixtureRequestLimit = (int) floor($this->dailyLimit * 0.40);
+                    $fixtureRequestLimit = (int) floor($this->dailyLimit * 0.75);
 
                     if (
                         !$isMatchDetailRequest &&
@@ -508,50 +509,68 @@ class ApiFootballService
     private function getFixturesAroundDate(string $date): array
     {
         try {
-            $center = new \DateTimeImmutable($date);
-        } catch (\Throwable $e) {
+            $center = new \\DateTimeImmutable($date);
+        } catch (\\Throwable $e) {
             return [];
         }
 
         $from = $center->modify('-1 day')->format('Y-m-d');
         $to = $center->modify('+1 day')->format('Y-m-d');
-        $key = "api_football_fixtures_window_v2_{$from}_{$to}";
+        $key = "api_football_fixtures_window_v3_{$from}_{$to}";
 
         if (Cache::has($key)) {
             return Cache::get($key) ?? [];
         }
 
+        // API-Football's date filter is more reliable than a from/to range
+        // for this lookup. Fetch each of the three calendar dates separately
+        // and paginate each date so cup/continental fixtures are not missed.
         $allFixtures = [];
-        $maxPages = 30;
+        $maxPagesPerDate = 10;
 
-        for ($page = 1; $page <= $maxPages; $page++) {
-            if ($this->remainingRequests() <= 0) {
-                Log::warning('API-Football fixture pagination stopped: quota exhausted', [
-                    'from' => $from,
-                    'to' => $to,
+        for ($day = $center->modify('-1 day'); $day <= $center->modify('+1 day'); $day = $day->modify('+1 day')) {
+            $dayString = $day->format('Y-m-d');
+            $dayFixtures = [];
+
+            for ($page = 1; $page <= $maxPagesPerDate; $page++) {
+                if ($this->remainingRequests() <= 0) {
+                    Log::warning('API-Football fixture discovery stopped: no requests remaining', [
+                        'date' => $dayString,
+                        'page' => $page,
+                    ]);
+                    break;
+                }
+
+                $response = $this->requestEndpoint('fixtures', [
+                    'date' => $dayString,
+                    'timezone' => 'Africa/Casablanca',
                     'page' => $page,
                 ]);
-                break;
+
+                if ($response === null || empty($response)) {
+                    break;
+                }
+
+                $dayFixtures = array_merge($dayFixtures, $response);
+                if (count($response) < 20) {
+                    break;
+                }
             }
 
-            $pageFixtures = $this->requestEndpoint('fixtures', [
-                'from' => $from,
-                'to' => $to,
-                'timezone' => 'Africa/Casablanca',
-                'page' => $page,
+            $allFixtures = array_merge($allFixtures, $dayFixtures);
+            Log::info('API-Football fixture date loaded', [
+                'date' => $dayString,
+                'fixtures_loaded' => count($dayFixtures),
             ]);
-
-            if ($pageFixtures === null || empty($pageFixtures)) {
-                break;
-            }
-
-            $allFixtures = array_merge($allFixtures, $pageFixtures);
-
-            // API-Football returns 20 fixtures per page by default.
-            if (count($pageFixtures) < 20) {
-                break;
-            }
         }
+
+        // De-duplicate fixtures in case the provider returns overlapping pages.
+        $unique = [];
+        foreach ($allFixtures as $fixture) {
+            $fixtureId = (int) data_get($fixture, 'fixture.id', 0);
+            if ($fixtureId > 0) $unique[$fixtureId] = $fixture;
+        }
+        $allFixtures = array_values($unique);
 
         if (!empty($allFixtures)) {
             Cache::put($key, $allFixtures, now()->addHours(12));
@@ -561,8 +580,8 @@ class ApiFootballService
             'from' => $from,
             'to' => $to,
             'fixtures_loaded' => count($allFixtures),
-            'pages_limit' => $maxPages,
-            'possibly_truncated' => count($allFixtures) >= ($maxPages * 20),
+            'pages_per_date_limit' => $maxPagesPerDate,
+            'possibly_truncated' => count($allFixtures) >= (3 * $maxPagesPerDate * 20),
         ]);
 
         return $allFixtures;
