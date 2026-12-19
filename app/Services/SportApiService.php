@@ -140,6 +140,9 @@ class SportApiService
             'alahly' => 'alahli',
             'alahlly' => 'alahli',
             'alnassrfc' => 'alnassr',
+            'racingdesantander' => 'racingsantander',
+            'racingclubdesantander' => 'racingsantander',
+            'realracingclubdesantander' => 'racingsantander',
             'ittihadjeddah' => 'alittihad',
             'alittihadjeddah' => 'alittihad',
         ];
