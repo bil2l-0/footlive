@@ -204,7 +204,7 @@ class MatchPageController extends Controller
     {
         $normalize = static function ($value): string {
             $value = mb_strtolower(trim((string) $value));
-            $value = \\Illuminate\\Support\\Str::ascii($value);
+            $value = \Illuminate\Support\Str::ascii($value);
             return preg_replace('/[^a-z0-9]/', '', $value) ?? '';
         };
 
@@ -270,7 +270,7 @@ class MatchPageController extends Controller
                             } else {
                                 Cache::put($cacheKey, false, now()->addMinutes(30));
                             }
-                        } catch (\\Throwable $exception) {
+                        } catch (\Throwable $exception) {
                             Log::notice('Wikipedia player portrait lookup failed', [
                                 'player' => $playerName,
                                 'team' => $teamName,
