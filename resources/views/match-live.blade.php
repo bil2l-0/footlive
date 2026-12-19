@@ -64,22 +64,34 @@
     $lineups = collect($apiData['lineups'] ?? []);
     $events = collect($apiData['events'] ?? []);
 
-    // Split the match timeline into the two teams. Events without a confirmed
-    // team stay in a separate group instead of being incorrectly assigned.
-    $eventBelongsTo = static function ($event, $team) {
-        $eventTeamId = (int) data_get($event, 'team.id', 0);
-        $apiTeamId = (int) ($team->api_team_id ?? 0);
+    // Normalize provider team/player names: providers may append FC/SC or accents.
+    $normalizeEventName = static function ($value) {
+        $value = mb_strtolower(trim((string) $value));
+        $value = \\Illuminate\\Support\\Str::ascii($value);
+        $value = preg_replace('/\\b(football club|soccer club|fc|cf|sc|afc|cfc)\\b/i', ' ', $value) ?? $value;
+        $value = preg_replace('/[^a-z0-9]/', '', $value) ?? '';
+        $aliases = [
+            'mancity' => 'manchestercity', 'manutd' => 'manchesterunited',
+            'manunited' => 'manchesterunited', 'spurs' => 'tottenhamhotspur',
+            'tottenham' => 'tottenhamhotspur', 'wolves' => 'wolverhamptonwanderers',
+            'psg' => 'parissaintgermain', 'internazionale' => 'inter',
+            'intermilan' => 'inter', 'bayernmunchen' => 'bayernmunich',
+            'atletico' => 'atleticomadrid', 'atleticodemadrid' => 'atleticomadrid',
+            'renaissanceberkane' => 'rsberkane',
+            'renaissancesportiveberkane' => 'rsberkane',
+        ];
+        return $aliases[$value] ?? $value;
+    };
 
-        if ($eventTeamId > 0 && $apiTeamId > 0) {
-            return $eventTeamId === $apiTeamId;
-        }
-
+    // Never compare provider IDs: SportAPI and API-Football IDs are unrelated.
+    $eventBelongsTo = static function ($event, $team) use ($normalizeEventName, $h) {
         $eventTeamName = trim((string) data_get($event, 'team.name', ''));
         if (in_array(mb_strtolower($eventTeamName), ['home', 'away'], true)) {
             return mb_strtolower($eventTeamName) === ($team->id === $h->id ? 'home' : 'away');
         }
-        return $eventTeamName !== '' &&
-            mb_strtolower($eventTeamName) === mb_strtolower(trim($team->name));
+        $eventName = $normalizeEventName($eventTeamName);
+        $localName = $normalizeEventName($team->name);
+        return $eventName !== '' && $localName !== '' && $eventName === $localName;
     };
     $eventSortKey = static fn ($event) => ((int) data_get($event, 'time.elapsed', 0) * 1000) + (int) data_get($event, 'time.extra', 0);
     $homeEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $h))->sortBy($eventSortKey)->values();
@@ -1086,21 +1098,23 @@
                     $awayRows = $applySubstitutions($awayRows, $awayLineup, $awayEvents);
 
                     // Carry substitution metadata into the actual lineup lists.
-                    $annotateLineupSubstitutions = static function ($lineup, $teamEvents) {
+                    $annotateLineupSubstitutions = static function ($lineup, $teamEvents) use ($normalizeEventName) {
                         if (!$lineup) return $lineup;
                         foreach ($teamEvents->filter(fn ($event) => mb_strtolower((string) ($event['type'] ?? '')) === 'subst') as $event) {
                             $outName = trim((string) data_get($event, 'player.name', data_get($event, 'player_out.name', '')));
                             $inName = trim((string) data_get($event, 'assist.name', data_get($event, 'player_in.name', data_get($event, 'substitution.player_in.name', ''))));
-                            if ($outName === '' || $inName === '') continue;
+                            $outKey = $normalizeEventName($outName);
+                            $inKey = $normalizeEventName($inName);
+                            if ($outKey === '' || $inKey === '') continue;
                             foreach ($lineup['startXI'] ?? [] as $index => $entry) {
-                                if (mb_strtolower(trim((string) data_get($entry, 'player.name', ''))) === mb_strtolower($outName)) {
+                                if ($normalizeEventName(data_get($entry, 'player.name', '')) === $outKey) {
                                     $lineup['startXI'][$index]['player']['_substituted_out'] = true;
                                     $lineup['startXI'][$index]['player']['_substituted_by'] = $inName;
                                     $lineup['startXI'][$index]['player']['_substitution_minute'] = data_get($event, 'time.elapsed');
                                 }
                             }
                             foreach ($lineup['substitutes'] ?? [] as $index => $entry) {
-                                if (mb_strtolower(trim((string) data_get($entry, 'player.name', ''))) === mb_strtolower($inName)) {
+                                if ($normalizeEventName(data_get($entry, 'player.name', '')) === $inKey) {
                                     $lineup['substitutes'][$index]['player']['_substituted_in'] = true;
                                     $lineup['substitutes'][$index]['player']['_replaced_player_name'] = $outName;
                                     $lineup['substitutes'][$index]['player']['_substitution_minute'] = data_get($event, 'time.elapsed');
