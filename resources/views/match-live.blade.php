@@ -754,24 +754,53 @@
     }
 }
 
-/* Match event columns: home team on the right, away team on the left. */
-.mp-event-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; direction:ltr; }
+/* Match events: both teams stay side by side in the same grid row. */
+.mp-event-columns {
+    position:relative;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    align-items:start;
+    gap:22px;
+    direction:ltr;
+}
+.mp-event-columns::before {
+    content:"";
+    position:absolute;
+    top:58px;
+    bottom:0;
+    left:50%;
+    width:1px;
+    background:linear-gradient(to bottom,rgba(0,230,118,.55),rgba(120,150,200,.12));
+    transform:translateX(-50%);
+    pointer-events:none;
+}
 .mp-event-team { margin:0; min-width:0; direction:rtl; }
-.mp-event-team.home { grid-column:2; }
-.mp-event-team.away { grid-column:1; }
+.mp-event-team.home { grid-column:2; grid-row:1; }
+.mp-event-team.away { grid-column:1; grid-row:1; }
+.mp-event-team-head { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.mp-event-team-head span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.mp-ev {
+    grid-template-columns:42px 25px minmax(0,1fr);
+    gap:5px;
+    padding:8px 0;
+    font-size:clamp(10px,1.05vw,12px);
+}
+.mp-ev .ic { font-size:19px; }
+.mp-ev .goal-ball { width:22px; height:22px; }
+.mp-ev .sub { font-size:clamp(9px,.95vw,11px); line-height:1.35; }
+.mp-ev .who { overflow-wrap:anywhere; }
 .mp-player-out { color:#fb7185; display:block; }
-.mp-player-in { color:#4ade80; display:block; margin-top:4px; }
+.mp-player-in { color:#4ade80; display:block; margin-top:3px; }
 @media (max-width:650px) {
-    /* Keep the first team on the right and the second team on the left on phones too. */
-    .mp-event-columns { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; }
-    .mp-event-team.home { grid-column:2; }
-    .mp-event-team.away { grid-column:1; }
-    .mp-event-team-head { gap:4px; padding:6px 5px; font-size:10px; }
-    .mp-event-team-head img, .mp-event-team-head .ph { width:22px; height:22px; }
-    .mp-ev { grid-template-columns:30px 20px minmax(0,1fr); gap:3px; padding:7px 0; font-size:10px; }
-    .mp-ev .ic { font-size:16px; }
-    .mp-ev .goal-ball { width:19px; height:19px; }
-    .mp-ev .sub { font-size:10px; }
+    .mp-event-columns { gap:12px; }
+    .mp-event-columns::before { top:48px; }
+    .mp-event-team-head { gap:4px; padding:6px 4px; font-size:clamp(9px,2.7vw,11px); }
+    .mp-event-team-head img, .mp-event-team-head .ph { width:21px; height:21px; flex:none; }
+    .mp-ev { grid-template-columns:27px 19px minmax(0,1fr); gap:3px; padding:7px 0; font-size:clamp(8px,2.45vw,10px); }
+    .mp-ev .ic { font-size:15px; }
+    .mp-ev .goal-ball { width:18px; height:18px; }
+    .mp-ev .sub { font-size:clamp(8px,2.2vw,9px); }
+    .mp-event-team-head span { overflow-wrap:anywhere; white-space:normal; }
 }
 </style>
 @endpush
