@@ -204,7 +204,7 @@ class MatchPageController extends Controller
     {
         $normalize = static function ($value): string {
             $value = mb_strtolower(trim((string) $value));
-            $value = \Illuminate\Support\Str::ascii($value);
+            $value = \\Illuminate\\Support\\Str::ascii($value);
             return preg_replace('/[^a-z0-9]/', '', $value) ?? '';
         };
 
@@ -215,89 +215,72 @@ class MatchPageController extends Controller
                 foreach (($lineup[$group] ?? []) as $index => $entry) {
                     $player = $entry['player'] ?? [];
                     $playerName = trim((string) ($player['name'] ?? ''));
-
                     if ($playerName === '' || !empty($player['photo'])) {
                         continue;
                     }
 
-                    $cacheKey = 'wikipedia_player_portrait_v2_' . sha1(
+                    $cacheKey = 'wikipedia_player_portrait_v3_' . sha1(
                         $normalize($playerName) . '|' . $normalize($teamName)
                     );
 
-                    $photo = Cache::remember($cacheKey, now()->addDays(30), function () use ($playerName, $teamName, $normalize) {
+                    // Cache successful portraits for 30 days, but cache misses briefly.
+                    // A temporary Wikipedia timeout must never hide a portrait for a month.
+                    $photo = Cache::get($cacheKey);
+                    if ($photo === null) {
                         try {
-                            // Do not require the team name in the main search: Wikipedia
-                            // article titles often omit club names and the strict query
-                            // was excluding many valid player biographies.
-                            $queries = array_values(array_unique(array_filter([
-                                $playerName . ' footballer',
-                                $playerName . ' football',
-                                $playerName . ($teamName !== '' ? ' ' . $teamName : ''),
-                            ])));
+                            $response = Http::connectTimeout(2)
+                                ->timeout(4)
+                                ->withHeaders(['User-Agent' => 'FootLive/1.0 (player portrait lookup; contact: support.footlive@gmail.com)'])
+                                ->get('https://en.wikipedia.org/w/api.php', [
+                                    'action' => 'query',
+                                    'generator' => 'search',
+                                    'gsrsearch' => $playerName . ' footballer',
+                                    'gsrnamespace' => 0,
+                                    'gsrlimit' => 8,
+                                    'prop' => 'pageimages',
+                                    'piprop' => 'thumbnail',
+                                    'pithumbsize' => 500,
+                                    'format' => 'json',
+                                    'formatversion' => 2,
+                                ]);
 
                             $bestPhoto = null;
                             $bestScore = 0;
-                            $wanted = $normalize($playerName);
-
-                            foreach ($queries as $searchQuery) {
-                                $response = Http::connectTimeout(3)
-                                    ->timeout(6)
-                                    ->withHeaders(['User-Agent' => 'FootLive/1.0 (football player portrait lookup)'])
-                                    ->get('https://en.wikipedia.org/w/api.php', [
-                                        'action' => 'query',
-                                        'generator' => 'search',
-                                        'gsrsearch' => $searchQuery,
-                                        'gsrlimit' => 10,
-                                        'prop' => 'pageimages',
-                                        'piprop' => 'thumbnail',
-                                        'pithumbsize' => 500,
-                                        'format' => 'json',
-                                        'formatversion' => 2,
-                                    ]);
-
-                                if (!$response->successful()) {
-                                    continue;
-                                }
-
+                            if ($response->successful()) {
                                 $pages = data_get($response->json(), 'query.pages', []);
+                                $wanted = $normalize($playerName);
                                 foreach ($pages as $page) {
                                     $title = $normalize($page['title'] ?? '');
                                     $thumbnail = data_get($page, 'thumbnail.source');
-
-                                    if (!$thumbnail || $title === '') {
-                                        continue;
-                                    }
-
+                                    if (!$thumbnail || $title === '') continue;
                                     similar_text($wanted, $title, $score);
                                     if (str_contains($title, $wanted) || str_contains($wanted, $title)) {
                                         $score = max($score, 90);
                                     }
-
                                     if ($score > $bestScore) {
                                         $bestScore = $score;
                                         $bestPhoto = $thumbnail;
                                     }
                                 }
-
-                                // A strong exact-name result is sufficient; otherwise
-                                // try the next broader search phrase.
-                                if ($bestScore >= 90) {
-                                    break;
-                                }
                             }
 
-                            return $bestScore >= 75 ? $bestPhoto : null;
-                        } catch (\Throwable $exception) {
+                            if ($bestPhoto && $bestScore >= 65) {
+                                $photo = $bestPhoto;
+                                Cache::put($cacheKey, $photo, now()->addDays(30));
+                            } else {
+                                Cache::put($cacheKey, false, now()->addMinutes(30));
+                            }
+                        } catch (\\Throwable $exception) {
                             Log::notice('Wikipedia player portrait lookup failed', [
                                 'player' => $playerName,
                                 'team' => $teamName,
                                 'error' => $exception->getMessage(),
                             ]);
-                            return null;
+                            Cache::put($cacheKey, false, now()->addMinutes(10));
                         }
-                    });
+                    }
 
-                    if (!empty($photo)) {
+                    if (is_string($photo) && filter_var($photo, FILTER_VALIDATE_URL)) {
                         $lineup[$group][$index]['player']['photo'] = $photo;
                     }
                 }
