@@ -634,6 +634,9 @@ class ApiFootballService
             'alqadsiah' => 'alqadsiah',
             'elzamalek' => 'zamalek',
             'zamalek' => 'zamalek',
+            'racingdesantander' => 'racingsantander',
+            'racingclubdesantander' => 'racingsantander',
+            'realracingclubdesantander' => 'racingsantander',
             'youngafricans' => 'youngafricans',
 
             'esperancest' => 'esperancetunis',
