@@ -93,7 +93,15 @@ class SyncKoraLiveMatches extends Command
                     $changes['live_minute'] = $data['minute'];
                 }
 
-                if (!empty($data['score'])) {
+                // Do not let KoraLive overwrite scores before kickoff or
+                // compete with API-Football for matches already linked to it.
+                $matchStarted = $match->starts_at && $match->starts_at->lte(now('UTC'));
+                if (
+                    (int) $match->api_fixture_id <= 0 &&
+                    $matchStarted &&
+                    in_array($data['status'] ?? null, ['live', 'finished'], true) &&
+                    !empty($data['score'])
+                ) {
                     $changes['home_score'] = $data['score']['home'];
                     $changes['away_score'] = $data['score']['away'];
                 }
