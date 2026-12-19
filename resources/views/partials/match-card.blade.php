@@ -76,7 +76,7 @@
         {{-- النتيجة أو التوقيت --}}
         <div class="mid" style="direction:ltr;text-align:center;{{ $midStyle }}">
             @if($isLiveOrFinished)
-                {{ $match->home_score ?? '—' }} - {{ $match->away_score ?? '—' }}
+                {{ $match->home_score ?? ($isLive ? 0 : '—') }} - {{ $match->away_score ?? ($isLive ? 0 : '—') }}
             @else
                 {{ $match->starts_at ? $match->starts_at->format('H:i') : '--:--' }}
                 <b style="{{ $vsStyle }}">VS</b>
