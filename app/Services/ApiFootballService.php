@@ -509,8 +509,8 @@ class ApiFootballService
     private function getFixturesAroundDate(string $date): array
     {
         try {
-            $center = new \\DateTimeImmutable($date);
-        } catch (\\Throwable $e) {
+            $center = new \DateTimeImmutable($date);
+        } catch (\Throwable $e) {
             return [];
         }
 
