@@ -113,7 +113,7 @@
     $goalBalls = static fn ($count) => str_repeat('⚽', min(5, max(0, (int) $count)));
     $normalizePlayerName = static function ($name) {
         $name = mb_strtolower(trim((string) $name));
-        $name = \\Illuminate\\Support\\Str::ascii($name);
+        $name = \Illuminate\Support\Str::ascii($name);
         return preg_replace('/[^a-z0-9]/', '', $name) ?? '';
     };
     $playerGoals = static function ($side, $name) use ($goalCountsByPlayer, $normalizePlayerName) {
