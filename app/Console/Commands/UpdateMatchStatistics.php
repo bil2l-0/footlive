@@ -270,9 +270,8 @@ class UpdateMatchStatistics extends Command
 
                 if ($dataset === 'fixture' && is_array($data) && !empty($data)) {
                     Cache::put($fixtureSuccessKey, true, now()->addDays(7));
-                    if (array_key_exists('home_score', $data) && $data['home_score'] !== null) $match->home_score = (int) $data['home_score'];
-                    if (array_key_exists('away_score', $data) && $data['away_score'] !== null) $match->away_score = (int) $data['away_score'];
                     $fixtureStatus = strtoupper((string) ($data['status'] ?? ''));
+                    $previousStatus = $match->status;
                     $newStatus = match ($fixtureStatus) {
                         'FT', 'AET', 'PENS' => 'finished',
                         'LIVE', '1H', '2H', 'HT', 'ET' => 'live',
@@ -282,7 +281,26 @@ class UpdateMatchStatistics extends Command
                         'SUSPENDED' => 'suspended',
                         default => $match->status,
                     };
+
+                    // Initialize 0-0 exactly once when the fixture first becomes live.
+                    if ($previousStatus !== 'live' && $newStatus === 'live') {
+                        $match->home_score = 0;
+                        $match->away_score = 0;
+                    }
+
                     $match->status = $newStatus;
+
+                    // Never accept a provider score before the scheduled kickoff.
+                    // Once started, SportAPI fixture data can update the real score.
+                    $matchStarted = $match->starts_at && $match->starts_at->lte(now('UTC'));
+                    if ($matchStarted && in_array($newStatus, ['live', 'finished'], true)) {
+                        if (array_key_exists('home_score', $data) && $data['home_score'] !== null) {
+                            $match->home_score = (int) $data['home_score'];
+                        }
+                        if (array_key_exists('away_score', $data) && $data['away_score'] !== null) {
+                            $match->away_score = (int) $data['away_score'];
+                        }
+                    }
                     if ($newStatus === 'finished') $match->stream_url = null;
                     if (is_numeric($data['minute'] ?? null)) $match->live_minute = (int) $data['minute'];
                     if ($match->isDirty()) $match->save();
