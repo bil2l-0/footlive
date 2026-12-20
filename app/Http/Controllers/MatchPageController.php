@@ -427,11 +427,11 @@ class MatchPageController extends Controller
                 'type' => $type,
                 'detail' => $detail !== '' ? $detail : $eventName,
                 'comments' => $detail,
+                // match-live explicitly recognizes the canonical home/away
+                // markers, avoiding Arabic/Latin team-name normalization mismatches.
                 'team' => [
                     'id' => $competitorId,
-                    'name' => $competitorId === (int) ($home['id'] ?? 0)
-                        ? ($home['name'] ?? '')
-                        : ($away['name'] ?? ''),
+                    'name' => $competitorId === (int) ($home['id'] ?? 0) ? 'home' : 'away',
                 ],
                 'player' => ['id' => $eventPlayerId, 'name' => $eventPlayer['name'] ?? ''],
                 'assist' => ['id' => $relatedPlayerId, 'name' => $relatedPlayer['name'] ?? ''],
