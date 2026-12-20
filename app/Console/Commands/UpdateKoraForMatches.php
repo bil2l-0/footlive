@@ -73,8 +73,7 @@ class UpdateKoraForMatches extends Command
                 $isFinished = str_contains($statusText, 'finished')
                     || str_contains($statusText, 'انتهت')
                     || in_array($statusShort, ['finished', 'ended', 'انتهت'], true)
-                    || !empty($game['justEnded'])
-;
+                    || !empty($game['justEnded']);
 
                 if ($isFinished) {
                     $match->status = 'finished';
