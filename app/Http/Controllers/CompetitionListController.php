@@ -1,18 +1,21 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\\Http\\Controllers;
 
-use App\Models\Competition;
+use App\\Models\\Competition;
+use Carbon\\Carbon;
 
 class CompetitionListController extends Controller
 {
     public function index()
     {
-        $today = now()->toDateString();
+        // Match dates are stored in UTC, but the website's match day is Morocco time.
+        $dayStart = Carbon::now('Africa/Casablanca')->startOfDay()->utc();
+        $dayEnd = Carbon::now('Africa/Casablanca')->endOfDay()->utc();
 
         $competitions = Competition::where('is_active', true)
-            ->whereHas('matches', fn ($q) => $q->whereDate('starts_at', $today))
-            ->withCount(['matches' => fn ($q) => $q->whereDate('starts_at', $today)])
+            ->whereHas('matches', fn ($q) => $q->whereBetween('starts_at', [$dayStart, $dayEnd]))
+            ->withCount(['matches' => fn ($q) => $q->whereBetween('starts_at', [$dayStart, $dayEnd])])
             ->get()
             ->sortBy(function ($competition) {
                 $name = mb_strtolower($competition->name);
