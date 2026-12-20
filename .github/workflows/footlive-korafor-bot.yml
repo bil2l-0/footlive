@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/link-korafor-matches.cjs'
       - 'app/Services/KoraForService.php'
       - 'app/Console/Commands/UpdateKoraForMatches.php'
       - 'app/Http/Controllers/MatchPageController.php'
