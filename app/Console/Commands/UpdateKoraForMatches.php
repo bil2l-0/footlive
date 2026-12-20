@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Log;
 class UpdateKoraForMatches extends Command
 {
     protected $signature = 'footlive:update-korafor';
-    protected $description = 'Refresh KoraFor data for live matches linked through SirTV player URLs';
+    protected $description = 'Refresh KoraFor live data and confirm full-time status for SirTV-linked matches';
 
     public function handle(KoraForService $koraFor): int
     {
@@ -119,21 +119,6 @@ class UpdateKoraForMatches extends Command
                 $failed++;
                 $this->error("Match {$match->id}: {$e->getMessage()}");
             }
-        }
-
-        // Safety fallback: a live fixture must not remain live indefinitely when its
-        // stream/provider stops responding. Four hours after kickoff is beyond a
-        // normal match including extra time and penalties; close stale live rows.
-        $staleLive = MatchGame::query()
-            ->where('status', 'live')
-            ->whereNotNull('starts_at')
-            ->where('starts_at', '<=', now()->subHours(4))
-            ->get();
-
-        foreach ($staleLive as $staleMatch) {
-            $staleMatch->status = 'finished';
-            $staleMatch->save(); // MatchGame clears stream_url and sets finished_at.
-            $this->warn("MatchGame #{$staleMatch->id}: marked finished by 4-hour safety timeout.");
         }
 
         $this->info("KoraFor: updated {$updated}/{$matches->count()} matches; stale live closed: {$staleLive->count()}; failed: {$failed}.");
