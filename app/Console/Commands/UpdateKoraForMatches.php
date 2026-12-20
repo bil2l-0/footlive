@@ -53,7 +53,7 @@ class UpdateKoraForMatches extends Command
                 if (is_numeric($home)) $match->home_score = (int) $home;
                 if (is_numeric($away)) $match->away_score = (int) $away;
 
-                if (str_contains($statusText, 'finished') || str_contains($statusText, 'انتهت') || in_array($statusShort, ['finished', 'ended', 'انتهت'], true)) {
+                if (str_contains($statusText, 'finished') || str_contains($statusText, 'انتهت') || in_array($statusShort, ['finished', 'ended', 'انتهت'], true) || !empty($game['justEnded']) || ((int) ($game['statusId'] ?? 0) === 8 && (float) ($game['gameTime'] ?? 0) >= 90)) {
                     $match->status = 'finished';
                 }
 
