@@ -16,11 +16,19 @@ class UpdateKoraForMatches extends Command
     {
         $query = MatchGame::query()
             ->whereNotNull('starts_at')
-            ->where('starts_at', '<=', now());
+            ->where('starts_at', '<=', now())
+            ->where('starts_at', '>=', now()->subHours(48))
+            ->where(function ($eligible) {
+                $eligible->whereNotNull('stream_url')
+                    ->orWhereNotNull('korafor_match_id');
+            })
+            ->where(function ($notFinished) {
+                $notFinished->whereNull('status')
+                    ->orWhere('status', '!=', 'finished');
+            });
 
-        // The recurring updater processes live matches only.
-        $query->where('status', 'live');
-
+        // Check every recently started match with a SirTV/KoraFor link,
+        // not only rows whose database status already says "live".
         $matches = $query->orderBy('starts_at')->get();
 
         $updated = 0;
@@ -70,10 +78,20 @@ class UpdateKoraForMatches extends Command
                 if (is_numeric($home)) $match->home_score = (int) $home;
                 if (is_numeric($away)) $match->away_score = (int) $away;
 
-                $isFinished = str_contains($statusText, 'finished')
+                $statusId = (int) data_get($game, 'statusId', 0);
+                $justEnded = data_get($game, 'justEnded', false);
+                $isFinished = $statusId === 3
+                    || str_contains($statusText, 'finished')
+                    || str_contains($statusText, 'full time')
+                    || str_contains($statusText, 'full-time')
+                    || str_contains($statusText, 'match ended')
                     || str_contains($statusText, 'انتهت')
-                    || in_array($statusShort, ['finished', 'ended', 'انتهت'], true)
-                    || !empty($game['justEnded']);
+                    || str_contains($statusText, 'نهاية المباراة')
+                    || in_array($statusShort, ['finished', 'ended', 'ft', 'aet', 'pen', 'after extra time', 'after penalties', 'انتهت'], true)
+                    || $justEnded === true
+                    || $justEnded === 1
+                    || $justEnded === '1'
+                    || $justEnded === 'true';
 
                 if ($isFinished) {
                     $match->status = 'finished';
