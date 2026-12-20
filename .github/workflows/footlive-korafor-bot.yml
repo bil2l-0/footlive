@@ -1,0 +1,42 @@
+name: FootLive KoraFor Live Data Bot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/Services/KoraForService.php'
+      - 'app/Console/Commands/UpdateKoraForMatches.php'
+      - 'app/Http/Controllers/MatchPageController.php'
+      - 'app/Models/MatchGame.php'
+      - 'database/migrations/*korafor*'
+      - 'routes/api.php'
+      - 'routes/console.php'
+      - 'config/services.php'
+      - '.github/workflows/footlive-korafor-bot.yml'
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: footlive-korafor-live-data
+  cancel-in-progress: false
+
+jobs:
+  refresh-live-matches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Run KoraFor live match updater
+        env:
+          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+        run: |
+          test -n "$FOOTLIVE_BOT_TOKEN"
+          curl --fail-with-body --silent --show-error \
+            --retry 3 \
+            --retry-all-errors \
+            --retry-delay 10 \
+            --max-time 240 \
+            --request POST \
+            --header "Authorization: Bearer ${FOOTLIVE_BOT_TOKEN}" \
+            --header "Accept: application/json" \
+            https://footlive.ethiodeploy.xyz/api/bot/run-scheduler
