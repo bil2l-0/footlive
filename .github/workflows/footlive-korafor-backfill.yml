@@ -1,10 +1,7 @@
 name: FootLive KoraFor One-Time Finished Match Backfill
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/korafor-backfill.once'
+  workflow_dispatch:
 
 concurrency:
   group: footlive-korafor-live-data
