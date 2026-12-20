@@ -314,12 +314,9 @@ Route::post('/bot/run-scheduler', function (
             ], 500);
         }
 
-        // Run the two essential jobs explicitly. Calling schedule:run from an
-        // external five-minute heartbeat can legitimately report "No scheduled
-        // commands are ready"; explicit calls guarantee these jobs actually run.
+        // KoraFor replaces the two legacy API polling jobs during this test.
         $jobs = [
-            'footlive:update-statistics',
-            'footlive:import-api-fixtures',
+            'footlive:update-korafor',
         ];
 
         $results = [];
