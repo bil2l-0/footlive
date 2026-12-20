@@ -1491,6 +1491,8 @@ document.addEventListener('DOMContentLoaded', function () {
     let activeTab = 'stats';
 
     function applyTab() {
+        // When the refreshed page confirms full-time, always keep statistics selected.
+        if (document.querySelector('#mp-data.is-finished')) activeTab = 'stats';
         document.querySelectorAll('#mp-data .mp-tab').forEach(function (b) {
             b.classList.toggle('active', b.dataset.tab === activeTab);
         });
