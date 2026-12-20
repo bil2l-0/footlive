@@ -13,7 +13,8 @@ class CompetitionPageController extends Controller
             ->with(['homeTeam', 'awayTeam'])
             ->whereDate('starts_at', $today)
             ->where(function ($query) {
-                $query->where('status', '!=', 'finished')
+                $query->whereNull('status')
+                    ->orWhere('status', '!=', 'finished')
                     ->orWhere(function ($finished) {
                         $finished->where('status', 'finished')
                             ->whereNotNull('finished_at')
