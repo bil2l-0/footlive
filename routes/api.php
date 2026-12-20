@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schema;
 use App\Services\TvsiirMatchImporter;
+use App\Services\TvsiirRemovedMatchMonitor;
 use App\Models\MatchGame;
 
 $authenticateBot = function (Request $request): bool {
@@ -26,6 +27,29 @@ Route::post('/bot/heartbeat', function (Request $request) use ($authenticateBot)
         'message' => 'FootLive bot connected',
         'time' => now()->toIso8601String(),
     ]);
+});
+
+// Monitor TVSiir and remove only upcoming source-owned fixtures that disappeared.
+Route::post('/bot/monitor-tvsiir-removals', function (
+    Request $request,
+    TvsiirRemovedMatchMonitor $monitor
+) use ($authenticateBot) {
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    try {
+        $result = $monitor->monitor();
+        $httpStatus = ($result['status'] ?? '') === 'success' ? 200 : 503;
+        return response()->json($result, $httpStatus);
+    } catch (\Throwable $e) {
+        report($e);
+        return response()->json([
+            'status' => 'error',
+            'deleted' => 0,
+            'message' => 'TVSiir removal monitor failed.',
+        ], 500);
+    }
 });
 
 // Import matches
