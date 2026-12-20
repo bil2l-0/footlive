@@ -24,6 +24,9 @@ class MatchGame extends Model
         'stadium',
         'referee',
         'live_minute',
+        'korafor_match_id',
+        'korafor_data',
+        'korafor_updated_at',
     ];
 
     protected $casts = [
@@ -31,6 +34,9 @@ class MatchGame extends Model
         'api_fixture_id' => 'integer',
         'sportapi_fixture_id' => 'integer',
         'live_minute' => 'integer',
+        'korafor_match_id' => 'integer',
+        'korafor_data' => 'array',
+        'korafor_updated_at' => 'datetime',
     ];
 
     /**
