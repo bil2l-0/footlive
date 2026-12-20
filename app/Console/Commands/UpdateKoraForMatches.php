@@ -22,6 +22,7 @@ class UpdateKoraForMatches extends Command
             ->get();
 
         $updated = 0;
+        $failed = 0;
         foreach ($matches as $match) {
             $gameId = $koraFor->gameIdFromSirTvUrl($match->stream_url);
             if (!$gameId) {
@@ -66,11 +67,12 @@ class UpdateKoraForMatches extends Command
                     'korafor_match_id' => $gameId,
                     'error' => $e->getMessage(),
                 ]);
+                $failed++;
                 $this->error("Match {$match->id}: {$e->getMessage()}");
             }
         }
 
-        $this->info("KoraFor updated {$updated}/{$matches->count()} live matches.");
-        return self::SUCCESS;
+        $this->info("KoraFor updated {$updated}/{$matches->count()} live matches; failed: {$failed}.");
+        return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
