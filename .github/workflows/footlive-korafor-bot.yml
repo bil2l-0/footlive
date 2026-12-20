@@ -43,7 +43,7 @@ jobs:
           printf '%s\n' "$response"
 
           output="$(printf '%s' "$response" | jq -r '.jobs["footlive:update-korafor"].output // ""')"
-          match_ids="$(printf '%s\n' "$output" | grep -oE 'MatchGame #[0-9]+' | awk '{print $2}' | sort -u || true)"
+          match_ids="$(printf '%s\n' "$output" | grep -oE 'MatchGame #[0-9]+' | sed 's/.*#//' | sort -u || true)"
 
           for match_id in $match_ids; do
             http_code="$(curl --location --silent --show-error --output /dev/null \
