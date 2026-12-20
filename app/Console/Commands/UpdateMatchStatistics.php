@@ -103,9 +103,9 @@ class UpdateMatchStatistics extends Command
             }
             $this->info("Matches with updated results/status: {$synced}");
 
-            // 3. إنهاء المباريات المباشرة غير المرتبطة بالـ API بعد مدة اللعب القصوى.
-            // هذا الفحص محلي ولا يستهلك أي API Requests.
-            $autoFinished = $this->finishUnlinkedOverdueMatches();
+            // Do not infer full-time from elapsed wall-clock time.
+            // Only an explicit finished status from a match-data provider may end a match.
+            $autoFinished = 0;
 
             // Clean up old finished matches that still have a saved player URL.
             $clearedFinishedStreams = $this->clearFinishedMatchStreams();
@@ -653,23 +653,6 @@ class UpdateMatchStatistics extends Command
      * نعتمد 145 دقيقة من وقت البداية كحد احتياطي لتغطية الوقت الأصلي
      * والاستراحة والوقت الإضافي والتوقفات، دون استهلاك API Requests.
      */
-    private function finishUnlinkedOverdueMatches(): int
-    {
-        $cutoff = now('Africa/Casablanca')
-            ->subMinutes(145)
-            ->utc();
-
-        return MatchGame::where('status', 'live')
-            ->whereNull('api_fixture_id')
-            ->whereNull('sportapi_fixture_id')
-            ->whereNotNull('starts_at')
-            ->where('starts_at', '<=', $cutoff)
-            ->update([
-                'status' => 'finished',
-                'updated_at' => now(),
-            ]);
-    }
-
     /**
      * إزالة روابط البث القديمة من جميع المباريات المنتهية.
      */
