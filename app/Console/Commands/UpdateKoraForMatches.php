@@ -9,20 +9,38 @@ use Illuminate\Support\Facades\Log;
 
 class UpdateKoraForMatches extends Command
 {
-    protected $signature = 'footlive:update-korafor';
+    protected $signature = 'footlive:update-korafor {--backfill : Include previously finished matches that have not been imported yet}';
     protected $description = 'Refresh KoraFor data for live matches linked through SirTV player URLs';
 
     public function handle(KoraForService $koraFor): int
     {
-        $matches = MatchGame::query()
-            ->where('status', '!=', 'finished')
-            ->where(function ($query) {
-                $query->where('status', 'live')
-                    ->orWhereNotNull('korafor_match_id');
-            })
+        $query = MatchGame::query()
             ->whereNotNull('starts_at')
-            ->where('starts_at', '<=', now())
-            ->get();
+            ->where('starts_at', '<=', now());
+
+        if ($this->option('backfill')) {
+            // One-time recovery: include old finished and live matches only when
+            // KoraFor has not successfully populated them yet. A stream URL may
+            // already contain the KoraFor game ID even when the linker missed it.
+            $query->whereIn('status', ['live', 'finished'])
+                ->where(function ($matches) {
+                    $matches->whereNotNull('korafor_match_id')
+                        ->orWhereNotNull('stream_url');
+                })
+                ->where(function ($matches) {
+                    $matches->whereNull('korafor_updated_at')
+                        ->orWhereNull('korafor_data');
+                });
+        } else {
+            // Normal recurring mode remains limited to active/uncompleted matches.
+            $query->where('status', '!=', 'finished')
+                ->where(function ($matches) {
+                    $matches->where('status', 'live')
+                        ->orWhereNotNull('korafor_match_id');
+                });
+        }
+
+        $matches = $query->orderBy('starts_at')->get();
 
         $updated = 0;
         $failed = 0;
@@ -105,7 +123,8 @@ class UpdateKoraForMatches extends Command
             }
         }
 
-        $this->info("KoraFor updated {$updated}/{$matches->count()} live matches; failed: {$failed}.");
+        $mode = $this->option('backfill') ? 'backfill' : 'live';
+        $this->info("KoraFor {$mode}: updated {$updated}/{$matches->count()} matches; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
