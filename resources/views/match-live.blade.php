@@ -182,7 +182,10 @@
     $isLive = $hasStream && $kickoffReached && !$isFinished;
     $isReady = $hasStream && !$kickoffReached && !$isFinished;
 
-    if ($isReady) {
+    if ($isFinished) {
+        $statusText = 'انتهت المباراة';
+        $statusClass = 'is-finished';
+    } elseif ($isReady) {
         $statusText = 'البث جاهز · تبدأ قريباً';
         $statusClass = 'is-ready';
     } elseif ($isLive) {
@@ -191,9 +194,6 @@
     } elseif ($isScheduled) {
         $statusText = 'لم تبدأ بعد';
         $statusClass = 'is-scheduled';
-    } elseif ($isFinished) {
-        $statusText = 'انتهت المباراة';
-        $statusClass = 'is-finished';
     } elseif (in_array($status, ['postponed', 'pst'], true)) {
         $statusText = 'مؤجلة';
         $statusClass = 'is-unknown';
