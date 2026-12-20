@@ -54,25 +54,20 @@ class UpdateMatchStatistics extends Command
                 $linked = $this->linkMissingFixtures($api);
             }
 
-            // Start the SportAPI daily cycle only one hour before the first match in Morocco time.
-            // Do not consume SportAPI requests at midnight when the day's matches are still many hours away.
+            // Start SportAPI immediately. Fixture IDs are already discovered for today's
+            // matches, so delaying all details until one hour before the first kickoff
+            // can leave results/events/lineups idle even when the provider has data.
             $sportTimezone = 'Africa/Casablanca';
             $sportDayStart = now($sportTimezone)->copy()->startOfDay()->utc();
             $sportDayEnd = now($sportTimezone)->copy()->endOfDay()->utc();
-            $sportDailyMatches = MatchGame::whereBetween('starts_at', [$sportDayStart, $sportDayEnd])
+            $sportApiCycleStarted = $sportApi->isConfigured();
+            $sportDailyMatches = MatchGame::whereBetween('starts_at', [
+                    now($sportTimezone)->copy()->subDay()->startOfDay()->utc(),
+                    $sportDayEnd,
+                ])
                 ->whereIn('status', ['scheduled', 'live', 'finished'])
                 ->orderBy('starts_at')
                 ->get();
-            $firstKickoff = $sportDailyMatches->first()?->starts_at;
-            $sportApiCycleStarted = $firstKickoff
-                ? now('UTC')->greaterThanOrEqualTo($firstKickoff->copy()->subHour())
-                : false;
-
-            if (!$sportApiCycleStarted) {
-                $this->info($firstKickoff
-                    ? 'SportAPI daily cycle waiting until one hour before first kickoff: ' . $firstKickoff->timezone($sportTimezone)->format('Y-m-d H:i')
-                    : 'No scheduled matches today; SportAPI daily cycle is idle.');
-            }
 
             $sportApiLinked = ($sportApi->isConfigured() && $sportApiCycleStarted)
                 ? $this->linkMissingSportApiFixtures($sportApi)
@@ -122,13 +117,19 @@ class UpdateMatchStatistics extends Command
             $timezone = 'Africa/Casablanca';
             $dayStart = now($timezone)->startOfDay()->utc();
             $dayEnd = now($timezone)->endOfDay()->utc();
-            $dailyMatches = MatchGame::whereBetween('starts_at', [$dayStart, $dayEnd])
+            $dailyMatches = MatchGame::whereBetween('starts_at', [
+                    now($timezone)->copy()->subDay()->startOfDay()->utc(),
+                    $dayEnd,
+                ])
                 ->orderBy('starts_at')->get();
 
             $liveMatches = $dailyMatches->filter(function (MatchGame $match) {
                 if (((int) $match->sportapi_fixture_id <= 0 && (int) $match->api_fixture_id <= 0) || !$match->starts_at) return false;
+                // Include matches from the last 24 hours so completed fixtures can
+                // still receive final scores, events and statistics when providers
+                // publish their data late or the earlier bot cycle missed them.
                 return $match->status === 'live' ||
-                    ($match->starts_at->lte(now('UTC')) && $match->starts_at->gte(now('UTC')->subHours(4)));
+                    ($match->starts_at->lte(now('UTC')) && $match->starts_at->gte(now('UTC')->subHours(24)));
             })->values();
 
             $remaining = $sportApiCycleStarted ? $sportApi->remainingRequests() : 0;
@@ -312,7 +313,7 @@ class UpdateMatchStatistics extends Command
             // Check lineups once published; retry only every 15 minutes until available.
             // Keep checking recent finished matches too: SportAPI may publish
             // historical lineups up to about an hour after the final whistle.
-            $lineupWindowStart = now('UTC')->copy()->subHours(5);
+            $lineupWindowStart = now('UTC')->copy()->subHours(24);
             $lineupWindowEnd = now('UTC')->copy()->addHours(12);
             $lineupMatches = MatchGame::where(function ($query) {
                 $query->where(function ($ids) {
@@ -537,13 +538,13 @@ class UpdateMatchStatistics extends Command
      */
     private function linkMissingSportApiFixtures(SportApiService $sportApi): int
     {
-        $start = now('Africa/Casablanca')->startOfDay()->utc();
+        $start = now('Africa/Casablanca')->subDay()->startOfDay()->utc();
         $end = now('Africa/Casablanca')->endOfDay()->utc();
         $matches = MatchGame::with(['homeTeam', 'awayTeam', 'competition'])
             ->where(function ($query) {
                 $query->whereNull('sportapi_fixture_id')->orWhere('sportapi_fixture_id', 0);
             })
-            ->whereIn('status', ['scheduled', 'live'])
+            ->whereIn('status', ['scheduled', 'live', 'finished'])
             ->whereBetween('starts_at', [$start, $end])
             ->orderBy('starts_at')
             ->get();
