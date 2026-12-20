@@ -347,19 +347,38 @@ class MatchPageController extends Controller
             $source = $competitor['lineups'] ?? [];
             $starting = [];
             $substitutes = [];
+
             foreach (($source['members'] ?? []) as $entry) {
                 $memberId = (int) ($entry['id'] ?? 0);
                 $identity = $members->get($memberId, []);
-                $row = ['player' => [
+                $athleteId = (int) ($identity['athleteId'] ?? 0);
+                $imageVersion = max(1, (int) ($identity['imageVersion'] ?? 1));
+                $yard = $entry['yardFormation'] ?? [];
+                $grid = !empty($yard['line']) && !empty($yard['fieldPosition'])
+                    ? ((int) $yard['line'] . ':' . (int) $yard['fieldPosition'])
+                    : null;
+
+                $player = [
                     'id' => $memberId,
-                    'name' => $identity['name'] ?? ($entry['name'] ?? 'غير معروف'),
+                    'name' => $identity['name'] ?? ($entry['name'] ?? ''),
                     'number' => $identity['jerseyNumber'] ?? null,
                     'pos' => data_get($entry, 'formation.shortName', data_get($entry, 'position.shortName')),
-                    'photo' => null,
-                ]];
-                if ((int) ($entry['status'] ?? 0) === 1) $starting[] = $row;
-                elseif ((int) ($entry['status'] ?? 0) === 2) $substitutes[] = $row;
+                    'grid' => $grid,
+                    'photo' => $athleteId > 0
+                        ? "https://imagecache.365scores.com/image/upload/f_png,w_128,h_128,c_limit/v{$imageVersion}/Athletes/{$athleteId}"
+                        : null,
+                    'rating' => $entry['ranking'] ?? null,
+                    'statistics' => $entry['stats'] ?? [],
+                ];
+
+                $row = ['player' => $player];
+                if ((int) ($entry['status'] ?? 0) === 1) {
+                    $starting[] = $row;
+                } elseif ((int) ($entry['status'] ?? 0) === 2) {
+                    $substitutes[] = $row;
+                }
             }
+
             $lineups[] = [
                 'team' => ['id' => $competitor['id'] ?? null, 'name' => $competitor['name'] ?? ''],
                 'formation' => $source['formation'] ?? null,
@@ -371,28 +390,55 @@ class MatchPageController extends Controller
         $events = [];
         foreach (($game['events'] ?? []) as $event) {
             $competitorId = (int) ($event['competitorId'] ?? 0);
-            $eventName = trim((string) data_get($event, 'eventType.name', ''));
-            $lower = mb_strtolower($eventName);
+            $eventType = $event['eventType'] ?? [];
+            $eventName = trim((string) ($eventType['name'] ?? ''));
+            $subTypeName = trim((string) ($eventType['subTypeName'] ?? ''));
+            $detail = trim($eventName . ($subTypeName !== '' ? ' - ' . $subTypeName : ''));
+            $eventTypeId = (int) ($eventType['id'] ?? 0);
+            $lower = mb_strtolower($detail);
+
             $type = 'other';
-            if (str_contains($lower, 'هدف') || str_contains($lower, 'goal')) $type = 'Goal';
-            elseif (str_contains($lower, 'بطاقة') || str_contains($lower, 'yellow') || str_contains($lower, 'red')) $type = 'Card';
-            elseif (str_contains($lower, 'تبديل') || str_contains($lower, 'substitution')) $type = 'subst';
+            if ($eventTypeId === 1 || str_contains($lower, 'هدف') || str_contains($lower, 'goal')) $type = 'Goal';
+            elseif ($eventTypeId === 2 || str_contains($lower, 'بطاقة صفراء') || str_contains($lower, 'yellow')) $type = 'Card';
+            elseif ($eventTypeId === 3 || str_contains($lower, 'بطاقة حمراء') || str_contains($lower, 'red')) $type = 'Card';
+            elseif ($eventTypeId === 1000 || str_contains($lower, 'تبديل') || str_contains($lower, 'substitution')) $type = 'subst';
 
             $playerId = (int) ($event['playerId'] ?? 0);
             $player = $members->get($playerId, []);
+            $extraPlayerId = (int) data_get($event, 'extraPlayers.0', 0);
+            $extraPlayer = $members->get($extraPlayerId, []);
+
+            $isPenalty = str_contains($lower, 'جزاء') || str_contains($lower, 'penalty');
+            $isOwnGoal = str_contains($lower, 'عكسي') || str_contains($lower, 'own goal');
+
             $events[] = [
-                'time' => ['elapsed' => (int) ($event['gameTime'] ?? 0), 'extra' => (int) ($event['addedTime'] ?? 0)],
+                'time' => [
+                    'elapsed' => (int) ($event['gameTime'] ?? 0),
+                    'extra' => (int) ($event['addedTime'] ?? 0),
+                ],
                 'type' => $type,
-                'detail' => $eventName,
-                'comments' => $eventName,
-                'team' => ['id' => $competitorId, 'name' => $competitorId === (int) ($home['id'] ?? 0) ? ($home['name'] ?? '') : ($away['name'] ?? '')],
+                'detail' => $detail !== '' ? $detail : $eventName,
+                'comments' => $detail,
+                'team' => [
+                    'id' => $competitorId,
+                    'name' => $competitorId === (int) ($home['id'] ?? 0)
+                        ? ($home['name'] ?? '')
+                        : ($away['name'] ?? ''),
+                ],
                 'player' => ['id' => $playerId, 'name' => $player['name'] ?? ''],
-                'assist' => ['name' => ''],
+                // KoraFor puts the paired player ID in extraPlayers. For a
+                // substitution this is the incoming player; for a goal it may be the assist.
+                'assist' => ['id' => $extraPlayerId, 'name' => $extraPlayer['name'] ?? ''],
+                'card' => $eventTypeId === 3 || str_contains($lower, 'حمراء') || str_contains($lower, 'red') ? 'Red' : 'Yellow',
+                'penalty' => $isPenalty,
+                'own_goal' => $isOwnGoal,
             ];
         }
 
         $minute = $game['gameTime'] ?? null;
         return [
+            // The supplied KoraFor game payload contains individual player stats,
+            // not match-level team statistics. Do not fabricate team totals.
             'statistics' => [],
             'lineups' => $lineups,
             'events' => $events,
@@ -400,7 +446,10 @@ class MatchPageController extends Controller
                 'league' => ['name' => $game['competitionDisplayName'] ?? null],
                 'venue' => ['name' => data_get($game, 'venue.name')],
                 'referee' => data_get($game, 'officials.0.name'),
-                'status' => ['long' => $game['statusText'] ?? '', 'elapsed' => is_numeric($minute) ? (int) $minute : null],
+                'status' => [
+                    'long' => $game['statusText'] ?? '',
+                    'elapsed' => is_numeric($minute) ? (int) $minute : null,
+                ],
             ],
         ];
     }
