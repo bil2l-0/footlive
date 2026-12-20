@@ -435,11 +435,67 @@ class MatchPageController extends Controller
             ];
         }
 
+        // KoraFor supplies player-level statistics inside each lineup entry.
+        // Aggregate only additive metrics; possession and corners stay unavailable
+        // because this game response does not provide those team-level values.
+        $buildTeamStats = function (array $competitor) use ($events): array {
+            $totals = [];
+            $completedPasses = 0;
+            $attemptedPasses = 0;
+            $statNames = [
+                3 => 'Total Shots',
+                4 => 'Shots on Goal',
+                5 => 'Shots off Goal',
+                23 => 'Goalkeeper Saves',
+                39 => 'Tackles',
+                42 => 'Fouls',
+            ];
+
+            foreach (($competitor['lineups']['members'] ?? []) as $member) {
+                foreach (($member['stats'] ?? []) as $stat) {
+                    $typeId = (int) ($stat['type'] ?? 0);
+                    $value = trim((string) ($stat['value'] ?? ''));
+                    if (isset($statNames[$typeId]) && is_numeric($value)) {
+                        $key = $statNames[$typeId];
+                        $totals[$key] = ($totals[$key] ?? 0) + (float) $value;
+                    }
+
+                    if ($typeId === 19 && preg_match('/^(\\d+)\\s*\\/\\s*(\\d+)/', $value, $parts)) {
+                        $completedPasses += (int) $parts[1];
+                        $attemptedPasses += (int) $parts[2];
+                    }
+                }
+            }
+
+            $competitorId = (int) ($competitor['id'] ?? 0);
+            $yellow = 0;
+            $red = 0;
+            foreach ($events as $event) {
+                if ((int) ($event['team']['id'] ?? 0) !== $competitorId || ($event['type'] ?? '') !== 'Card') continue;
+                if (($event['card'] ?? '') === 'Red') $red++;
+                else $yellow++;
+            }
+            if ($yellow > 0) $totals['Yellow Cards'] = $yellow;
+            if ($red > 0) $totals['Red Cards'] = $red;
+            if ($attemptedPasses > 0) {
+                $totals['Total passes'] = $attemptedPasses;
+                $totals['Passes %'] = round(($completedPasses / $attemptedPasses) * 100);
+            }
+
+            return collect($totals)->map(fn ($value, $type) => [
+                'type' => $type,
+                'value' => (string) (is_float($value) && floor($value) === $value ? (int) $value : $value),
+            ])->values()->all();
+        };
+
+        $statistics = [
+            ['team' => ['id' => $home['id'] ?? null, 'name' => $home['name'] ?? ''], 'statistics' => $buildTeamStats($home)],
+            ['team' => ['id' => $away['id'] ?? null, 'name' => $away['name'] ?? ''], 'statistics' => $buildTeamStats($away)],
+        ];
+
         $minute = $game['gameTime'] ?? null;
         return [
-            // The supplied KoraFor game payload contains individual player stats,
-            // not match-level team statistics. Do not fabricate team totals.
-            'statistics' => [],
+            'statistics' => $statistics,
             'lineups' => $lineups,
             'events' => $events,
             'fixture' => [
