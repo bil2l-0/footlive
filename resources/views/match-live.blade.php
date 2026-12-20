@@ -337,17 +337,20 @@
     direction: ltr;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     grid-template-areas: "home center away";
-    align-items: center;
+    /* The row grows with the goalscorer list; team content stays anchored at the top. */
+    align-items: stretch;
     gap: 14px;
 }
 .mp-team {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
+    align-self: stretch;
     text-align: center;
     gap: 8px;
     min-width: 0;
+    padding: 8px 4px 6px;
     font-weight: 900;
     font-size: clamp(15px, 1.8vw, 21px);
 }
@@ -385,7 +388,7 @@
     background: var(--mp-card-2);
     font-size: 28px;
 }
-.mp-center { text-align: center; }
+.mp-center { text-align: center; align-self: center; }
 .mp-score.is-vs {
     font-style: italic;
     color: var(--mp-green);
@@ -694,7 +697,7 @@
     .mp-pitch-head { font-size: 12px; }
 }
 
-.mp-goal-scorers { display:flex; flex-direction:column; align-items:center; gap:2px; max-width:100%; color:#cbd5e1; font-size:clamp(8px,1vw,10px); font-weight:600; line-height:1.2; }
+.mp-goal-scorers { display:flex; flex-direction:column; align-items:center; gap:3px; width:100%; max-width:100%; margin-top:2px; color:#cbd5e1; font-size:clamp(8px,1vw,10px); font-weight:600; line-height:1.25; }
 .mp-goal-scorers span { overflow-wrap:anywhere; }
 .mp-goal-scorers b { color:#4ade80; white-space:nowrap; font-size:10px; }
 .pm-sub-mark { display:inline-grid; place-items:center; width:13px; height:13px; margin-inline-start:2px; border-radius:50%; background:#16a34a; color:#fff; font-size:11px; line-height:1; vertical-align:middle; }
@@ -758,7 +761,7 @@
 @media (max-width: 800px) {
     .mp-score-row { grid-template-columns: 1fr auto 1fr; gap: 6px; }
     .mp-team { flex-direction: column; text-align: center; gap: 8px; }
-    .mp-team.away, .mp-team.home { flex-direction: column; justify-content: center; }
+    .mp-team.away, .mp-team.home { flex-direction: column; justify-content: flex-start; }
     .mp-panel-head { grid-template-columns: 1fr; text-align: center; }
     .mp-panel-head .mp-mini-team { display: none; }
     .mp-panel-title { justify-content: center; }
