@@ -164,10 +164,21 @@
     $liveStatuses = ['live', '1h', '2h', 'ht', 'et', 'bt', 'p', 'live (in play)'];
     $finishedStatuses = ['finished', 'ft', 'aet', 'pen', 'after extra time', 'after penalties'];
 
+    // KoraFor full-time is authoritative even if the scheduled bot missed this fixture.
+    $koraGame = data_get($match->korafor_data, 'game', []);
+    $koraStatusId = (int) data_get($koraGame, 'statusId', 0);
+    $koraStatusText = mb_strtolower((string) data_get($koraGame, 'statusText', ''));
+    $koraShortStatus = mb_strtolower((string) data_get($koraGame, 'shortStatusText', ''));
+    $koraFinished = $koraStatusId === 3
+        || str_contains($koraStatusText, 'انتهت')
+        || str_contains($koraStatusText, 'نهاية المباراة')
+        || str_contains($koraStatusText, 'finished')
+        || str_contains($koraStatusText, 'full time')
+        || in_array($koraShortStatus, ['ft', 'finished', 'ended', 'انتهت'], true);
     $hasStream = !empty($match->stream_url);
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isScheduled = in_array($status, $scheduledStatuses, true);
-    $isFinished = in_array($status, $finishedStatuses, true);
+    $isFinished = in_array($status, $finishedStatuses, true) || $koraFinished;
     $isLive = $hasStream && $kickoffReached && !$isFinished;
     $isReady = $hasStream && !$kickoffReached && !$isFinished;
 
