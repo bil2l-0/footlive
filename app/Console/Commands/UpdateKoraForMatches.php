@@ -15,7 +15,11 @@ class UpdateKoraForMatches extends Command
     public function handle(KoraForService $koraFor): int
     {
         $matches = MatchGame::query()
-            ->where('status', 'live')
+            ->where('status', '!=', 'finished')
+            ->where(function ($query) {
+                $query->where('status', 'live')
+                    ->orWhereNotNull('korafor_match_id');
+            })
             ->whereNotNull('starts_at')
             ->where('starts_at', '<=', now())
             ->get();
@@ -55,8 +59,24 @@ class UpdateKoraForMatches extends Command
                 if (is_numeric($home)) $match->home_score = (int) $home;
                 if (is_numeric($away)) $match->away_score = (int) $away;
 
-                if (str_contains($statusText, 'finished') || str_contains($statusText, 'انتهت') || in_array($statusShort, ['finished', 'ended', 'انتهت'], true) || !empty($game['justEnded']) || ((int) ($game['statusId'] ?? 0) === 8 && (float) ($game['gameTime'] ?? 0) >= 90)) {
+                $isFinished = str_contains($statusText, 'finished')
+                    || str_contains($statusText, 'انتهت')
+                    || in_array($statusShort, ['finished', 'ended', 'انتهت'], true)
+                    || !empty($game['justEnded'])
+                    || ((int) ($game['statusId'] ?? 0) === 8 && (float) ($game['gameTime'] ?? 0) >= 90);
+
+                if ($isFinished) {
                     $match->status = 'finished';
+                } elseif (
+                    (is_numeric($minute) && (float) $minute > 0)
+                    || str_contains($statusText, 'الشوط')
+                    || str_contains($statusText, 'مباشر')
+                    || str_contains($statusText, 'استراحة')
+                    || str_contains($statusText, 'وقت إضافي')
+                    || str_contains($statusText, 'ركلات الترجيح')
+                    || in_array($statusShort, ['live', 'ht', '1h', '2h', 'et', 'pen'], true)
+                ) {
+                    $match->status = 'live';
                 }
 
                 $match->save();
