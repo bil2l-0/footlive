@@ -145,22 +145,27 @@ Route::post('/bot/save-stream', function (
     $host = strtolower($parsed['host'] ?? '');
     $path = $parsed['path'] ?? '';
 
-    if (
-        !preg_match('/(^|\.)((sirtv\.info)|(siiir\.online)|(sirtv\.top))$/i', $host) ||
-        $path !== '/playerv5.php'
-    ) {
+    $approvedHost = preg_match('/(^|\\.)((sirtv\\.info)|(siiir\\.online)|(sirtv\\.top))$/i', $host);
+    $playerPath = $path === '/playerv5.php';
+    $hardPath = preg_match('/^\\/hard\\/[a-z0-9_-]+\\.html$/i', $path);
+
+    if (!$approvedHost || (!$playerPath && !$hardPath)) {
         return response()->json([
             'status' => 'error',
-            'message' => 'Stream URL is not from the approved provider.',
+            'message' => 'Stream URL is not from the approved SirTV player.',
         ], 422);
     }
 
     parse_str($parsed['query'] ?? '', $params);
 
-    if (empty($params['match']) || empty($params['key'])) {
+    if (
+        empty($params['match']) ||
+        !ctype_digit((string) $params['match']) ||
+        ($playerPath && empty($params['key']))
+    ) {
         return response()->json([
             'status' => 'error',
-            'message' => 'Stream URL is incomplete.',
+            'message' => 'Stream URL is incomplete or has no valid KoraFor match ID.',
         ], 422);
     }
 
