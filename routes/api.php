@@ -294,6 +294,62 @@ Route::post('/bot/update-match-statuses', function (
     ]);
 });
 
+
+// Return all LIVE FootLive matches so the KoraFor linker can match them
+// directly against SirTV's public match cards (including cards without a stream URL).
+Route::get('/bot/korafor-candidates', function (Request $request) use ($authenticateBot) {
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $matches = MatchGame::query()
+        ->with(['homeTeam', 'awayTeam'])
+        ->where('status', 'live')
+        ->whereNotNull('starts_at')
+        ->where('starts_at', '<=', now())
+        ->orderBy('starts_at')
+        ->get();
+
+    return response()->json([
+        'status' => 'success',
+        'count' => $matches->count(),
+        'matches' => $matches->map(fn ($match) => [
+            'match_game_id' => $match->id,
+            'home_team_name' => $match->homeTeam?->name,
+            'away_team_name' => $match->awayTeam?->name,
+            'home_team_logo' => $match->homeTeam?->logo,
+            'away_team_logo' => $match->awayTeam?->logo,
+            'korafor_match_id' => $match->korafor_match_id,
+        ])->values(),
+    ]);
+});
+
+// Save the exact KoraFor ID exposed by the matching SirTV card (?m=...).
+Route::post('/bot/save-korafor-id', function (Request $request) use ($authenticateBot) {
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $data = $request->validate([
+        'match_game_id' => ['required', 'integer', 'min:1'],
+        'korafor_match_id' => ['required', 'integer', 'min:1'],
+    ]);
+
+    $match = MatchGame::findOrFail($data['match_game_id']);
+    if ($match->status !== 'live') {
+        return response()->json(['status' => 'skipped', 'message' => 'Match is not live.'], 409);
+    }
+
+    $match->korafor_match_id = $data['korafor_match_id'];
+    $match->save();
+
+    return response()->json([
+        'status' => 'success',
+        'match_game_id' => $match->id,
+        'korafor_match_id' => $match->korafor_match_id,
+    ]);
+});
+
 // Run Laravel Scheduler from GitHub Actions
 Route::post('/bot/run-scheduler', function (
     Request $request
