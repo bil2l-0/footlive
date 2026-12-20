@@ -43,6 +43,7 @@ jobs:
         run: npx puppeteer browsers install chrome
 
       - name: Link all live FootLive matches to SirTV KoraFor IDs
+        continue-on-error: true
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: node scripts/link-korafor-matches.cjs
