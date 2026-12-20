@@ -41,7 +41,7 @@ class UpdateKoraForMatches extends Command
                 // not by /game/{id} (which contains player-level stats only).
                 try {
                     $payload['stats'] = $koraFor->fetchStatistics($gameId);
-                } catch (\\Throwable $statsError) {
+                } catch (\Throwable $statsError) {
                     Log::notice('KoraFor match statistics fetch failed', [
                         'match_id' => $match->id,
                         'korafor_match_id' => $gameId,
