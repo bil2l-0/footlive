@@ -16,7 +16,6 @@ class UpdateKoraForMatches extends Command
     {
         $matches = MatchGame::query()
             ->where('status', 'live')
-            ->whereNotNull('stream_url')
             ->whereNotNull('starts_at')
             ->where('starts_at', '<=', now())
             ->get();
@@ -24,7 +23,9 @@ class UpdateKoraForMatches extends Command
         $updated = 0;
         $failed = 0;
         foreach ($matches as $match) {
-            $gameId = $koraFor->gameIdFromSirTvUrl($match->stream_url);
+            $gameId = $match->korafor_match_id
+                ? (int) $match->korafor_match_id
+                : $koraFor->gameIdFromSirTvUrl($match->stream_url);
             if (!$gameId) {
                 $this->warn("Match {$match->id}: SirTV URL has no valid match parameter.");
                 continue;
