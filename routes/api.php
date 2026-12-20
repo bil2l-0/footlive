@@ -223,6 +223,20 @@ Route::post('/bot/update-match-statuses', function (
 
     $now = now();
 
+    // Close stale LIVE matches from previous Casablanca calendar days.
+    // Compare against today's local midnight converted to UTC because starts_at
+    // is stored in UTC. Keep scores, events, lineups and statistics untouched.
+    $todayStartUtc = now('Africa/Casablanca')->startOfDay()->utc();
+
+    $autoFinished = MatchGame::query()
+        ->where('status', 'live')
+        ->whereNotNull('starts_at')
+        ->where('starts_at', '<', $todayStartUtc)
+        ->update([
+            'status' => 'finished',
+            'updated_at' => $now,
+        ]);
+
     $matchQuery = MatchGame::query()
         ->where('status', '!=', 'finished')
         ->whereNull('api_fixture_id')
@@ -264,7 +278,7 @@ Route::post('/bot/update-match-statuses', function (
         'status' => 'success',
         'updated' => $updated,
         'live_matches_with_stream' => $live,
-        'auto_finished' => 0,
+        'auto_finished' => $autoFinished,
         'checked_at' => $now->toIso8601String(),
     ]);
 });
