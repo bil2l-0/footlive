@@ -3,6 +3,7 @@ const puppeteer = require('puppeteer');
 const BASE_URL = 'https://footlive.ethiodeploy.xyz';
 const LIST_URL = 'https://tvsiiir.co/?d=today';
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
+const BACKFILL = process.env.KORAFOR_BACKFILL === '1';
 
 function normalize(value) {
     return String(value || '').toLowerCase().normalize('NFD')
@@ -57,8 +58,9 @@ async function api(path, options = {}) {
 
 (async () => {
     if (!TOKEN) throw new Error('Missing FOOTLIVE_BOT_TOKEN');
-    const {matches = []} = await api('/api/bot/korafor-candidates');
-    console.log('LIVE FootLive matches for KoraFor linking:', matches.length);
+    const candidatePath = '/api/bot/korafor-candidates' + (BACKFILL ? '?include_finished=1' : '');
+    const {matches = []} = await api(candidatePath);
+    console.log((BACKFILL ? 'BACKFILL' : 'LIVE') + ' FootLive matches for KoraFor linking:', matches.length);
     if (!matches.length) return;
 
     const browser = await puppeteer.launch({headless:true, args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage']});
@@ -105,7 +107,7 @@ async function api(path, options = {}) {
             }
             const saved = await api('/api/bot/save-korafor-id', {
                 method:'POST',
-                body:JSON.stringify({match_game_id:match.match_game_id, korafor_match_id:found.id})
+                body:JSON.stringify({match_game_id:match.match_game_id, korafor_match_id:found.id, allow_finished:BACKFILL})
             });
             console.log('LINKED:', match.home_team_name, 'vs', match.away_team_name,
                 'FootLive #' + saved.match_game_id, '=> KoraFor #' + saved.korafor_match_id);
