@@ -6,19 +6,19 @@ const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
 
 function normalize(value) {
     return String(value || '').toLowerCase().normalize('NFD')
-        .replace(/[\\u0300-\\u036f]/g, '')
-        .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
-        .replace(/[^\\p{L}\\p{N}]/gu, '');
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+        .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
 function decodeLogoName(value) {
     try {
         const u = new URL(value);
         const file = decodeURIComponent(u.pathname.split('/').pop() || '')
-            .replace(/\\.[^.]+$/, '').replace(/-\\d+$/, '');
+            .replace(/\.[^.]+$/, '').replace(/-\d+$/, '');
         const chunks = file.split('-').filter(x => /^[0-9a-f]+$/i.test(x) && x.length >= 4 && x.length % 2 === 0);
         return normalize(chunks.map(x => Buffer.from(x, 'hex').toString('utf8'))
-            .filter(x => !x.includes('\\uFFFD') && /[\\u0600-\\u06FF]/.test(x)).join(' '));
+            .filter(x => !x.includes('\uFFFD') && /[\u0600-\u06FF]/.test(x)).join(' '));
     } catch { return ''; }
 }
 
@@ -77,7 +77,7 @@ async function api(path, options = {}) {
                 try {
                     const u = new URL(href, location.href);
                     const candidate = u.searchParams.get('m') || u.searchParams.get('match');
-                    if (candidate && /^\\d+$/.test(candidate)) { id = Number(candidate); break; }
+                    if (candidate && /^\d+$/.test(candidate)) { id = Number(candidate); break; }
                 } catch {}
             }
             return {id, teams, images, text:(card.innerText || '').trim()};
