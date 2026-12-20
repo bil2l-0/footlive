@@ -63,10 +63,16 @@ function isAllowedPlayer(value, base) {
             host === 'sirtv.top' ||
             host.endsWith('.sirtv.top');
 
+        const matchId = u.searchParams.get('match');
+        const isLegacyPlayer = /^\/playerv5\.php$/i.test(u.pathname);
+        const isHardPlayer = /^\/hard\/[a-z0-9_-]+\.html$/i.test(u.pathname);
+
         return allowedHost &&
-            /^\/playerv5\.php$/i.test(u.pathname) &&
-            Boolean(u.searchParams.get('match')) &&
-            Boolean(u.searchParams.get('key'));
+            Boolean(matchId && /^\d+$/.test(matchId)) &&
+            (
+                (isLegacyPlayer && Boolean(u.searchParams.get('key'))) ||
+                isHardPlayer
+            );
     } catch {
         return false;
     }
