@@ -29,12 +29,9 @@ class UpdateKoraForMatches extends Command
                         ->orWhereNotNull('stream_url');
                 });
         } else {
-            // Normal recurring mode remains limited to active/uncompleted matches.
-            $query->where('status', '!=', 'finished')
-                ->where(function ($matches) {
-                    $matches->where('status', 'live')
-                        ->orWhereNotNull('korafor_match_id');
-                });
+            // Normal recurring bot: fetch match information ONLY while the match is live.
+            // Scheduled/upcoming and finished matches are deliberately excluded.
+            $query->where('status', 'live');
         }
 
         $matches = $query->orderBy('starts_at')->get();
