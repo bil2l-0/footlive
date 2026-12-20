@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Log;
 
 class UpdateKoraForMatches extends Command
 {
-    protected $signature = 'footlive:update-korafor {--backfill : Include previously finished matches that have not been imported yet}';
+    protected $signature = 'footlive:update-korafor';
     protected $description = 'Refresh KoraFor data for live matches linked through SirTV player URLs';
 
     public function handle(KoraForService $koraFor): int
@@ -18,21 +18,8 @@ class UpdateKoraForMatches extends Command
             ->whereNotNull('starts_at')
             ->where('starts_at', '<=', now());
 
-        if ($this->option('backfill')) {
-            // One-time recovery across the entire match history. Re-fetch every
-            // finished/live match that has a trustworthy KoraFor ID (directly or
-            // embedded in its saved SirTV URL), even if an earlier partial fetch
-            // left korafor_data/korafor_updated_at populated.
-            $query->whereIn('status', ['live', 'finished'])
-                ->where(function ($matches) {
-                    $matches->whereNotNull('korafor_match_id')
-                        ->orWhereNotNull('stream_url');
-                });
-        } else {
-            // Normal recurring bot: fetch match information ONLY while the match is live.
-            // Scheduled/upcoming and finished matches are deliberately excluded.
-            $query->where('status', 'live');
-        }
+        // The recurring updater processes live matches only.
+        $query->where('status', 'live');
 
         $matches = $query->orderBy('starts_at')->get();
 
@@ -117,8 +104,7 @@ class UpdateKoraForMatches extends Command
             }
         }
 
-        $mode = $this->option('backfill') ? 'backfill' : 'live';
-        $this->info("KoraFor {$mode}: updated {$updated}/{$matches->count()} eligible matches across all dates; failed: {$failed}.");
+        $this->info("KoraFor live: updated {$updated}/{$matches->count()} live matches; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
