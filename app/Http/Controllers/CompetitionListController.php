@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\Competition;
-use Carbon\\Carbon;
+use App\Models\Competition;
+use Carbon\Carbon;
 
 class CompetitionListController extends Controller
 {
