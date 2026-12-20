@@ -229,9 +229,15 @@ Route::post('/bot/update-match-statuses', function (
     $todayStartUtc = now('Africa/Casablanca')->startOfDay()->utc();
 
     $autoFinished = MatchGame::query()
-        ->where('status', 'live')
+        ->where('status', '!=', 'finished')
         ->whereNotNull('starts_at')
         ->where('starts_at', '<', $todayStartUtc)
+        ->where(function ($query) {
+            // The display-status accessor can show LIVE for any old match
+            // with a saved stream URL, even if its stored status is not "live".
+            $query->where('status', 'live')
+                ->orWhereNotNull('stream_url');
+        })
         ->update([
             'status' => 'finished',
             'updated_at' => $now,
