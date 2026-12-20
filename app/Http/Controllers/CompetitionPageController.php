@@ -17,7 +17,10 @@ class CompetitionPageController extends Controller
                     ->orWhere('status', '!=', 'finished')
                     ->orWhere(function ($finished) {
                         $finished->where('status', 'finished')
-                            ->whereNotNull('finished_at')
+                            ->where(function ($time) {
+                                $time->whereNull('finished_at')
+                                    ->orWhere('finished_at', '>=', now()->subMinutes(15));
+                            })
                             ->where('finished_at', '>=', now()->subMinutes(15));
                     });
             })
