@@ -11,8 +11,19 @@
         $cLogo = asset(ltrim($cLogo, '/'));
     }
 
+    // KoraFor full-time is authoritative even if the scheduled bot missed this fixture.
+    $koraGame = data_get($match->korafor_data, 'game', []);
+    $koraStatusId = (int) data_get($koraGame, 'statusId', 0);
+    $koraStatusText = mb_strtolower((string) data_get($koraGame, 'statusText', ''));
+    $koraShortStatus = mb_strtolower((string) data_get($koraGame, 'shortStatusText', ''));
+    $koraFinished = $koraStatusId === 3
+        || str_contains($koraStatusText, 'انتهت')
+        || str_contains($koraStatusText, 'نهاية المباراة')
+        || str_contains($koraStatusText, 'finished')
+        || str_contains($koraStatusText, 'full time')
+        || in_array($koraShortStatus, ['ft', 'finished', 'ended', 'انتهت'], true);
     $hasStream = !empty($match->stream_url);
-    $isFinished = $match->status === 'finished';
+    $isFinished = $match->status === 'finished' || $koraFinished;
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isLive = !$isFinished && $hasStream && $kickoffReached;
     $isReady = $hasStream && !$kickoffReached && !$isFinished;
