@@ -302,11 +302,13 @@ Route::get('/bot/korafor-candidates', function (Request $request) use ($authenti
         return response()->json(['message' => 'Unauthorized'], 401);
     }
 
+    $todayStartUtc = now('Africa/Casablanca')->startOfDay()->utc();
+
     $matches = MatchGame::query()
         ->with(['homeTeam', 'awayTeam'])
-        ->where('status', 'live')
+        ->where('status', '!=', 'finished')
         ->whereNotNull('starts_at')
-        ->where('starts_at', '<=', now())
+        ->whereBetween('starts_at', [$todayStartUtc, now()])
         ->orderBy('starts_at')
         ->get();
 
