@@ -12,6 +12,14 @@ class CompetitionPageController extends Controller
         $matches = $competition->matches()
             ->with(['homeTeam', 'awayTeam'])
             ->whereDate('starts_at', $today)
+            ->where(function ($query) {
+                $query->where('status', '!=', 'finished')
+                    ->orWhere(function ($finished) {
+                        $finished->where('status', 'finished')
+                            ->whereNotNull('finished_at')
+                            ->where('finished_at', '>=', now()->subMinutes(15));
+                    });
+            })
             ->orderByRaw("
                 CASE
                     WHEN status = 'live' THEN 1
