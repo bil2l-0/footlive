@@ -121,7 +121,22 @@ class UpdateKoraForMatches extends Command
             }
         }
 
-        $this->info("KoraFor live: updated {$updated}/{$matches->count()} live matches; failed: {$failed}.");
+        // Safety fallback: a live fixture must not remain live indefinitely when its
+        // stream/provider stops responding. Four hours after kickoff is beyond a
+        // normal match including extra time and penalties; close stale live rows.
+        $staleLive = MatchGame::query()
+            ->where('status', 'live')
+            ->whereNotNull('starts_at')
+            ->where('starts_at', '<=', now()->subHours(4))
+            ->get();
+
+        foreach ($staleLive as $staleMatch) {
+            $staleMatch->status = 'finished';
+            $staleMatch->save(); // MatchGame clears stream_url and sets finished_at.
+            $this->warn("MatchGame #{$staleMatch->id}: marked finished by 4-hour safety timeout.");
+        }
+
+        $this->info("KoraFor: updated {$updated}/{$matches->count()} matches; stale live closed: {$staleLive->count()}; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
