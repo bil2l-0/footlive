@@ -43,7 +43,7 @@ class KoraForService
         if (!preg_match('/(^|\.)(sirtv\.info|siiir\.online|sirtv\.top)$/i', $host)) return null;
 
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
-        $id = filter_var($query['match'] ?? null, FILTER_VALIDATE_INT);
+        $id = filter_var($query['match'] ?? $query['m'] ?? null, FILTER_VALIDATE_INT);
         return $id && $id > 0 ? (int) $id : null;
     }
 }
