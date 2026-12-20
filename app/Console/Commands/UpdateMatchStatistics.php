@@ -660,6 +660,11 @@ class UpdateMatchStatistics extends Command
     {
         return MatchGame::where('status', 'finished')
             ->whereNotNull('stream_url')
+            ->where(function ($query) {
+                // Legacy finished matches without ended_at are cleared immediately.
+                $query->whereNull('ended_at')
+                    ->orWhere('ended_at', '<=', now()->subMinutes(15));
+            })
             ->update([
                 'stream_url' => null,
                 'updated_at' => now(),
