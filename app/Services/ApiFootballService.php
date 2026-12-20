@@ -21,6 +21,10 @@ class ApiFootballService
      */
     private function configuredKeys(): array
     {
+        if (!config('services.api_football.enabled', false)) {
+            return [];
+        }
+
         $keys = [
             'primary' => config('services.api_football.key'),
             'secondary' => config('services.api_football.secondary_key'),
