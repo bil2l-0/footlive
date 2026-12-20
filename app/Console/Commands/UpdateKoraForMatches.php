@@ -37,6 +37,18 @@ class UpdateKoraForMatches extends Command
 
             try {
                 $payload = $koraFor->fetchGame($gameId);
+                // Match-level statistics are provided by KoraFor's separate /stats/{id} endpoint,
+                // not by /game/{id} (which contains player-level stats only).
+                try {
+                    $payload['stats'] = $koraFor->fetchStatistics($gameId);
+                } catch (\\Throwable $statsError) {
+                    Log::notice('KoraFor match statistics fetch failed', [
+                        'match_id' => $match->id,
+                        'korafor_match_id' => $gameId,
+                        'error' => $statsError->getMessage(),
+                    ]);
+                    $payload['stats'] = [];
+                }
                 $game = $payload['game'];
                 $statusText = mb_strtolower((string) data_get($game, 'statusText', ''));
                 $statusShort = mb_strtolower((string) data_get($game, 'shortStatusText', ''));
