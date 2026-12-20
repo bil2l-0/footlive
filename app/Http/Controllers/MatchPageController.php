@@ -499,6 +499,52 @@ class MatchPageController extends Controller
             ['team' => ['id' => $away['id'] ?? null, 'name' => $away['name'] ?? ''], 'statistics' => $buildTeamStats($away)],
         ];
 
+        // KoraFor may also return match-level statistics separately from player stats.
+        // Merge those rows by competitorId so possession is not lost.
+        $matchStatistics = data_get($payload, 'statistics', data_get($game, 'statistics', []));
+        if (is_array($matchStatistics)) {
+            $statNameMap = [
+                'الاستحواذ' => 'Ball Possession',
+                'ball possession' => 'Ball Possession',
+                'إجمالي التسديدات' => 'Total Shots',
+                'التسديدات' => 'Total Shots',
+                'التسديدات على المرمى' => 'Shots on Goal',
+                'التسديدات خارج المرمى' => 'Shots off Goal',
+                'الركنيات' => 'Corner Kicks',
+                'الركلات الركنية' => 'Corner Kicks',
+                'الأخطاء' => 'Fouls',
+                'أخطاء' => 'Fouls',
+                'البطاقات الصفراء' => 'Yellow Cards',
+                'البطاقات الحمراء' => 'Red Cards',
+                'إجمالي التمريرات' => 'Total passes',
+                'دقة التمرير' => 'Passes %',
+                'تصديات الحارس' => 'Goalkeeper Saves',
+            ];
+
+            foreach ($matchStatistics as $row) {
+                if (!is_array($row)) continue;
+                $competitorId = (int) ($row['competitorId'] ?? data_get($row, 'competitor.id', 0));
+                $side = $competitorId === (int) ($home['id'] ?? 0) ? 0
+                    : ($competitorId === (int) ($away['id'] ?? 0) ? 1 : null);
+                if ($side === null) continue;
+
+                $rawName = trim((string) ($row['name'] ?? $row['type'] ?? ''));
+                $key = $statNameMap[mb_strtolower($rawName)] ?? $statNameMap[$rawName] ?? $rawName;
+                if ($key === '') continue;
+
+                $value = $row['value'] ?? null;
+                if (($value === null || $value === '') && isset($row['valuePercentage']) && is_numeric($row['valuePercentage'])) {
+                    $percentage = (float) $row['valuePercentage'];
+                    $value = (string) round($percentage <= 1 ? $percentage * 100 : $percentage) . '%';
+                }
+                if ($value === null || $value === '') continue;
+
+                $existing = collect($statistics[$side]['statistics'])->keyBy('type');
+                $existing->put($key, ['type' => $key, 'value' => (string) $value]);
+                $statistics[$side]['statistics'] = $existing->values()->all();
+            }
+        }
+
         $minute = $game['gameTime'] ?? null;
         return [
             'statistics' => $statistics,
