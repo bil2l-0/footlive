@@ -495,17 +495,7 @@
     z-index: 999999 !important; pointer-events: none !important;
 }
 
-/* Finished matches show statistics only; lineups and event panels are hidden. */
-#mp-data.is-finished .mp-tab[data-tab="lineups"],
-#mp-data.is-finished .mp-tab[data-tab="events"],
-#mp-data.is-finished .mp-panel[data-panel="lineups"],
-#mp-data.is-finished .mp-panel[data-panel="events"] {
-    display: none !important;
-}
-
-#mp-data.is-finished .mp-tabs {
-    grid-template-columns: 1fr;
-}
+/* Finished matches keep all three tabs: statistics, lineups and events. */
 
 /* ---------- TABS ---------- */
 .mp-tabs {
@@ -1491,8 +1481,6 @@ document.addEventListener('DOMContentLoaded', function () {
     let activeTab = 'stats';
 
     function applyTab() {
-        // When the refreshed page confirms full-time, always keep statistics selected.
-        if (document.querySelector('#mp-data.is-finished')) activeTab = 'stats';
         document.querySelectorAll('#mp-data .mp-tab').forEach(function (b) {
             b.classList.toggle('active', b.dataset.tab === activeTab);
         });
