@@ -121,7 +121,7 @@ class UpdateKoraForMatches extends Command
             }
         }
 
-        $this->info("KoraFor: updated {$updated}/{$matches->count()} matches; stale live closed: {$staleLive->count()}; failed: {$failed}.");
+        $this->info("KoraFor: updated {$updated}/{$matches->count()} matches; confirmed finished by KoraFor; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
