@@ -408,6 +408,14 @@ class MatchPageController extends Controller
             $extraPlayerId = (int) data_get($event, 'extraPlayers.0', 0);
             $extraPlayer = $members->get($extraPlayerId, []);
 
+            // In KoraFor substitution events playerId is the incoming player
+            // and extraPlayers[0] is the outgoing player. Other events use
+            // playerId for the actor and extraPlayers[0] for the assist/related player.
+            $eventPlayer = $type === 'subst' ? $extraPlayer : $player;
+            $relatedPlayer = $type === 'subst' ? $player : $extraPlayer;
+            $eventPlayerId = $type === 'subst' ? $extraPlayerId : $playerId;
+            $relatedPlayerId = $type === 'subst' ? $playerId : $extraPlayerId;
+
             $isPenalty = str_contains($lower, 'جزاء') || str_contains($lower, 'penalty');
             $isOwnGoal = str_contains($lower, 'عكسي') || str_contains($lower, 'own goal');
 
@@ -425,10 +433,8 @@ class MatchPageController extends Controller
                         ? ($home['name'] ?? '')
                         : ($away['name'] ?? ''),
                 ],
-                'player' => ['id' => $playerId, 'name' => $player['name'] ?? ''],
-                // KoraFor puts the paired player ID in extraPlayers. For a
-                // substitution this is the incoming player; for a goal it may be the assist.
-                'assist' => ['id' => $extraPlayerId, 'name' => $extraPlayer['name'] ?? ''],
+                'player' => ['id' => $eventPlayerId, 'name' => $eventPlayer['name'] ?? ''],
+                'assist' => ['id' => $relatedPlayerId, 'name' => $relatedPlayer['name'] ?? ''],
                 'card' => $eventTypeId === 3 || str_contains($lower, 'حمراء') || str_contains($lower, 'red') ? 'Red' : 'Yellow',
                 'penalty' => $isPenalty,
                 'own_goal' => $isOwnGoal,
