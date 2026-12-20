@@ -21,7 +21,8 @@ class SportApiService
 
     public function isConfigured(): bool
     {
-        return is_string(config('services.sportapi.key')) && trim((string) config('services.sportapi.key')) !== '';
+        return (bool) config('services.sportapi.enabled', false)
+            && is_string(config('services.sportapi.key')) && trim((string) config('services.sportapi.key')) !== '';
     }
 
     public function remainingRequests(): int
