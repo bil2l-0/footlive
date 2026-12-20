@@ -145,7 +145,7 @@ Route::post('/bot/save-stream', function (
     $host = strtolower($parsed['host'] ?? '');
     $path = $parsed['path'] ?? '';
 
-    $approvedHost = preg_match('/(^|\\.)((sirtv\\.info)|(siiir\\.online)|(sirtv\\.top))$/i', $host);
+    $approvedHost = preg_match('/(^|\\.)((sirtv\\.info)|(siiir\\.online)|(sirtv\\.top)|(tvsiir\\.co)|(tvsiiir\\.co))$/i', $host);
     $playerPath = $path === '/playerv5.php';
     $hardPath = preg_match('/^\\/hard\\/[a-z0-9_-]+\\.html$/i', $path);
 
@@ -159,8 +159,8 @@ Route::post('/bot/save-stream', function (
     parse_str($parsed['query'] ?? '', $params);
 
     if (
-        empty($params['match']) ||
-        !ctype_digit((string) $params['match']) ||
+        (empty($params['match']) && empty($params['m'])) ||
+        !ctype_digit((string) ($params['match'] ?? $params['m'] ?? '')) ||
         ($playerPath && empty($params['key']))
     ) {
         return response()->json([
