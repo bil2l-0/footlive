@@ -21,18 +21,8 @@ class SportApiService
 
     public function isConfigured(): bool
     {
-        return (bool) config('services.sportapi.enabled', false)
-            && is_string(config('services.sportapi.key')) && trim((string) config('services.sportapi.key')) !== '';
-    }
-
-    public function remainingRequests(): int
-    {
-        if (!$this->isConfigured()) return 0;
-        $today = now('Africa/Casablanca')->toDateString();
-        $monthStart = now('Africa/Casablanca')->startOfMonth()->toDateString();
-        $daily = (int) DB::table('sportapi_daily_quotas')->where('quota_date', $today)->value('used_requests');
-        $monthly = (int) DB::table('sportapi_daily_quotas')->whereBetween('quota_date', [$monthStart, $today])->sum('used_requests');
-        return max(0, min($this->dailyLimit - $daily, $this->monthlyLimit - $monthly));
+        // Temporarily disabled at service level during the KoraFor trial.
+        return false;
     }
 
     /**
