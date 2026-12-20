@@ -28,6 +28,7 @@ class MatchGame extends Model
         'korafor_data',
         'korafor_updated_at',
         'finished_at',
+        'ended_at',
     ];
 
     protected $casts = [
@@ -39,6 +40,7 @@ class MatchGame extends Model
         'korafor_data' => 'array',
         'korafor_updated_at' => 'datetime',
         'finished_at' => 'datetime',
+        'ended_at' => 'datetime',
     ];
 
     /**
@@ -68,14 +70,17 @@ class MatchGame extends Model
 
             // Record the exact moment a provider/admin confirms full-time.
             // Keep it stable on later score/statistics updates.
-            if ($match->status === 'finished') {
+            if (in_array(strtolower((string) $match->status), ['finished', 'ft', 'aet', 'pen', 'pens'], true)) {
                 if ($match->isDirty('status') || !$match->finished_at) {
                     $match->finished_at = now();
                 }
-                // Never leave an expired live player attached to a finished match.
-                $match->stream_url = null;
+                // Start the 15-minute player grace period once, at first confirmed full-time.
+                if (!$match->ended_at) {
+                    $match->ended_at = now();
+                }
             } elseif ($match->isDirty('status')) {
                 $match->finished_at = null;
+                $match->ended_at = null;
             }
         });
     }
@@ -105,6 +110,34 @@ class MatchGame extends Model
         )
         ->withPivot('is_active', 'priority')
         ->withTimestamps();
+    }
+
+    public function getIsFinishedAttribute(): bool
+    {
+        return in_array(strtolower(trim((string) $this->status)), [
+            'finished', 'ft', 'aet', 'pen', 'pens', 'after extra time', 'after penalties',
+        ], true);
+    }
+
+    public function getPlayerSecondsLeftAttribute(): int
+    {
+        if (!$this->ended_at) {
+            return 0;
+        }
+
+        $deadline = $this->ended_at->copy()->addMinutes(15)->getTimestamp();
+
+        return max(0, $deadline - now()->getTimestamp());
+    }
+
+    public function getShowPlayerAttribute(): bool
+    {
+        if (!$this->is_finished) {
+            return true;
+        }
+
+        // Older finished records have no ended_at: hide their player immediately.
+        return $this->player_seconds_left > 0;
     }
 
     public function getDisplayStatusAttribute(): string
