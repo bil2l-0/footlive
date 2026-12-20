@@ -336,8 +336,8 @@ Route::post('/bot/save-korafor-id', function (Request $request) use ($authentica
     ]);
 
     $match = MatchGame::findOrFail($data['match_game_id']);
-    if ($match->status !== 'live') {
-        return response()->json(['status' => 'skipped', 'message' => 'Match is not live.'], 409);
+    if ($match->status === 'finished' || !$match->starts_at || $match->starts_at->gt(now())) {
+        return response()->json(['status' => 'skipped', 'message' => 'Match has not started or is already finished.'], 409);
     }
 
     $match->korafor_match_id = $data['korafor_match_id'];
