@@ -188,7 +188,7 @@ Route::post('/bot/save-stream', function (
 
     // SirTV owns the transition to LIVE: only a real saved player URL
     // plus a reached kickoff time may mark a match as live.
-    // API-Football is authoritative for final match status.
+    // KoraFor is authoritative for match score and final status.
     if (
         $match->status !== 'finished' &&
         !empty($match->stream_url) &&
