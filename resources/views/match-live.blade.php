@@ -495,6 +495,14 @@
     z-index: 999999 !important; pointer-events: none !important;
 }
 
+/* Finished matches show statistics only; lineups and event panels are hidden. */
+#mp-data.is-finished .mp-tab[data-tab="lineups"],
+#mp-data.is-finished .mp-tab[data-tab="events"],
+#mp-data.is-finished .mp-panel[data-panel="lineups"],
+#mp-data.is-finished .mp-panel[data-panel="events"] {
+    display: none !important;
+}
+
 /* ---------- TABS ---------- */
 .mp-tabs {
     display: grid;
@@ -930,7 +938,7 @@
          data-match-status="{{ $isLive ? 'live' : ($isReady ? 'ready' : $status) }}"></div>
 
     {{-- DATA: تبويبات الإحصائيات / التشكيلة / الأحداث + معلومات المباراة --}}
-    <div id="mp-data">
+    <div id="mp-data" class="{{ $isFinished ? 'is-finished' : '' }}">
 
         <div class="mp-tabs" role="tablist">
             <button type="button" class="mp-tab active" data-tab="stats" role="tab">
