@@ -302,7 +302,6 @@ class UpdateMatchStatistics extends Command
                             $match->away_score = (int) $data['away_score'];
                         }
                     }
-                    if ($newStatus === 'finished') $match->stream_url = null;
                     if (is_numeric($data['minute'] ?? null)) $match->live_minute = (int) $data['minute'];
                     if ($match->isDirty()) $match->save();
                 }
@@ -783,12 +782,6 @@ class UpdateMatchStatistics extends Command
                 if (!$matchStarted || !in_array($newStatus, ['live', 'finished'], true)) {
                     $homeScore = null;
                     $awayScore = null;
-                }
-
-                // Once API-Football confirms FT/AET/PEN, remove the player URL.
-                // This prevents a completed match from continuing to show Live.
-                if ($newStatus === 'finished') {
-                    $match->stream_url = null;
                 }
 
                 if ($homeScore !== null) {
