@@ -36,6 +36,30 @@ class KoraForService
         return $payload;
     }
 
+    public function fetchStatistics(int $gameId): array
+    {
+        if ($gameId <= 0) {
+            throw new RuntimeException('Invalid KoraFor game ID for statistics.');
+        }
+
+        $response = Http::acceptJson()
+            ->connectTimeout(8)
+            ->timeout(20)
+            ->retry(2, 1000)
+            ->get('https://api.korafor.live/stats/' . $gameId);
+
+        if (!$response->successful()) {
+            throw new RuntimeException('KoraFor statistics HTTP ' . $response->status());
+        }
+
+        $payload = $response->json();
+        if (!is_array($payload)) {
+            throw new RuntimeException('KoraFor returned invalid statistics JSON.');
+        }
+
+        return $payload;
+    }
+
     public function gameIdFromSirTvUrl(?string $url): ?int
     {
         if (!$url || !filter_var($url, FILTER_VALIDATE_URL)) return null;
