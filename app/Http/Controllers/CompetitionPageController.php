@@ -1,28 +1,26 @@
 <?php
 
-namespace App\Http\Controllers;
-use App\Models\Competition;
+namespace App\\Http\\Controllers;
+
+use App\\Models\\Competition;
+use Carbon\\Carbon;
 
 class CompetitionPageController extends Controller
 {
     public function show(Competition $competition)
     {
-        $today = now()->toDateString();
+        // Match dates are stored in UTC, but the website's match day is Morocco time.
+        $dayStart = Carbon::now('Africa/Casablanca')->startOfDay()->utc();
+        $dayEnd = Carbon::now('Africa/Casablanca')->endOfDay()->utc();
 
         $matches = $competition->matches()
             ->with(['homeTeam', 'awayTeam'])
-            ->whereDate('starts_at', $today)
+            ->whereBetween('starts_at', [$dayStart, $dayEnd])
             ->where(function ($query) {
                 $query->whereNull('status')
                     ->orWhere('status', '!=', 'finished')
-                    ->orWhere(function ($finished) {
-                        $finished->where('status', 'finished')
-                            ->where(function ($time) {
-                                $time->whereNull('finished_at')
-                                    ->orWhere('finished_at', '>=', now()->subMinutes(15));
-                            })
-                            ->where('finished_at', '>=', now()->subMinutes(15));
-                    });
+                    ->orWhereNull('finished_at')
+                    ->orWhere('finished_at', '>=', now()->subMinutes(15));
             })
             ->orderByRaw("
                 CASE
