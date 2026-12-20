@@ -19,17 +19,14 @@ class UpdateKoraForMatches extends Command
             ->where('starts_at', '<=', now());
 
         if ($this->option('backfill')) {
-            // One-time recovery: include old finished and live matches only when
-            // KoraFor has not successfully populated them yet. A stream URL may
-            // already contain the KoraFor game ID even when the linker missed it.
+            // One-time recovery across the entire match history. Re-fetch every
+            // finished/live match that has a trustworthy KoraFor ID (directly or
+            // embedded in its saved SirTV URL), even if an earlier partial fetch
+            // left korafor_data/korafor_updated_at populated.
             $query->whereIn('status', ['live', 'finished'])
                 ->where(function ($matches) {
                     $matches->whereNotNull('korafor_match_id')
                         ->orWhereNotNull('stream_url');
-                })
-                ->where(function ($matches) {
-                    $matches->whereNull('korafor_updated_at')
-                        ->orWhereNull('korafor_data');
                 });
         } else {
             // Normal recurring mode remains limited to active/uncompleted matches.
@@ -124,7 +121,7 @@ class UpdateKoraForMatches extends Command
         }
 
         $mode = $this->option('backfill') ? 'backfill' : 'live';
-        $this->info("KoraFor {$mode}: updated {$updated}/{$matches->count()} matches; failed: {$failed}.");
+        $this->info("KoraFor {$mode}: updated {$updated}/{$matches->count()} eligible matches across all dates; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
