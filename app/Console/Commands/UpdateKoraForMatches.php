@@ -74,7 +74,7 @@ class UpdateKoraForMatches extends Command
                     || str_contains($statusText, 'انتهت')
                     || in_array($statusShort, ['finished', 'ended', 'انتهت'], true)
                     || !empty($game['justEnded'])
-                    || ((int) ($game['statusId'] ?? 0) === 8 && (float) ($game['gameTime'] ?? 0) >= 90);
+;
 
                 if ($isFinished) {
                     $match->status = 'finished';
