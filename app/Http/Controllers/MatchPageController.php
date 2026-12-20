@@ -330,12 +330,101 @@ class MatchPageController extends Controller
         return false;
     }
 
+
+    /**
+     * Convert KoraFor's game payload into the structure consumed by match-live.
+     * Player identities are resolved from game.members; portrait URLs are not guessed.
+     */
+    private function normalizeKoraForData(array $payload): array
+    {
+        $game = $payload['game'] ?? [];
+        $home = $game['homeCompetitor'] ?? [];
+        $away = $game['awayCompetitor'] ?? [];
+        $members = collect($game['members'] ?? [])->keyBy(fn ($member) => (int) ($member['id'] ?? 0));
+        $lineups = [];
+
+        foreach ([$home, $away] as $competitor) {
+            $source = $competitor['lineups'] ?? [];
+            $starting = [];
+            $substitutes = [];
+            foreach (($source['members'] ?? []) as $entry) {
+                $memberId = (int) ($entry['id'] ?? 0);
+                $identity = $members->get($memberId, []);
+                $row = ['player' => [
+                    'id' => $memberId,
+                    'name' => $identity['name'] ?? ($entry['name'] ?? 'غير معروف'),
+                    'number' => $identity['jerseyNumber'] ?? null,
+                    'pos' => data_get($entry, 'formation.shortName', data_get($entry, 'position.shortName')),
+                    'photo' => null,
+                ]];
+                if ((int) ($entry['status'] ?? 0) === 1) $starting[] = $row;
+                elseif ((int) ($entry['status'] ?? 0) === 2) $substitutes[] = $row;
+            }
+            $lineups[] = [
+                'team' => ['id' => $competitor['id'] ?? null, 'name' => $competitor['name'] ?? ''],
+                'formation' => $source['formation'] ?? null,
+                'startXI' => $starting,
+                'substitutes' => $substitutes,
+            ];
+        }
+
+        $events = [];
+        foreach (($game['events'] ?? []) as $event) {
+            $competitorId = (int) ($event['competitorId'] ?? 0);
+            $eventName = trim((string) data_get($event, 'eventType.name', ''));
+            $lower = mb_strtolower($eventName);
+            $type = 'other';
+            if (str_contains($lower, 'هدف') || str_contains($lower, 'goal')) $type = 'Goal';
+            elseif (str_contains($lower, 'بطاقة') || str_contains($lower, 'yellow') || str_contains($lower, 'red')) $type = 'Card';
+            elseif (str_contains($lower, 'تبديل') || str_contains($lower, 'substitution')) $type = 'subst';
+
+            $playerId = (int) ($event['playerId'] ?? 0);
+            $player = $members->get($playerId, []);
+            $events[] = [
+                'time' => ['elapsed' => (int) ($event['gameTime'] ?? 0), 'extra' => (int) ($event['addedTime'] ?? 0)],
+                'type' => $type,
+                'detail' => $eventName,
+                'comments' => $eventName,
+                'team' => ['id' => $competitorId, 'name' => $competitorId === (int) ($home['id'] ?? 0) ? ($home['name'] ?? '') : ($away['name'] ?? '')],
+                'player' => ['id' => $playerId, 'name' => $player['name'] ?? ''],
+                'assist' => ['name' => ''],
+            ];
+        }
+
+        $minute = $game['gameTime'] ?? null;
+        return [
+            'statistics' => [],
+            'lineups' => $lineups,
+            'events' => $events,
+            'fixture' => [
+                'league' => ['name' => $game['competitionDisplayName'] ?? null],
+                'venue' => ['name' => data_get($game, 'venue.name')],
+                'referee' => data_get($game, 'officials.0.name'),
+                'status' => ['long' => $game['statusText'] ?? '', 'elapsed' => is_numeric($minute) ? (int) $minute : null],
+            ],
+        ];
+    }
+
     public function show(
         MatchGame $match,
         ApiFootballService $apiFootball,
         SportApiService $sportApi
     ) {
         $match->load(['competition', 'homeTeam', 'awayTeam']);
+
+        // KoraFor is authoritative once a SirTV match ID has been linked.
+        // Bypass both legacy football providers on match-page requests.
+        if (is_array($match->korafor_data) && !empty($match->korafor_data['game'])) {
+            $game = $match->korafor_data['game'];
+            if (is_numeric(data_get($game, 'homeCompetitor.score'))) $match->home_score = (int) data_get($game, 'homeCompetitor.score');
+            if (is_numeric(data_get($game, 'awayCompetitor.score'))) $match->away_score = (int) data_get($game, 'awayCompetitor.score');
+            if (is_numeric(data_get($game, 'gameTime'))) $match->live_minute = (int) data_get($game, 'gameTime');
+
+            return view('match-live', [
+                'match' => $match,
+                'apiData' => $this->normalizeKoraForData($match->korafor_data),
+            ]);
+        }
 
         // Ensure the secondary provider can identify this match even if the scheduled
         // background linker has not attached its fixture ID yet.
