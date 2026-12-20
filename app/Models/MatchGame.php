@@ -27,6 +27,7 @@ class MatchGame extends Model
         'korafor_match_id',
         'korafor_data',
         'korafor_updated_at',
+        'finished_at',
     ];
 
     protected $casts = [
@@ -37,6 +38,7 @@ class MatchGame extends Model
         'korafor_match_id' => 'integer',
         'korafor_data' => 'array',
         'korafor_updated_at' => 'datetime',
+        'finished_at' => 'datetime',
     ];
 
     /**
@@ -62,6 +64,18 @@ class MatchGame extends Model
                 if (!$match->isDirty('away_score')) {
                     $match->away_score = 0;
                 }
+            }
+
+            // Record the exact moment a provider/admin confirms full-time.
+            // Keep it stable on later score/statistics updates.
+            if ($match->status === 'finished') {
+                if ($match->isDirty('status') || !$match->finished_at) {
+                    $match->finished_at = now();
+                }
+                // Never leave an expired live player attached to a finished match.
+                $match->stream_url = null;
+            } elseif ($match->isDirty('status')) {
+                $match->finished_at = null;
             }
         });
     }
