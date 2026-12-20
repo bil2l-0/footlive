@@ -51,6 +51,16 @@ Route::get('/', function (Request $request) {
     $matches = MatchGame::with(['competition', 'homeTeam', 'awayTeam'])
         ->whereHas('competition', fn ($q) => $q->where('is_active', true))
         ->whereDate('starts_at', $date)
+        // Keep confirmed finished matches visible for 15 minutes, then hide them
+        // from the public daily list without deleting their records or cached stats.
+        ->where(function ($query) {
+            $query->where('status', '!=', 'finished')
+                ->orWhere(function ($finished) {
+                    $finished->where('status', 'finished')
+                        ->whereNotNull('finished_at')
+                        ->where('finished_at', '>=', now()->subMinutes(15));
+                });
+        })
         ->orderByRaw("status = 'live' DESC")
         ->orderBy('starts_at')
         ->get();
