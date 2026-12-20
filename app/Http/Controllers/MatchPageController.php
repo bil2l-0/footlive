@@ -501,7 +501,7 @@ class MatchPageController extends Controller
 
         // KoraFor may also return match-level statistics separately from player stats.
         // Merge those rows by competitorId so possession is not lost.
-        $matchStatistics = data_get($payload, 'statistics', data_get($game, 'statistics', []));
+        $matchStatistics = data_get($payload, 'stats.statistics', data_get($payload, 'statistics', data_get($game, 'statistics', [])));
         if (is_array($matchStatistics)) {
             $statNameMap = [
                 'الاستحواذ' => 'Ball Possession',
