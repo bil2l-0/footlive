@@ -5,6 +5,36 @@ const LIST_URL = 'https://tvsiiir.co/?d=today';
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
 const BACKFILL = process.env.KORAFOR_BACKFILL === '1';
 
+function cardsFromHtml(html) {
+    const cheerio = require('cheerio');
+    const $ = cheerio.load(html);
+    return $('.AY_Match').map((_, card) => {
+        const teams = $(card).find('.TM_Name').slice(0, 2).map((_, el) => $(el).text().trim()).get();
+        const images = $(card).find('.TM_Logo img').slice(0, 2).map((_, img) =>
+            $(img).attr('src') || $(img).attr('data-src') || ''
+        ).get();
+        let id = null;
+        $(card).find('a[href]').each((_, link) => {
+            if (id) return;
+            try {
+                const u = new URL($(link).attr('href'), LIST_URL);
+                const candidate = u.searchParams.get('m') || u.searchParams.get('match');
+                if (candidate && /^\d+$/.test(candidate)) id = Number(candidate);
+            } catch {}
+        });
+        return {id, teams, images, text:$(card).text().trim()};
+    }).get().filter(card => card.id && card.teams.length === 2);
+}
+
+async function fetchCardsDirectly() {
+    const response = await fetch(LIST_URL, {
+        headers: {'User-Agent':'Mozilla/5.0 (compatible; FootLiveBot/1.0)', 'Accept':'text/html'},
+        signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) throw new Error('SirTV HTML fallback HTTP ' + response.status);
+    return cardsFromHtml(await response.text());
+}
+
 function normalize(value) {
     return String(value || '').toLowerCase().normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
@@ -70,20 +100,33 @@ async function api(path, options = {}) {
         await page.goto(LIST_URL, {waitUntil:'domcontentloaded', timeout:60000});
         await new Promise(resolve => setTimeout(resolve, 4000));
 
-        const cards = await page.evaluate(() => [...document.querySelectorAll('.AY_Match')].map(card => {
-            const teams = [...card.querySelectorAll('.TM_Name')].slice(0,2).map(x => (x.innerText || '').trim());
-            const images = [...card.querySelectorAll('.TM_Logo img')].slice(0,2).map(img => img.currentSrc || img.src || img.getAttribute('data-src') || '');
-            const links = [...card.querySelectorAll('a[href]')].map(a => a.href);
-            let id = null;
-            for (const href of links) {
-                try {
-                    const u = new URL(href, location.href);
-                    const candidate = u.searchParams.get('m') || u.searchParams.get('match');
-                    if (candidate && /^\d+$/.test(candidate)) { id = Number(candidate); break; }
-                } catch {}
+        let cards = [];
+        try {
+            cards = await page.evaluate(() => [...document.querySelectorAll('.AY_Match')].map(card => {
+                const teams = [...card.querySelectorAll('.TM_Name')].slice(0,2).map(x => (x.innerText || '').trim());
+                const images = [...card.querySelectorAll('.TM_Logo img')].slice(0,2).map(img => img.currentSrc || img.src || img.getAttribute('data-src') || '');
+                const links = [...card.querySelectorAll('a[href]')].map(a => a.href);
+                let id = null;
+                for (const href of links) {
+                    try {
+                        const u = new URL(href, location.href);
+                        const candidate = u.searchParams.get('m') || u.searchParams.get('match');
+                        if (candidate && /^\d+$/.test(candidate)) { id = Number(candidate); break; }
+                    } catch {}
+                }
+                return {id, teams, images, text:(card.innerText || '').trim()};
+            })).filter(x => x.id && x.teams.length === 2);
+        } catch (error) {
+            console.warn('Puppeteer page closed while reading SirTV cards; trying direct HTML fallback:', error.message);
+        }
+        if (!cards.length) {
+            try {
+                cards = await fetchCardsDirectly();
+                console.log('SirTV cards loaded through direct HTML fallback:', cards.length);
+            } catch (error) {
+                console.warn('Direct SirTV HTML fallback failed:', error.message);
             }
-            return {id, teams, images, text:(card.innerText || '').trim()};
-        })).filter(x => x.id && x.teams.length === 2);
+        }
         console.log('SirTV cards with direct KoraFor IDs:', cards.length);
 
         for (const match of matches) {
