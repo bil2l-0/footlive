@@ -311,7 +311,7 @@ Route::get('/bot/korafor-candidates', function (Request $request) use ($authenti
         ->when(
             $includeFinished,
             fn ($query) => $query->whereIn('status', ['live', 'finished']),
-            fn ($query) => $query->where('status', '!=', 'finished')
+            fn ($query) => $query->where('status', 'live')
         )
         ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [$todayStartUtc, now()])
