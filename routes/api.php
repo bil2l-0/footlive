@@ -304,9 +304,15 @@ Route::get('/bot/korafor-candidates', function (Request $request) use ($authenti
 
     $todayStartUtc = now('Africa/Casablanca')->startOfDay()->utc();
 
+    $includeFinished = $request->boolean('include_finished');
+
     $matches = MatchGame::query()
         ->with(['homeTeam', 'awayTeam'])
-        ->where('status', '!=', 'finished')
+        ->when(
+            $includeFinished,
+            fn ($query) => $query->whereIn('status', ['live', 'finished']),
+            fn ($query) => $query->where('status', '!=', 'finished')
+        )
         ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [$todayStartUtc, now()])
         ->orderBy('starts_at')
@@ -315,6 +321,7 @@ Route::get('/bot/korafor-candidates', function (Request $request) use ($authenti
     return response()->json([
         'status' => 'success',
         'count' => $matches->count(),
+        'include_finished' => $includeFinished,
         'matches' => $matches->map(fn ($match) => [
             'match_game_id' => $match->id,
             'home_team_name' => $match->homeTeam?->name,
@@ -335,11 +342,16 @@ Route::post('/bot/save-korafor-id', function (Request $request) use ($authentica
     $data = $request->validate([
         'match_game_id' => ['required', 'integer', 'min:1'],
         'korafor_match_id' => ['required', 'integer', 'min:1'],
+        'allow_finished' => ['sometimes', 'boolean'],
     ]);
 
     $match = MatchGame::findOrFail($data['match_game_id']);
-    if ($match->status === 'finished' || !$match->starts_at || $match->starts_at->gt(now())) {
-        return response()->json(['status' => 'skipped', 'message' => 'Match has not started or is already finished.'], 409);
+    if (
+        (!$request->boolean('allow_finished') && $match->status === 'finished')
+        || !$match->starts_at
+        || $match->starts_at->gt(now())
+    ) {
+        return response()->json(['status' => 'skipped', 'message' => 'Match is not eligible for KoraFor linking.'], 409);
     }
 
     $match->korafor_match_id = $data['korafor_match_id'];
@@ -385,7 +397,10 @@ Route::post('/bot/run-scheduler', function (
         $results = [];
 
         foreach ($jobs as $command) {
-            $exitCode = Artisan::call($command);
+            $commandOptions = $command === 'footlive:update-korafor' && $request->boolean('backfill')
+                ? ['--backfill' => true]
+                : [];
+            $exitCode = Artisan::call($command, $commandOptions);
             $output = Artisan::output();
             $results[$command] = [
                 'exit_code' => $exitCode,
