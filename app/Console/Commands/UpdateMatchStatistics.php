@@ -274,7 +274,9 @@ class UpdateMatchStatistics extends Command
                     $fixtureStatus = strtoupper((string) ($data['status'] ?? ''));
                     $previousStatus = $match->status;
                     $newStatus = match ($fixtureStatus) {
-                        'FT', 'AET', 'PENS' => 'finished',
+                        // KoraFor is the sole authority for confirming full-time.
+                        // API-Football may provide scores/stats but cannot finish a match.
+                        'FT', 'AET', 'PENS' => $match->status,
                         'LIVE', '1H', '2H', 'HT', 'ET' => 'live',
                         'SCHEDULED' => 'scheduled',
                         'POSTPONED' => 'postponed',
@@ -754,7 +756,8 @@ class UpdateMatchStatistics extends Command
                     $newStatus = 'finished';
                 } else {
                     $newStatus = match ($apiStatus) {
-                        'FT', 'AET', 'PEN' => 'finished',
+                        // Only the KoraFor live-data bot may confirm a match as finished.
+                        'FT', 'AET', 'PEN' => $match->status,
 
                         '1H', 'HT', '2H', 'ET', 'BT', 'P', 'LIVE'
                             => 'live',
