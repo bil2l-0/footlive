@@ -68,8 +68,8 @@ Route::get('/bot/stream-candidates', function (
         ->whereNull('stream_url')
         ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [
-            now()->subHours(6),
-            now()->addMinutes(30),
+            now()->subHours(4),
+            now(),
         ])
         ->where(function ($query) {
             $query->whereNull('status')
