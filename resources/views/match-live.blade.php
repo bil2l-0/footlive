@@ -179,6 +179,9 @@
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isScheduled = in_array($status, $scheduledStatuses, true);
     $isFinished = in_array($status, $finishedStatuses, true) || $koraFinished;
+    // Keep a finished match's player for 15 minutes after ended_at; legacy finished rows hide it immediately.
+    $playerSecondsLeft = $match->ended_at ? $match->player_seconds_left : 0;
+    $showPlayer = !$isFinished || $playerSecondsLeft > 0;
     $isLive = $hasStream && $kickoffReached && !$isFinished;
     $isReady = $hasStream && !$kickoffReached && !$isFinished;
 
@@ -937,10 +940,22 @@
         </section>
     </div>
 
-    {{-- PLAYER: الحاوية موجودة دائماً، وتبقى مخفية حتى يتوفر رابط صالح --}}
-    <div class="player" id="match-player" hidden
-         data-stream-url="{{ $match->stream_url ?? '' }}"
-         data-match-status="{{ $isLive ? 'live' : ($isReady ? 'ready' : $status) }}"></div>
+    {{-- PLAYER: يختفي بعد 15 دقيقة من نهاية المباراة؛ المباريات القديمة تخفيه فوراً --}}
+    @if($showPlayer)
+        <div id="live-player-box">
+            <div class="player" id="match-player" hidden
+                 data-stream-url="{{ $showPlayer ? ($match->stream_url ?? '') : '' }}"
+                 data-match-status="{{ $isLive ? 'live' : ($isReady ? 'ready' : $status) }}"></div>
+        </div>
+        @if($isFinished)
+            <script>
+                setTimeout(function () {
+                    var box = document.getElementById('live-player-box');
+                    if (box) box.remove();
+                }, {{ $playerSecondsLeft * 1000 }});
+            </script>
+        @endif
+    @endif
 
     {{-- DATA: تبويبات الإحصائيات / التشكيلة / الأحداث + معلومات المباراة --}}
     <div id="mp-data" class="{{ $isFinished ? 'is-finished' : '' }}">
