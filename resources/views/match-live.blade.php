@@ -142,16 +142,13 @@
         ['key' => 'Ball Possession', 'label' => 'الاستحواذ',            'pct' => true],
         ['key' => 'Total Shots',     'label' => 'التسديدات',            'pct' => false],
         ['key' => 'Shots on Goal',   'label' => 'التسديدات على المرمى', 'pct' => false],
-        ['key' => 'Corner Kicks',    'label' => 'الركنيات',             'pct' => false],
         ['key' => 'Fouls',           'label' => 'الأخطاء',              'pct' => false],
         ['key' => 'Yellow Cards',    'label' => 'البطاقات الصفراء',     'pct' => false],
         ['key' => 'Red Cards',       'label' => 'البطاقات الحمراء',     'pct' => false],
         ['key' => 'Shots off Goal',  'label' => 'التسديدات خارج المرمى', 'pct' => false],
         ['key' => 'Total passes',    'label' => 'إجمالي التمريرات',      'pct' => false],
         ['key' => 'Passes %',        'label' => 'دقة التمرير',           'pct' => true],
-        ['key' => 'Tackles',         'label' => 'افتكاك الكرة',          'pct' => false],
         ['key' => 'Goalkeeper Saves','label' => 'تصديات الحارس',         'pct' => false],
-        ['key' => 'Tackle Success %','label' => 'نجاح الافتكاك',          'pct' => true],
     ];
 
     // Keep missing values missing. Never turn an unavailable statistic into a fake zero.
