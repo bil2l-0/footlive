@@ -12,6 +12,14 @@ on:
       - 'scripts/find-stream.cjs'
       - 'package.json'
       - '.github/workflows/footlive-stream-bot.yml'
+      - 'app/Services/KoraForService.php'
+      - 'app/Console/Commands/UpdateKoraForMatches.php'
+      - 'app/Http/Controllers/MatchPageController.php'
+      - 'app/Models/MatchGame.php'
+      - 'database/migrations/*korafor*'
+      - 'routes/api.php'
+      - 'routes/console.php'
+      - 'config/services.php'
   schedule:
     - cron: '2-59/5 * * * *'
   workflow_dispatch:
@@ -76,6 +84,7 @@ jobs:
             https://footlive.ethiodeploy.xyz/api/bot/update-match-statuses
 
       - name: Find and save streams
+        continue-on-error: true
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: node scripts/run-stream-bot.cjs
