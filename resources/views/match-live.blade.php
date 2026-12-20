@@ -503,6 +503,10 @@
     display: none !important;
 }
 
+#mp-data.is-finished .mp-tabs {
+    grid-template-columns: 1fr;
+}
+
 /* ---------- TABS ---------- */
 .mp-tabs {
     display: grid;
