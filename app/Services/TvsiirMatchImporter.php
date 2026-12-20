@@ -531,7 +531,9 @@ class TvsiirMatchImporter
                                 $matchGameId
                             )->lockForUpdate()->first();
 
-                            if ($matchGame) {
+                            // Approval may have reused an API/manual fixture.
+                            // Delete only a match carrying this exact TVSiir external ID.
+                            if ($matchGame && $matchGame->external_id === $pending->external_id) {
                                 $matchGame->delete();
                             }
                         }
