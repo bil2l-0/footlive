@@ -23,12 +23,17 @@ jobs:
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Check PHP syntax
         run: |
+          php -l app/Services/KoraForService.php
+          php -l app/Console/Commands/UpdateKoraForMatches.php
+          php -l routes/api.php
+          php -l routes/console.php
           php -l app/Services/SportApiService.php
           php -l app/Console/Commands/UpdateMatchStatistics.php
           php -l app/Http/Controllers/MatchPageController.php
           php -l app/Models/MatchGame.php
           php -l config/services.php
           php -l database/migrations/2026_12_18_180000_add_sportapi_match_data.php
+          php -l database/migrations/2026_12_20_190000_add_korafor_data_to_match_games.php
       - name: Compile Blade views
         run: php artisan view:cache
       - name: Verify Artisan boot
