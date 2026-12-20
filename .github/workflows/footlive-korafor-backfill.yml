@@ -1,0 +1,67 @@
+name: FootLive KoraFor One-Time Finished Match Backfill
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/korafor-backfill.once'
+
+concurrency:
+  group: footlive-korafor-live-data
+  cancel-in-progress: false
+
+jobs:
+  backfill-finished-matches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chrome
+        run: npx puppeteer browsers install chrome
+
+      - name: Link today's finished and live matches to KoraFor IDs
+        continue-on-error: true
+        env:
+          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+          KORAFOR_BACKFILL: '1'
+        run: node scripts/link-korafor-matches.cjs
+
+      - name: Backfill finished and live match data once
+        env:
+          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+        run: |
+          test -n "$FOOTLIVE_BOT_TOKEN"
+          response="$(curl --fail-with-body --silent --show-error \
+            --retry 3 \
+            --retry-all-errors \
+            --retry-delay 10 \
+            --max-time 300 \
+            --request POST \
+            --header "Authorization: Bearer ${FOOTLIVE_BOT_TOKEN}" \
+            --header "Accept: application/json" \
+            --header "Content-Type: application/json" \
+            --data '{"backfill":true}' \
+            https://footlive.ethiodeploy.xyz/api/bot/run-scheduler)"
+          printf '%s\n' "$response"
+
+          output="$(printf '%s' "$response" | jq -r '.jobs["footlive:update-korafor"].output // ""')"
+          match_ids="$(printf '%s\n' "$output" | grep -oE 'MatchGame #[0-9]+' | sed 's/.*#//' | sort -u || true)"
+
+          for match_id in $match_ids; do
+            http_code="$(curl --location --silent --show-error --output /dev/null \
+              --write-out '%{http_code}' --max-time 60 \
+              "https://footlive.ethiodeploy.xyz/watch/${match_id}")"
+            echo "Backfilled KoraFor match page #${match_id}: HTTP ${http_code}"
+            test "$http_code" = "200"
+          done
