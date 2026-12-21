@@ -798,6 +798,47 @@ html[dir="rtl"] .mp-event-team.away { grid-column:1; }
     .mp-tab { font-size: 14px; padding: 12px 6px; gap: 6px; }
     .mp-tab svg { width: 18px; height: 18px; }
     .mp-panel { padding: 16px 12px; }
+    /* ترتيب ثابت في الهاتف: المستضيف يساراً والضيف يميناً مهما كانت اللغة */
+    .mp-panel-head {
+        display:grid;
+        grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+        grid-template-rows:auto auto;
+        gap:8px;
+        text-align:center;
+        direction:ltr;
+    }
+    .mp-panel-head .mp-panel-title {
+        grid-column:1 / -1;
+        grid-row:1;
+        justify-content:center;
+        direction:inherit;
+    }
+    .mp-panel-head .mp-mini-team {
+        display:flex !important;
+        grid-row:2;
+        width:100%;
+        min-width:0;
+        justify-content:center !important;
+        flex-direction:column !important;
+        gap:3px;
+        direction:ltr !important;
+        text-align:center;
+        font-size:clamp(9px,2.8vw,12px);
+    }
+    .mp-panel-head .mp-mini-team:first-child { grid-column:1; }
+    .mp-panel-head .mp-mini-team.away { grid-column:2; }
+    .mp-panel-head .mp-mini-team img { width:30px; height:30px; }
+    .mp-lineups { direction:ltr !important; grid-template-columns:minmax(0,1fr); }
+    .mp-lineups .mp-lu { direction:ltr; text-align:left; }
+    .mp-lu-head { direction:ltr !important; justify-content:flex-start; }
+    .mp-event-columns { direction:ltr !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+    html[dir="ltr"] .mp-event-columns .mp-event-team.home,
+    html[dir="rtl"] .mp-event-columns .mp-event-team.home { grid-column:1; }
+    html[dir="ltr"] .mp-event-columns .mp-event-team.away,
+    html[dir="rtl"] .mp-event-columns .mp-event-team.away { grid-column:2; }
+    .mp-event-team { direction:ltr !important; }
+    .mp-event-team-head { direction:ltr !important; justify-content:flex-start; }
+
     /* الإحصائيات في الهاتف تبقى كلها في سطر واحد */
     .mp-stat {
         grid-template-columns: minmax(58px, .8fr) minmax(0, 1.5fr) minmax(58px, .8fr);
