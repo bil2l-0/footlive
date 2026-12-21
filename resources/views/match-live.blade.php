@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', loc_name($match->homeTeam->name) . ' vs ' . loc_name($match->awayTeam->name) . ' | FootLive')
+@section('title', $match->homeTeam->name . ' ضد ' . $match->awayTeam->name . ' | FootLive')
 
 @php
     $h = $match->homeTeam;
@@ -24,9 +24,7 @@
 
     $competitionLogo = $c ? $logoUrl($c->logo) : null;
     $competitionFlag = $c?->country_flag;
-    $competitionLabel = $c?->name ? loc_name($c->name) : (app()->getLocale() === 'en' ? 'Football match' : 'مباراة كرة القدم');
-    $homeName = loc_name($h->name);
-    $awayName = loc_name($a->name);
+    $competitionLabel = $c?->name ?? 'مباراة كرة القدم';
 
     $others = \App\Models\MatchGame::with(['homeTeam', 'awayTeam', 'competition'])
         ->where('competition_id', $match->competition_id)
@@ -239,7 +237,7 @@
         $english = trim((string) data_get($person, 'name_en', ''));
         return app()->getLocale() === 'ar'
             ? ($arabic !== '' ? $arabic : $english)
-            : ($english !== '' ? $english : loc_name($arabic));
+            : ($english !== '' ? $english : $arabic);
     };
 
     // ترجم المراكز المعروفة للعربية، مع إبقاء أي مسمى غير معروف كما أرسله المصدر.
@@ -274,13 +272,13 @@
     $apiReferee = $apiData['fixture']['referee'] ?? null;
     $venueName = app()->getLocale() === 'ar'
         ? ($match->stadium ?: $apiVenueName ?: $match->stadium_en ?: $match->venue)
-        : ($match->stadium_en ?: ($apiVenueName ? loc_name($apiVenueName) : null) ?: loc_name($match->stadium ?: $match->venue));
+        : ($match->stadium_en ?: $apiVenueName ?: $match->stadium ?: $match->venue);
     $venueCity = $apiData['fixture']['venue']['city'] ?? null;
-    $venue = $venueName ? ($venueName . ($venueCity ? '، ' . (app()->getLocale() === 'en' ? loc_name($venueCity) : $venueCity) : '')) : null;
+    $venue = $venueName ? ($venueName . ($venueCity ? '، ' . $venueCity : '')) : null;
 
     $referee = app()->getLocale() === 'ar'
         ? ($match->referee ?: $apiReferee ?: $match->referee_en)
-        : ($match->referee_en ?: ($apiReferee ? loc_name($apiReferee) : null) ?: loc_name($match->referee));
+        : ($match->referee_en ?: $apiReferee ?: $match->referee);
     $country = $c->country ?? ($apiData['fixture']['league']['country'] ?? null);
 
     $infoItems = [
@@ -1011,8 +1009,8 @@
 
     <nav class="crumb">
         <a href="{{ url('/') }}">🏠</a> ›
-        <a href="{{ route('competition.show', $match->competition_id) }}">{{ $competitionLabel }}</a> ›
-        <span>{{ $homeName }} vs {{ $awayName }}</span>
+        <a href="{{ route('competition.show', $match->competition_id) }}">{{ $c->name ?? 'البطولة' }}</a> ›
+        <span>{{ $h->name }} ضد {{ $a->name }}</span>
     </nav>
 
     {{-- HERO: الفريقان + النتيجة + الحالة (يتحدث تلقائياً) --}}
@@ -1030,11 +1028,11 @@
             <div class="mp-score-row">
                 <div class="mp-team home">
                     @if($homeLogo)
-                        <img src="{{ $homeLogo }}" alt="{{ $homeName }}">
+                        <img src="{{ $homeLogo }}" alt="{{ $h->name }}">
                     @else
-                        <span class="ph">{{ mb_substr($homeName, 0, 1) }}</span>
+                        <span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>
                     @endif
-                    <span>{{ $homeName }}</span>
+                    <span>{{ $h->name }}</span>
                     @if($goalScorers['home']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['home'] as $scorer)<span>{{ $localizedName($scorer) }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
                 </div>
 
@@ -1048,11 +1046,11 @@
 
                 <div class="mp-team away">
                     @if($awayLogo)
-                        <img src="{{ $awayLogo }}" alt="{{ $awayName }}">
+                        <img src="{{ $awayLogo }}" alt="{{ $a->name }}">
                     @else
-                        <span class="ph">{{ mb_substr($awayName, 0, 1) }}</span>
+                        <span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>
                     @endif
-                    <span>{{ $awayName }}</span>
+                    <span>{{ $a->name }}</span>
                     @if($goalScorers['away']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['away'] as $scorer)<span>{{ $localizedName($scorer) }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
                 </div>
             </div>
@@ -1606,7 +1604,7 @@
 
             <a href="{{ route('match.show', $o->id) }}" class="oth">
                 <div class="t h">
-                    <span>{{ loc_name($o->homeTeam->name) }}</span>
+                    <span>{{ $o->homeTeam->name }}</span>
                     @if($otherHomeLogo)<img src="{{ $otherHomeLogo }}" alt="{{ $o->homeTeam->name }}">@endif
                 </div>
 
@@ -1616,7 +1614,7 @@
                 </div>
 
                 <div class="t a">
-                    @if($otherAwayLogo)<img src="{{ $otherAwayLogo }}" alt="{{ loc_name($o->awayTeam->name) }}">@endif
+                    @if($otherAwayLogo)<img src="{{ $otherAwayLogo }}" alt="{{ $o->awayTeam->name }}">@endif
                     <span>{{ $o->awayTeam->name }}</span>
                 </div>
             </a>
