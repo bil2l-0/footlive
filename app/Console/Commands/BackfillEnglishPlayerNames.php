@@ -64,6 +64,13 @@ class BackfillEnglishPlayerNames extends Command
             }
 
             $fixtureId = (int) $match->api_fixture_id;
+            if ((int) $match->api_home_team_id <= 0 || (int) $match->api_away_team_id <= 0) {
+                $fixtureTeams = $api->getFixtureTeamIds($fixtureId);
+                $homeTeamId = (int) data_get($fixtureTeams, 'home.id', 0);
+                $awayTeamId = (int) data_get($fixtureTeams, 'away.id', 0);
+                if ($homeTeamId > 0) $match->api_home_team_id = $homeTeamId;
+                if ($awayTeamId > 0) $match->api_away_team_id = $awayTeamId;
+            }
             $apiLineups = $api->refreshLineups($fixtureId);
             if (empty($apiLineups)) {
                 $this->line("Match {$match->id}: API-Football lineups not published.");
