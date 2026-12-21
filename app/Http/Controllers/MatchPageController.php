@@ -218,6 +218,30 @@ class MatchPageController extends Controller
     }
 
     /**
+     * Arabic-only primary lineups need one API-Football refresh to preserve
+     * the original Latin-script player names when that provider has them.
+     */
+    private function lineupsNeedEnglishNames(array $lineups): bool
+    {
+        foreach ($lineups as $lineup) {
+            foreach (['startXI', 'substitutes'] as $group) {
+                foreach (($lineup[$group] ?? []) as $entry) {
+                    $player = $entry['player'] ?? [];
+                    $name = trim((string) ($player['name'] ?? ''));
+                    if (
+                        $name !== '' &&
+                        empty($player['name_en']) &&
+                        preg_match('/[\\x{0600}-\\x{06FF}]/u', $name)
+                    ) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * Find missing player portraits through Wikipedia's public MediaWiki API.
      * Uses broad footballer searches and larger thumbnails; versioned cache keys
      * ensure earlier cached misses are retried with the improved lookup.
@@ -668,7 +692,7 @@ class MatchPageController extends Controller
         if (
             $legacyIdForPhotos > 0 &&
             !empty($primaryLineups) &&
-            $this->lineupsNeedPhotos($primaryLineups) &&
+            ($this->lineupsNeedPhotos($primaryLineups) || $this->lineupsNeedEnglishNames($primaryLineups)) &&
             !Cache::has("api_football_lineups_{$legacyIdForPhotos}") &&
             $apiFootball->remainingRequests() > 0 &&
             Cache::add('api_football_lineup_photos_retry_' . $legacyIdForPhotos, true, now()->addHours(6))
