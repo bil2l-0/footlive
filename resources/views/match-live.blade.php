@@ -110,17 +110,32 @@
             ($goalCountsByPlayer[$side][mb_strtolower($scorerName)] ?? 0) + 1;
     }
     $goalScorerNames = ['home' => [], 'away' => []];
+    $goalScorerEnglishNames = ['home' => [], 'away' => []];
     foreach ($events as $goalEvent) {
         if (mb_strtolower(trim((string) ($goalEvent['type'] ?? ''))) !== 'goal' || !empty($goalEvent['missed_penalty'])) continue;
         $side = $eventBelongsTo($goalEvent, $h) ? 'home' : ($eventBelongsTo($goalEvent, $a) ? 'away' : null);
         if (!$side) continue;
         if (!empty($goalEvent['own_goal'])) $side = $side === 'home' ? 'away' : 'home';
         $scorerName = trim((string) data_get($goalEvent, 'player.name', ''));
-        if ($scorerName !== '') $goalScorerNames[$side][mb_strtolower($scorerName)] = $scorerName;
+        $scorerEnglishName = trim((string) data_get($goalEvent, 'player.name_en', ''));
+        if ($scorerName !== '') {
+            $key = mb_strtolower($scorerName);
+            $goalScorerNames[$side][$key] = $scorerName;
+            if ($scorerEnglishName !== '') $goalScorerEnglishNames[$side][$key] = $scorerEnglishName;
+            elseif (!preg_match('/[\\x{0600}-\\x{06FF}]/u', $scorerName)) $goalScorerEnglishNames[$side][$key] = $scorerName;
+        }
     }
     $goalScorers = [
-        'home' => collect($goalCountsByPlayer['home'])->map(fn ($count, $name) => ['name' => $goalScorerNames['home'][$name] ?? $name, 'count' => $count])->values(),
-        'away' => collect($goalCountsByPlayer['away'])->map(fn ($count, $name) => ['name' => $goalScorerNames['away'][$name] ?? $name, 'count' => $count])->values(),
+        'home' => collect($goalCountsByPlayer['home'])->map(fn ($count, $name) => [
+            'name' => $goalScorerNames['home'][$name] ?? $name,
+            'name_en' => $goalScorerEnglishNames['home'][$name] ?? null,
+            'count' => $count,
+        ])->values(),
+        'away' => collect($goalCountsByPlayer['away'])->map(fn ($count, $name) => [
+            'name' => $goalScorerNames['away'][$name] ?? $name,
+            'name_en' => $goalScorerEnglishNames['away'][$name] ?? null,
+            'count' => $count,
+        ])->values(),
     ];
     $goalBalls = static fn ($count) => str_repeat('⚽', min(5, max(0, (int) $count)));
     $normalizePlayerName = static function ($name) {
@@ -1018,7 +1033,7 @@
                         <span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>
                     @endif
                     <span>{{ $h->name }}</span>
-                    @if($goalScorers['home']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['home'] as $scorer)<span>{{ $scorer['name'] }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
+                    @if($goalScorers['home']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['home'] as $scorer)<span>{{ $localizedName($scorer) }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
                 </div>
 
                 <div class="mp-center">
@@ -1036,7 +1051,7 @@
                         <span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>
                     @endif
                     <span>{{ $a->name }}</span>
-                    @if($goalScorers['away']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['away'] as $scorer)<span>{{ $scorer['name'] }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
+                    @if($goalScorers['away']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['away'] as $scorer)<span>{{ $localizedName($scorer) }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
                 </div>
             </div>
 
