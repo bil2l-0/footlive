@@ -426,6 +426,7 @@ class SportApiService
             foreach (($team['starters'] ?? []) as $player) {
                 $starters[] = ['player' => [
                     'id' => $player['id'] ?? null, 'name' => $player['name'] ?? 'Player',
+                    'name_en' => (isset($player['name']) && !preg_match('/[\\x{0600}-\\x{06FF}]/u', (string) $player['name'])) ? $player['name'] : null,
                     'number' => $player['shirt'] ?? null, 'pos' => $player['position'] ?? null,
                     'grid' => $player['grid'] ?? null, 'photo' => $player['photo'] ?? null,
                 ]];
@@ -458,6 +459,7 @@ class SportApiService
             foreach (($team['subs'] ?? []) as $player) {
                 $subs[] = ['player' => [
                     'id' => $player['id'] ?? null, 'name' => $player['name'] ?? 'Player',
+                    'name_en' => (isset($player['name']) && !preg_match('/[\\x{0600}-\\x{06FF}]/u', (string) $player['name'])) ? $player['name'] : null,
                     'number' => $player['shirt'] ?? null, 'pos' => $player['position'] ?? null,
                     'photo' => $player['photo'] ?? null,
                 ]];
