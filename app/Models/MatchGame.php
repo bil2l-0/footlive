@@ -22,7 +22,9 @@ class MatchGame extends Model
         'sportapi_home_api_side',
         'stream_url',
         'stadium',
+        'stadium_en',
         'referee',
+        'referee_en',
         'live_minute',
         'korafor_match_id',
         'korafor_data',
@@ -110,6 +112,20 @@ class MatchGame extends Model
         )
         ->withPivot('is_active', 'priority')
         ->withTimestamps();
+    }
+
+    public function getStadiumLocalizedAttribute(): ?string
+    {
+        return app()->getLocale() === 'ar'
+            ? ($this->stadium ?: $this->stadium_en)
+            : ($this->stadium_en ?: $this->stadium);
+    }
+
+    public function getRefereeLocalizedAttribute(): ?string
+    {
+        return app()->getLocale() === 'ar'
+            ? ($this->referee ?: $this->referee_en)
+            : ($this->referee_en ?: $this->referee);
     }
 
     public function getIsFinishedAttribute(): bool
