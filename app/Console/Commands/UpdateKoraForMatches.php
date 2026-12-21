@@ -70,13 +70,13 @@ class UpdateKoraForMatches extends Command
                 $venue = data_get($game, 'venue.name');
                 if (is_string($venue) && trim($venue) !== '') {
                     $match->stadium = trim($venue);
-                    if (!preg_match('/[\\x{0600}-\\x{06FF}]/u', $venue)) $match->stadium_en = trim($venue);
+                    if (!preg_match('/[\x{0600}-\x{06FF}]/u', $venue)) $match->stadium_en = trim($venue);
                 }
 
                 $referee = data_get($game, 'officials.0.name');
                 if (is_string($referee) && trim($referee) !== '') {
                     $match->referee = trim($referee);
-                    if (!preg_match('/[\\x{0600}-\\x{06FF}]/u', $referee)) $match->referee_en = trim($referee);
+                    if (!preg_match('/[\x{0600}-\x{06FF}]/u', $referee)) $match->referee_en = trim($referee);
                 }
 
                 $home = data_get($game, 'homeCompetitor.score');
