@@ -101,7 +101,7 @@ class BackfillEnglishPlayerNames extends Command
 
             $apiHomeTeamId = (int) ($match->api_home_team_id ?? 0);
             $apiAwayTeamId = (int) ($match->api_away_team_id ?? 0);
-            $matchChanged = false;
+            $matchChanged = $match->isDirty('api_home_team_id') || $match->isDirty('api_away_team_id');
 
             foreach ($apiLineups as $teamLineup) {
                 $apiTeamId = (int) data_get($teamLineup, 'team.id', 0);
