@@ -1064,12 +1064,39 @@
         </section>
     </div>
 
-    {{-- PLAYER: يختفي بعد 15 دقيقة من نهاية المباراة؛ المباريات القديمة تخفيه فوراً --}}
+    {{-- PLAYER: embed streams are present in the initial HTML; HLS/media use the player script. --}}
     @if($showPlayer)
+        @php
+            $initialStreamUrl = trim((string) ($match->stream_url ?? ''));
+            $initialStreamIsFile = (bool) preg_match('/\\.(m3u8|mp4|webm|ogg)(?:$|[?#])/i', $initialStreamUrl);
+            $initialStreamIsHttp = (bool) filter_var($initialStreamUrl, FILTER_VALIDATE_URL)
+                && in_array(parse_url($initialStreamUrl, PHP_URL_SCHEME), ['http', 'https'], true);
+        @endphp
+        @if($initialStreamIsHttp && !$initialStreamIsFile)
+            @push('head')
+                <link rel="preconnect" href="{{ parse_url($initialStreamUrl, PHP_URL_SCHEME) . '://' . parse_url($initialStreamUrl, PHP_URL_HOST) }}" crossorigin>
+                <link rel="dns-prefetch" href="{{ parse_url($initialStreamUrl, PHP_URL_SCHEME) . '://' . parse_url($initialStreamUrl, PHP_URL_HOST) }}">
+            @endpush
+        @endif
         <div id="live-player-box">
-            <div class="player" id="match-player" hidden
-                 data-stream-url="{{ $showPlayer ? ($match->stream_url ?? '') : '' }}"
-                 data-match-status="{{ $isLive ? 'live' : ($isReady ? 'ready' : $status) }}"></div>
+            <div class="player {{ $initialStreamIsHttp && !$initialStreamIsFile ? 'is-embed' : '' }}"
+                 id="match-player"
+                 {{ $initialStreamIsHttp && !$initialStreamIsFile ? '' : 'hidden' }}
+                 data-stream-url="{{ $initialStreamUrl }}"
+                 data-match-status="{{ $isLive ? 'live' : ($isReady ? 'ready' : $status) }}">
+                @if($initialStreamIsHttp && !$initialStreamIsFile)
+                    <div class="player-fit">
+                        <div class="player-stage">
+                            <iframe src="{{ $initialStreamUrl }}"
+                                    title="مشغل المباراة"
+                                    allow="fullscreen; autoplay; encrypted-media; picture-in-picture"
+                                    allowfullscreen
+                                    referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                            <img src="/images/footlive-logo.png?v=3" alt="FootLive" class="player-brand">
+                        </div>
+                    </div>
+                @endif
+            </div>
         </div>
         @if($isFinished)
             <script>
@@ -1855,6 +1882,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 activeUrl = '';
             }
         }, 20000);
+    }
+
+    // A server-rendered embed is already loading; do not destroy/recreate it on startup.
+    if (player.querySelector('iframe') && player.dataset.streamUrl) {
+        activeUrl = String(player.dataset.streamUrl).trim();
+        player.hidden = false;
     }
 
     window.footLiveSyncPlayer = function () {
