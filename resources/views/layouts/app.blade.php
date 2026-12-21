@@ -109,6 +109,14 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
 
 <script>
 function toggleTheme(){var l=document.documentElement.classList.toggle('light');try{localStorage.setItem('footlive-theme',l?'light':'dark')}catch(e){}}
+
+// بدّل اللغة باستبدال صفحة المباراة الحالية في تاريخ المتصفح، وليس بإضافة خطوة جديدة.
+document.addEventListener('click', function(e) {
+    const link = e.target.closest('a.lang-switch');
+    if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    window.location.replace(link.href);
+});
 </script>
 @stack('scripts')
 </body>
