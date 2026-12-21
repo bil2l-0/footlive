@@ -101,8 +101,14 @@ class MatchPageController extends Controller
             if (($event['type'] ?? '') === 'subst') {
                 foreach ($merged as &$existing) {
                     if ($fingerprint($existing) !== $key) continue;
-                    if (empty(data_get($existing, 'assist.name')) && !empty(data_get($event, 'assist.name'))) {
-                        $existing['assist']['name'] = data_get($event, 'assist.name');
+                    foreach (['player', 'assist'] as $personKey) {
+                        $candidateName = trim((string) data_get($event, $personKey . '.name', ''));
+                        if ($candidateName !== '' && !preg_match('/[\\x{0600}-\\x{06FF}]/u', $candidateName)) {
+                            $existing[$personKey]['name_en'] = $candidateName;
+                        }
+                        if (empty(data_get($existing, $personKey . '.name')) && $candidateName !== '') {
+                            $existing[$personKey]['name'] = $candidateName;
+                        }
                     }
                     break;
                 }
@@ -151,6 +157,14 @@ class MatchPageController extends Controller
 
             if (empty($merged[$i]['startXI']) && !empty($oldLineup['startXI'])) {
                 $merged[$i] = array_replace($oldLineup, $merged[$i] ?? []);
+                foreach (['startXI', 'substitutes'] as $group) {
+                    foreach (($merged[$i][$group] ?? []) as $playerIndex => $entry) {
+                        $candidateName = trim((string) data_get($entry, 'player.name', ''));
+                        if ($candidateName !== '' && !preg_match('/[\\x{0600}-\\x{06FF}]/u', $candidateName)) {
+                            $merged[$i][$group][$playerIndex]['player']['name_en'] = $candidateName;
+                        }
+                    }
+                }
                 continue;
             }
 
@@ -160,11 +174,19 @@ class MatchPageController extends Controller
                     $player = $entry['player'] ?? [];
                     $name = $normalize($player['name'] ?? '');
                     if ($name === '') continue;
+                    $playerNumber = trim((string) ($player['number'] ?? ''));
                     $oldPlayer = $oldPlayers->first(fn ($candidate) =>
-                        $normalize($candidate['name'] ?? '') === $name
+                        ($name !== '' && $normalize($candidate['name'] ?? '') === $name) ||
+                        ($playerNumber !== '' && (string) ($candidate['number'] ?? '') === $playerNumber)
                     );
                     if ($oldPlayer) {
                         $mergedPlayer = array_replace($oldPlayer, $player);
+                        $candidateEnglishName = trim((string) ($oldPlayer['name_en'] ?? $oldPlayer['name'] ?? ''));
+                        if ($candidateEnglishName !== '' && !preg_match('/[\\x{0600}-\\x{06FF}]/u', $candidateEnglishName)) {
+                            $mergedPlayer['name_en'] = $candidateEnglishName;
+                        } elseif (!empty($oldPlayer['name_en'])) {
+                            $mergedPlayer['name_en'] = $oldPlayer['name_en'];
+                        }
 
                         // API-Football lineups provide their own player IDs, while the
                         // SportAPI IDs belong to a different provider. Build the portrait
