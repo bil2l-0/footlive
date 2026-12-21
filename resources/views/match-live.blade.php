@@ -516,7 +516,6 @@
 .player-fit { position: absolute; inset: 0; display: grid; place-items: center; background: #000; }
 .player-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
 .player-stage iframe, .player-stage video { display: block; width: 100%; height: 100%; border: 0; background: #000; }
-.player-click-shield { position:absolute; inset:0; z-index:5; cursor:pointer; background:transparent; }
 .player-stage video { object-fit: contain; }
 .player-brand {
     position: absolute; top: 14.3%; right: 6%;
@@ -1084,11 +1083,9 @@
                         <div class="player-stage">
                             <iframe src="{{ $initialStreamUrl }}"
                                     title="مشغل المباراة"
-                                    sandbox="allow-scripts allow-same-origin allow-presentation"
                                     allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
                                     allowfullscreen
                                     referrerpolicy="no-referrer"></iframe>
-                            <div class="player-click-shield" aria-hidden="true"></div>
                             <img src="/images/footlive-logo.png?v=3" alt="FootLive" class="player-brand">
                         </div>
                     </div>
@@ -1793,17 +1790,6 @@ document.addEventListener('DOMContentLoaded', function () {
         stage.className = 'player-stage';
         stage.appendChild(media);
 
-        if (media.tagName === 'IFRAME') {
-            media.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
-            media.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
-            media.referrerPolicy = 'no-referrer';
-            const shield = document.createElement('div');
-            shield.className = 'player-click-shield';
-            shield.setAttribute('aria-hidden', 'true');
-            shield.addEventListener('click', function () { shield.remove(); }, { once: true });
-            stage.appendChild(shield);
-        }
-
         const brand = document.createElement('img');
         brand.src = '/images/footlive-logo.png?v=3';
         brand.alt = 'FootLive';
@@ -1900,12 +1886,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // ملاحظة: تحميل iframe لا يثبت أن الفيديو داخله يعمل؛ المتصفح يمنع فحص محتواه عبر نطاق آخر.
         const frame = document.createElement('iframe');
-        frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
         frame.src = url;
         frame.title = 'مشغل المباراة';
         frame.allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture';
         frame.setAttribute('allowfullscreen', '');
-        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        frame.referrerPolicy = 'no-referrer';
         player.classList.add('is-embed');
         activeMedia = frame;
         mountPlayer(frame);
@@ -1921,14 +1906,6 @@ document.addEventListener('DOMContentLoaded', function () {
     // A server-rendered embed is already loading; do not destroy/recreate it on startup.
     if (player.querySelector('iframe') && player.dataset.streamUrl) {
         activeUrl = String(player.dataset.streamUrl).trim();
-        const stage = player.querySelector('.player-stage');
-        if (stage && !stage.querySelector('.player-click-shield')) {
-            const shield = document.createElement('div');
-            shield.className = 'player-click-shield';
-            shield.setAttribute('aria-hidden', 'true');
-            shield.addEventListener('click', function () { shield.remove(); }, { once: true });
-            stage.appendChild(shield);
-        }
         player.hidden = false;
     }
 
