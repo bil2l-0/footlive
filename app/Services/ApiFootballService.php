@@ -322,6 +322,23 @@ class ApiFootballService
     }
 
     /**
+     * Resolve and cache the API-Football home/away team IDs for a linked fixture.
+     */
+    public function getFixtureTeamIds(int $fixtureId): array
+    {
+        if ($fixtureId <= 0) return [];
+
+        $key = "api_football_fixture_teams_{$fixtureId}";
+        if (Cache::has($key)) return Cache::get($key) ?? [];
+
+        $fixtures = $this->requestEndpoint('fixtures', ['id' => $fixtureId]);
+        $teams = is_array($fixtures) ? ($fixtures[0]['teams'] ?? []) : [];
+        if (!empty($teams)) Cache::put($key, $teams, now()->addDays(30));
+
+        return is_array($teams) ? $teams : [];
+    }
+
+    /**
      * Refresh lineups. Empty responses are retried after 15 minutes;
      * published lineups are cached for 30 days.
      */
