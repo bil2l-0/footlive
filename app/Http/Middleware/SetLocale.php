@@ -35,7 +35,16 @@ class SetLocale {
     'خطة اللعب:'=>'Formation:','التشكيلة: غير متوفر'=>'Lineup: N/A','خرج بالتبديل'=>'Substituted off',
     'دخل بديلاً'=>'Substituted on','الفريق'=>'Team','النتيجة'=>'Score','ملء الشاشة'=>'Fullscreen',
     'بث مباشر'=>'Live Stream','مشغل المباراة'=>'Match Player','توقيت المغرب'=>'Morocco Time',
-    'جميع الحقوق محفوظة'=>'All rights reserved','تواصل معنا'=>'Contact us'
+    'جميع الحقوق محفوظة'=>'All rights reserved','تواصل معنا'=>'Contact us',
+    'الفريق المستضيف'=>'Home Team','الفريق الضيف'=>'Away Team','النتيجة أو التوقيت'=>'Score or Time',
+    'لاعب'=>'Player','اللاعب'=>'Player','دخل'=>'On','خروج:'=>'Off:','دخول:'=>'On:',
+    'تمريرة حاسمة:'=>'Assist:','لا توجد أحداث مسجلة'=>'No events recorded','لا توجد بيانات'=>'No data available',
+    'التشكيلة غير متوفرة'=>'Lineup unavailable','المدرب'=>'Manager','ضد'=>'vs',
+    'الوقت الإضافي'=>'Extra Time','الشوط الأول'=>'First Half','الشوط الثاني'=>'Second Half',
+    'ركلات الترجيح'=>'Penalties','استراحة'=>'Half Time','نهاية المباراة'=>'Full Time',
+    'بطاقة صفراء'=>'Yellow Card','بطاقة حمراء'=>'Red Card','هدف'=>'Goal','تسديدات'=>'Shots',
+    'تسديدات على المرمى'=>'Shots on Target','ركنيات'=>'Corners','تسلل'=>'Offsides',
+    'دقائق اللعب'=>'Minutes Played','تفاصيل المباراة'=>'Match Details'
    ];
    $html=strtr((string)$response->getContent(),$map);
    $html=str_replace('<html lang="ar" dir="rtl">','<html lang="en" dir="ltr">',$html);
