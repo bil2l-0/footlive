@@ -217,6 +217,25 @@
     $awayScore = $match->away_score ?? 0;
     $penaltyScore = $apiData['fixture']['score']['penalty'] ?? null;
 
+    // ترجم المراكز المعروفة للعربية، مع إبقاء أي مسمى غير معروف كما أرسله المصدر.
+    $localizedPosition = static function ($position) {
+        $position = trim((string) $position);
+        if (app()->getLocale() !== 'ar' || $position === '') return $position;
+        $positions = [
+            'Goalkeeper' => 'حارس مرمى', 'Goalkeeper (GK)' => 'حارس مرمى',
+            'Centre Back' => 'قلب دفاع', 'Center Back' => 'قلب دفاع',
+            'Left Back' => 'ظهير أيسر', 'Right Back' => 'ظهير أيمن',
+            'Central Midfield' => 'وسط ميدان', 'Defensive Midfield' => 'وسط دفاعي',
+            'Attacking Midfield' => 'وسط هجومي', 'Left Midfield' => 'وسط أيسر',
+            'Right Midfield' => 'وسط أيمن', 'Left Forward' => 'جناح أيسر',
+            'Right Forward' => 'جناح أيمن', 'Forward' => 'مهاجم',
+            'Striker' => 'رأس حربة', 'Midfielder' => 'لاعب وسط',
+            'Defender' => 'مدافع', 'Attacker' => 'مهاجم',
+            'GK' => 'حارس', 'DF' => 'مدافع', 'MF' => 'وسط', 'FW' => 'مهاجم',
+        ];
+        return $positions[$position] ?? $position;
+    };
+
     // ---------- معلومات المباراة ----------
 
     $roundRaw = $match->round ?? ($apiData['fixture']['league']['round'] ?? null);
@@ -234,7 +253,7 @@
     $infoItems = [
         ['icon' => '🏆', 'label' => 'البطولة',            'value' => $c->name ?? null],
         ['icon' => '🔢', 'label' => 'الجولة',             'value' => $round],
-        ['icon' => '📅', 'label' => 'تاريخ المباراة',     'value' => $match->starts_at->locale('ar')->translatedFormat('l، j F Y')],
+        ['icon' => '📅', 'label' => 'تاريخ المباراة',     'value' => $match->starts_at->locale(app()->getLocale())->translatedFormat(app()->getLocale() === 'ar' ? 'l، j F Y' : 'l, j F Y')],
         ['icon' => '🕘', 'label' => 'التوقيت (المغرب)',   'value' => $match->starts_at->format('H:i')],
         ['icon' => '🏟️', 'label' => 'الملعب',             'value' => $venue],
         ['icon' => '🧑‍⚖️', 'label' => 'الحكم',              'value' => $referee],
@@ -1007,7 +1026,7 @@
 
             <div class="mp-meta">
                 <span class="pillbox">
-                    <span>📅 {{ $match->starts_at->locale('ar')->translatedFormat('l، j F Y') }}</span>
+                    <span>📅 {{ $match->starts_at->locale(app()->getLocale())->translatedFormat(app()->getLocale() === 'ar' ? 'l، j F Y' : 'l, j F Y') }}</span>
                     <span>🕘 {{ $match->starts_at->format('H:i') }} توقيت المغرب</span>
                 </span>
             </div>
@@ -1364,7 +1383,7 @@
                                             <i>{{ mb_substr(trim((string) ($pl['name'] ?? 'لاعب')), 0, 1) }}</i>
                                         </span>
                                         <span class="nm">{{ $pl['name'] ?? 'لاعب' }}
-                                            @if(!empty($pl['pos']))<span class="pos">({{ $pl['pos'] }})</span>@endif
+                                            @if(!empty($pl['pos']))<span class="pos">({{ $localizedPosition($pl['pos']) }})</span>@endif
                                             @php $playerGoalCount = $playerGoals($lineupSide, $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
                                             @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل كبديل">↻</span>@endif
