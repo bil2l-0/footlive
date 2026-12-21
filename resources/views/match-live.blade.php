@@ -550,20 +550,18 @@
 
 .mp-panel-head {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    direction: ltr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 10px;
     margin-bottom: 14px;
 }
-.mp-panel-title { font-size: 17px; font-weight: 900; display: flex; align-items: center; gap: 10px; }
+.mp-panel-title { grid-column:2; grid-row:1; justify-self:center; direction:inherit; text-align:center; font-size: 17px; font-weight: 900; display: flex; align-items: center; gap: 10px; }
 .mp-panel-title svg { width: 18px; height: 18px; fill: var(--mp-green); }
-.mp-mini-team { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; min-width: 0; }
-.mp-mini-team img { width: 30px; height: 30px; object-fit: contain; }
-.mp-mini-team.away { width:100%; justify-self:stretch; direction:ltr; justify-content:flex-start; flex-direction:row; text-align:left; }
-html[dir="ltr"] .mp-panel-head .mp-mini-team:first-child { grid-column:1; grid-row:1; justify-content:flex-start; direction:ltr; }
-html[dir="ltr"] .mp-panel-head .mp-mini-team.away { grid-column:3; grid-row:1; justify-content:flex-start; direction:ltr; }
-html[dir="rtl"] .mp-panel-head .mp-mini-team:first-child { grid-column:3; grid-row:1; justify-content:flex-end; direction:rtl; }
-html[dir="rtl"] .mp-panel-head .mp-mini-team.away { grid-column:1; grid-row:1; justify-content:flex-start; direction:ltr; flex-direction:row; text-align:left; }
+.mp-mini-team { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; min-width: 0; direction:ltr; }
+.mp-mini-team img { width: 30px; height: 30px; object-fit: contain; flex:none; }
+.mp-panel-head > .mp-mini-team:first-child { grid-column:1; grid-row:1; justify-self:start; justify-content:flex-start; }
+.mp-panel-head > .mp-mini-team.away { grid-column:3; grid-row:1; justify-self:end; justify-content:flex-end; flex-direction:row-reverse; text-align:right; }
 html[dir="ltr"] .mp-lineups { direction:ltr; }
 html[dir="rtl"] .mp-lineups { direction:rtl; }
 html[dir="ltr"] .mp-event-team.home { grid-column:1; }
@@ -798,36 +796,53 @@ html[dir="rtl"] .mp-event-team.away { grid-column:1; }
     .mp-tab { font-size: 14px; padding: 12px 6px; gap: 6px; }
     .mp-tab svg { width: 18px; height: 18px; }
     .mp-panel { padding: 16px 12px; }
-    /* ترتيب ثابت في الهاتف: المستضيف يساراً والضيف يميناً مهما كانت اللغة */
+    /* رأس الإحصائيات ثابت: المستضيف يسار، العنوان وسط، والضيف يمين */
     .mp-panel-head {
         display:grid;
-        grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-        grid-template-rows:auto auto;
-        gap:8px;
-        text-align:center;
-        direction:ltr;
+        direction:ltr !important;
+        grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+        grid-template-rows:auto;
+        gap:4px;
+        align-items:center;
+        text-align:initial;
     }
     .mp-panel-head .mp-panel-title {
-        grid-column:1 / -1;
+        grid-column:2;
         grid-row:1;
+        justify-self:center;
         justify-content:center;
         direction:inherit;
+        font-size:clamp(11px,3.1vw,14px);
+        gap:4px;
+        white-space:nowrap;
     }
-    .mp-panel-head .mp-mini-team {
+    .mp-panel-head > .mp-mini-team:first-child,
+    .mp-panel-head > .mp-mini-team.away {
         display:flex !important;
-        grid-row:2;
-        width:100%;
+        grid-row:1;
+        width:auto;
         min-width:0;
-        justify-content:center !important;
-        flex-direction:column !important;
         gap:3px;
         direction:ltr !important;
-        text-align:center;
-        font-size:clamp(9px,2.8vw,12px);
+        font-size:clamp(8px,2.5vw,11px);
+        line-height:1.2;
     }
-    .mp-panel-head .mp-mini-team:first-child { grid-column:1; }
-    .mp-panel-head .mp-mini-team.away { grid-column:2; }
-    .mp-panel-head .mp-mini-team img { width:30px; height:30px; }
+    .mp-panel-head > .mp-mini-team:first-child {
+        grid-column:1;
+        justify-self:start;
+        justify-content:flex-start !important;
+        flex-direction:row !important;
+        text-align:left;
+    }
+    .mp-panel-head > .mp-mini-team.away {
+        grid-column:3;
+        justify-self:end;
+        justify-content:flex-end !important;
+        flex-direction:row-reverse !important;
+        text-align:right;
+    }
+    .mp-panel-head .mp-mini-team img { width:24px; height:24px; flex:none; }
+    .mp-panel-head .mp-mini-team span { min-width:0; overflow-wrap:anywhere; }
     .mp-lineups { direction:ltr !important; grid-template-columns:minmax(0,1fr); }
     .mp-lineups .mp-lu { direction:ltr; text-align:left; }
     .mp-lu-head { direction:ltr !important; justify-content:flex-start; }
@@ -1033,9 +1048,9 @@ html[dir="rtl"] .mp-event-team.away { grid-column:1; }
                     @if($homeLogo)<img src="{{ $homeLogo }}" alt="">@endif
                     <span>{{ $h->name }}</span>
                 </div>
-                <h2 class="mp-panel-title">
+                <h2 class="mp-panel-title" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
                     <svg viewBox="0 0 24 24"><path d="M4 20V10h4v10H4zm6 0V4h4v16h-4zm6 0v-7h4v7h-4z"/></svg>
-                    الإحصائيات
+                    {{ app()->getLocale() === 'ar' ? 'الإحصائيات' : 'Statistics' }}
                 </h2>
                 <div class="mp-mini-team away">
                     @if($awayLogo)<img src="{{ $awayLogo }}" alt="">@endif
