@@ -18,6 +18,8 @@ class MatchGame extends Model
         'away_score',
         'external_id',
         'api_fixture_id',
+        'api_home_team_id',
+        'api_away_team_id',
         'sportapi_fixture_id',
         'sportapi_home_api_side',
         'stream_url',
