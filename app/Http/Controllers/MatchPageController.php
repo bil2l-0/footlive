@@ -653,31 +653,6 @@ class MatchPageController extends Controller
             ? $sportApi->getCachedFixtureData((int) $match->sportapi_fixture_id)
             : ['statistics' => [], 'lineups' => [], 'events' => [], 'fixture' => []];
 
-        // Fill individual missing statistics from API-Football, even if SportAPI
-        // supplied other rows. Throttle to one fallback request per fixture per 10 minutes.
-        $primaryStatistics = $newData['statistics'] ?? [];
-        $fallbackStatistics = $oldData['statistics'] ?? [];
-        if (
-            (int) $match->api_fixture_id > 0 &&
-            $this->missingImportantStatistics($primaryStatistics) &&
-            $this->missingImportantStatistics($fallbackStatistics) &&
-            $apiFootball->remainingRequests() > 0 &&
-            Cache::add('api_football_missing_stats_retry_' . $match->api_fixture_id, true, now()->addMinutes(10))
-        ) {
-            $refreshed = $apiFootball->refreshStatistics((int) $match->api_fixture_id);
-            if (is_array($refreshed)) {
-                $oldData['statistics'] = $refreshed;
-                Log::info('API-Football filled missing match statistics', [
-                    'match_id' => $match->id,
-                    'api_fixture_id' => $match->api_fixture_id,
-                    'provider_rows' => array_sum(array_map(
-                        static fn ($team) => count($team['statistics'] ?? []),
-                        $refreshed
-                    )),
-                ]);
-            }
-        }
-
         Log::info('Match page cached API data loaded', [
             'match_id' => $match->id,
             'sportapi_fixture_id' => $match->sportapi_fixture_id,
@@ -703,9 +678,6 @@ class MatchPageController extends Controller
         $apiData['lineups'] = !empty($newData['lineups'])
             ? $this->mergeLineups($newData['lineups'], $oldData['lineups'] ?? [])
             : ($oldData['lineups'] ?? []);
-
-        // Wikipedia is the final portrait fallback when both football providers
-        // omit a player's photo. It applies to starters and substitutes.
 
         $apiData['events'] = !empty($newData['events'])
             ? $this->mergeEvents($newData['events'], $oldData['events'] ?? [])
