@@ -455,7 +455,11 @@ class MatchPageController extends Controller
                     'id' => $competitorId,
                     'name' => $competitorId === (int) ($home['id'] ?? 0) ? 'home' : 'away',
                 ],
-                'player' => ['id' => $eventPlayerId, 'name' => $eventPlayer['name'] ?? ''],
+                'player' => [
+                    'id' => $eventPlayerId,
+                    'name' => $eventPlayer['name'] ?? '',
+                    'name_en' => (isset($eventPlayer['name']) && !preg_match('/[\\x{0600}-\\x{06FF}]/u', (string) $eventPlayer['name'])) ? $eventPlayer['name'] : null,
+                ],
                 'assist' => ['id' => $relatedPlayerId, 'name' => $relatedPlayer['name'] ?? ''],
                 'card' => $eventTypeId === 3 || str_contains($lower, 'حمراء') || str_contains($lower, 'red') ? 'Red' : 'Yellow',
                 'penalty' => $isPenalty,
