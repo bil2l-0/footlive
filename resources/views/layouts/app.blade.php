@@ -69,8 +69,6 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
  .mc-comp>span:first-child{width:25px!important;height:25px!important;padding:3px!important}
  .mc-head>.badge{font-size:9px;padding:3px 6px;max-width:52%}
 }
-</style>
-
 /* تكبير خفيف لإطار البطولة والحالة على الحاسوب فقط */
 @media(min-width:651px){
  .mc-head{padding:11px 16px}
@@ -78,6 +76,9 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
  .mc-comp>span:first-child{width:34px!important;height:34px!important;padding:4px!important}
  .mc-head>.badge{font-size:12px;padding:4px 10px}
 }
+
+</style>
+
 
 @stack('head')
 </head>
