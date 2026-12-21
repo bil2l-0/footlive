@@ -404,9 +404,11 @@ class MatchPageController extends Controller
                     ? ((int) $yard['line'] . ':' . (int) $yard['fieldPosition'])
                     : null;
 
+                $playerName = trim((string) ($identity['name'] ?? ($entry['name'] ?? '')));
                 $player = [
                     'id' => $memberId,
-                    'name' => $identity['name'] ?? ($entry['name'] ?? ''),
+                    'name' => $playerName,
+                    'name_en' => ($playerName !== '' && !preg_match('/[\\x{0600}-\\x{06FF}]/u', $playerName)) ? $playerName : null,
                     'number' => $identity['jerseyNumber'] ?? null,
                     'pos' => data_get($entry, 'formation.shortName', data_get($entry, 'position.shortName')),
                     'grid' => $grid,
@@ -695,7 +697,7 @@ class MatchPageController extends Controller
             ($this->lineupsNeedPhotos($primaryLineups) || $this->lineupsNeedEnglishNames($primaryLineups)) &&
             !Cache::has("api_football_lineups_{$legacyIdForPhotos}") &&
             $apiFootball->remainingRequests() > 0 &&
-            Cache::add('api_football_lineup_photos_retry_' . $legacyIdForPhotos, true, now()->addHours(6))
+            Cache::add('api_football_lineup_photos_retry_' . $legacyIdForPhotos, true, now()->addMinutes(15))
         ) {
             $photoLineups = $apiFootball->refreshLineups($legacyIdForPhotos);
             if (is_array($photoLineups) && !empty($photoLineups)) {
