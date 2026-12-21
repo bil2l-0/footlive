@@ -184,43 +184,11 @@ class TvsiirMatchImporter
                             continue;
                         }
 
-                        $link = $xpath->query(".//a[@href]", $card)->item(0);
-
-                        if (!$link) {
-                            $cleanupSafe = false;
-                            $result['skipped']++;
-
-                            $result['errors'][] =
-                                "{$externalId}: missing match link.";
-
-                            continue;
-                        }
-
-                        $sourceUrl = trim($link->getAttribute('href'));
-
-                        if (!$sourceUrl) {
-                            $cleanupSafe = false;
-                            $result['skipped']++;
-
-                            $result['errors'][] =
-                                "{$externalId}: empty match link.";
-
-                            continue;
-                        }
-
-                        if (str_starts_with($sourceUrl, '//')) {
-                            $sourceUrl = 'https:' . $sourceUrl;
-                        } elseif (!str_starts_with($sourceUrl, 'http')) {
-                            $sourceUrl = 'https://tvsiir.co/' . ltrim($sourceUrl, '/');
-                        }
-
-                        $host = strtolower(parse_url($sourceUrl, PHP_URL_HOST) ?? '');
-
-                        $parsedUrl = parse_url($sourceUrl);
-
-                        $host = strtolower($parsedUrl['host'] ?? '');
-                        $scheme = strtolower($parsedUrl['scheme'] ?? '');
-                        
+                        // Cards may contain team-logo/image links before the actual
+                        // fixture link. Select a valid SirTV match URL instead of
+                        // blindly taking the first anchor.
+                        $link = null;
+                        $sourceUrl = null;
                         $allowedHosts = [
                             'tvsiir.co',
                             'www.tvsiir.co',
@@ -228,33 +196,52 @@ class TvsiirMatchImporter
                             'www.tvsiiir.co',
                             'siiiir.kora-live.app',
                         ];
-                        
-                        $isAllowedHost = in_array($host, $allowedHosts, true);
-                        $isHttps = $scheme === 'https';
-                        
-                        $isValidMatchPath =
-                            str_starts_with($parsedUrl['path'] ?? '', '/matches/')
-                            || (
-                                $host === 'siiiir.kora-live.app'
-                                && !empty($parsedUrl['query'])
-                                && preg_match('/(?:^|&)m=\d+(?:&|$)/', $parsedUrl['query'])
-                            );
-                        
-                        if (!$isAllowedHost || !$isHttps || !$isValidMatchPath) {
-                            Log::warning('Tvsiir unexpected match URL', [
-                                'external_id' => $externalId,
-                                'source_url' => $sourceUrl,
-                                'host' => $host,
-                            ]);
-                        
+
+                        foreach ($xpath->query(".//a[@href]", $card) as $candidateLink) {
+                            $candidateUrl = trim($candidateLink->getAttribute('href'));
+
+                            if ($candidateUrl === '') {
+                                continue;
+                            }
+
+                            if (str_starts_with($candidateUrl, '//')) {
+                                $candidateUrl = 'https:' . $candidateUrl;
+                            } elseif (!preg_match('/^https?:\\/\\//i', $candidateUrl)) {
+                                $candidateUrl = 'https://tvsiiir.co/' . ltrim($candidateUrl, '/');
+                            }
+
+                            $candidateParts = parse_url($candidateUrl);
+                            $candidateHost = strtolower($candidateParts['host'] ?? '');
+                            $candidateScheme = strtolower($candidateParts['scheme'] ?? '');
+                            $candidatePath = strtolower($candidateParts['path'] ?? '');
+                            $candidateQuery = $candidateParts['query'] ?? '';
+
+                            $candidateIsMatch =
+                                preg_match('~/(?:matches?|game|fixture)(?:/|$)~', $candidatePath)
+                                || preg_match('/(?:^|&)(?:m|match|fixture)=\\d+(?:&|$)/', $candidateQuery);
+
+                            if (
+                                in_array($candidateHost, $allowedHosts, true)
+                                && $candidateScheme === 'https'
+                                && $candidateIsMatch
+                            ) {
+                                $link = $candidateLink;
+                                $sourceUrl = $candidateUrl;
+                                break;
+                            }
+                        }
+
+                        if (!$link || !$sourceUrl) {
                             $cleanupSafe = false;
                             $result['skipped']++;
-                        
-                            $result['errors'][] =
-                                "{$externalId}: unexpected source URL.";
-                        
+                            $result['errors'][] = "{$externalId}: no valid SirTV match link found.";
+                            Log::warning('Tvsiir match link not found in card', [
+                                'external_id' => $externalId,
+                            ]);
                             continue;
                         }
+
+                        $host = strtolower(parse_url($sourceUrl, PHP_URL_HOST) ?? '');
 
                         if ($host === 'siiiir.kora-live.app') {
                        $slugNames = [
