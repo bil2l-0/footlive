@@ -6,6 +6,10 @@ return [
         'bot_token' => env('FOOTLIVE_BOT_TOKEN'),
     ],
 
+    'footlive_player' => [
+        'url' => env('FOOTLIVE_PLAYER_URL'),
+    ],
+
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],
