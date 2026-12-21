@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Middleware;
 use Closure;
+use Carbon\\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Symfony\Component\HttpFoundation\Response;
@@ -9,6 +10,7 @@ class SetLocale {
   $locale=$request->session()->get('locale','ar');
   if(!in_array($locale,['ar','en'],true)) $locale='ar';
   App::setLocale($locale);
+  Carbon::setLocale($locale);
   $response=$next($request);
   if($locale==='en' && str_contains((string)$response->headers->get('Content-Type'),'text/html')) {
    $map=[
@@ -27,7 +29,7 @@ class SetLocale {
     'دقة التمرير'=>'Pass Accuracy','تصديات الحارس'=>'Goalkeeper Saves','غير متوفر'=>'N/A','البطولة'=>'Competition',
     'الجولة'=>'Round','تاريخ المباراة'=>'Match Date','التوقيت (المغرب)'=>'Time (Morocco)','الملعب'=>'Stadium',
     'الحكم'=>'Referee','البلد'=>'Country','المدرب:'=>'Manager:','في انتظار إعلان التشكيلة'=>'Waiting for lineups to be announced',
-    'التشكيلة الأساسية'=>'Starting XI','التشكيلة الأساسية غير متوفرة'=>'Starting lineup unavailable','اللاعبون الاحتياطيون'=>'Substitutes',
+    'التشكيلة الأساسية'=>'Starting XI','التشكيلة الأساسية غير متوفرة'=>'Starting lineup unavailable','اللاعبون الاحتياطيون'=>'Substitutes','البدلاء'=>'Substitutes',
     'لائحة الاحتياط غير متوفرة'=>'Substitutes unavailable','لا توجد أحداث مسجلة لهذا الفريق'=>'No events recorded for this team',
     'لا توجد أحداث مسجلة لهذه المباراة حالياً'=>'No events recorded for this match yet','هدف عكسي'=>'Own Goal',
     'ركلة جزاء ضائعة'=>'Penalty Missed','هدف من ركلة جزاء'=>'Penalty Goal','تمريرة حاسمة'=>'Assist',
