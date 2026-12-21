@@ -1035,16 +1035,7 @@
                     @if(is_array($penaltyScore) && isset($penaltyScore['home'], $penaltyScore['away']))
                         <small class="mp-penalty-score">ضربات الترجيح: {{ $penaltyScore['home'] }} - {{ $penaltyScore['away'] }}</small>
                     @endif
-                    <span class="mp-pill {{ $statusClass }}" @if($isLive) dir="ltr" @endif>
-                        @if($isLive)
-                            <span class="mp-pill-text" dir="auto">{{ $statusText }}</span>
-                            @if($match->live_minute)
-                                <span class="mp-pill-min" dir="ltr">{{ $match->live_minute }}'</span>
-                            @endif
-                        @else
-                            {{ $statusText }}
-                        @endif
-                    </span>
+                    <span class="mp-pill {{ $statusClass }}" @if($isLive) dir="auto" @endif>{{ $statusText }}</span>
                 </div>
 
                 <div class="mp-team away">
