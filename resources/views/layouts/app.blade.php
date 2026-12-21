@@ -71,6 +71,14 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
 }
 </style>
 
+/* تكبير خفيف لإطار البطولة والحالة على الحاسوب فقط */
+@media(min-width:651px){
+ .mc-head{padding:11px 16px}
+ .mc-comp{font-size:15px;gap:8px}
+ .mc-comp>span:first-child{width:34px!important;height:34px!important;padding:4px!important}
+ .mc-head>.badge{font-size:12px;padding:4px 10px}
+}
+
 @stack('head')
 </head>
 <body>
