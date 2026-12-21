@@ -1085,7 +1085,7 @@
                                     title="مشغل المباراة"
                                     allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
                                     allowfullscreen
-                                    referrerpolicy="no-referrer"></iframe>
+                                    referrerpolicy="strict-origin-when-cross-origin"></iframe>
                             <img src="/images/footlive-logo.png?v=3" alt="FootLive" class="player-brand">
                         </div>
                     </div>
@@ -1890,7 +1890,7 @@ document.addEventListener('DOMContentLoaded', function () {
         frame.title = 'مشغل المباراة';
         frame.allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture';
         frame.setAttribute('allowfullscreen', '');
-        frame.referrerPolicy = 'no-referrer';
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
         player.classList.add('is-embed');
         activeMedia = frame;
         mountPlayer(frame);
