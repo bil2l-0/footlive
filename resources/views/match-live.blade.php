@@ -217,6 +217,14 @@
     $awayScore = $match->away_score ?? 0;
     $penaltyScore = $apiData['fixture']['score']['penalty'] ?? null;
 
+    $localizedName = static function ($person) {
+        $arabic = trim((string) data_get($person, 'name', ''));
+        $english = trim((string) data_get($person, 'name_en', ''));
+        return app()->getLocale() === 'ar'
+            ? ($arabic !== '' ? $arabic : $english)
+            : ($english !== '' ? $english : $arabic);
+    };
+
     // ترجم المراكز المعروفة للعربية، مع إبقاء أي مسمى غير معروف كما أرسله المصدر.
     $localizedPosition = static function ($position) {
         $position = trim((string) $position);
@@ -245,11 +253,17 @@
             : $roundRaw)
         : null;
 
-    $venueName = $apiData['fixture']['venue']['name'] ?? ($match->stadium ?? $match->venue ?? null);
+    $apiVenueName = $apiData['fixture']['venue']['name'] ?? null;
+    $apiReferee = $apiData['fixture']['referee'] ?? null;
+    $venueName = app()->getLocale() === 'ar'
+        ? ($match->stadium ?: $apiVenueName ?: $match->stadium_en ?: $match->venue)
+        : ($match->stadium_en ?: $apiVenueName ?: $match->stadium ?: $match->venue);
     $venueCity = $apiData['fixture']['venue']['city'] ?? null;
     $venue = $venueName ? ($venueName . ($venueCity ? '، ' . $venueCity : '')) : null;
 
-    $referee = $apiData['fixture']['referee'] ?? ($match->referee ?? null);
+    $referee = app()->getLocale() === 'ar'
+        ? ($match->referee ?: $apiReferee ?: $match->referee_en)
+        : ($match->referee_en ?: $apiReferee ?: $match->referee);
     $country = $c->country ?? ($apiData['fixture']['league']['country'] ?? null);
 
     $infoItems = [
@@ -1482,20 +1496,20 @@
                                 <div>
                                     @if(($event['type'] ?? '') === 'subst')
                                         <div class="who">🔄 تبديل</div>
-                                        <div class="mp-player-out">خروج: {{ $event['player']['name'] ?? 'اللاعب الخارج' }}</div>
+                                        <div class="mp-player-out">خروج: {{ $localizedName($event['player'] ?? []) ?: 'اللاعب الخارج' }}</div>
                                         @if(!empty($event['assist']['name']))
-                                            <div class="mp-player-in">دخول: {{ $event['assist']['name'] }}</div>
+                                            <div class="mp-player-in">دخول: {{ $localizedName($event['assist']) }}</div>
                                         @endif
                                     @else
                                         <div class="who">
-                                            {{ $event['player']['name'] ?? $eventLabel($event) }}
+                                            {{ $localizedName($event['player'] ?? []) ?: $eventLabel($event) }}
                                             @if(!empty($event['player']['name'])) — {{ $eventLabel($event) }} @endif
                                         </div>
                                     @endif
                                     @if(!empty($event['comments']) || (($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name'])))
                                         <div class="sub">
                                             @if(($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name']))
-                                                تمريرة حاسمة: {{ $event['assist']['name'] }}
+                                                تمريرة حاسمة: {{ $localizedName($event['assist']) }}
                                             @endif
                                             @if(!empty($event['comments'])) {{ $event['comments'] }} @endif
                                         </div>
@@ -1532,7 +1546,7 @@
                                     @endif
                                 </div>
                                 <div class="who">
-                                    {{ $event['player']['name'] ?? $eventLabel($event) }}
+                                    {{ $localizedName($event['player'] ?? []) ?: $eventLabel($event) }}
                                     @if(!empty($event['player']['name'])) — {{ $eventLabel($event) }} @endif
                                 </div>
                             </div>
