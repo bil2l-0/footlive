@@ -276,7 +276,7 @@
         ? ($match->stadium ?: $apiVenueName ?: $match->stadium_en ?: $match->venue)
         : ($match->stadium_en ?: ($apiVenueName ? loc_name($apiVenueName) : null) ?: loc_name($match->stadium ?: $match->venue));
     $venueCity = $apiData['fixture']['venue']['city'] ?? null;
-    $venue = $venueName ? ($venueName . ($venueCity ? '، ' . $venueCity : '')) : null;
+    $venue = $venueName ? ($venueName . ($venueCity ? '، ' . (app()->getLocale() === 'en' ? loc_name($venueCity) : $venueCity) : '')) : null;
 
     $referee = app()->getLocale() === 'ar'
         ? ($match->referee ?: $apiReferee ?: $match->referee_en)
