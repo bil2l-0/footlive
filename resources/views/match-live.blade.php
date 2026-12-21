@@ -240,7 +240,9 @@
 
     $roundRaw = $match->round ?? ($apiData['fixture']['league']['round'] ?? null);
     $round = $roundRaw
-        ? preg_replace('/^Regular Season\s*-\s*(\d+)$/i', 'الجولة $1', $roundRaw)
+        ? (preg_match('/^Regular Season\s*-\s*(\d+)$/i', (string) $roundRaw, $roundMatch)
+            ? (app()->getLocale() === 'ar' ? 'الجولة ' : 'Round ') . $roundMatch[1]
+            : $roundRaw)
         : null;
 
     $venueName = $apiData['fixture']['venue']['name'] ?? ($match->stadium ?? $match->venue ?? null);
