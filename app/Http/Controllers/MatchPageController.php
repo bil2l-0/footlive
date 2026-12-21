@@ -645,79 +645,13 @@ class MatchPageController extends Controller
             ]);
         }
 
-        // Ensure the secondary provider can identify this match even if the scheduled
-        // background linker has not attached its fixture ID yet.
-        if (
-            (int) $match->api_fixture_id <= 0 &&
-            $match->starts_at &&
-            $match->homeTeam &&
-            $match->awayTeam &&
-            $apiFootball->remainingRequests() > 0 &&
-            Cache::add('api_football_match_link_attempt_' . $match->id, true, now()->addMinutes(5))
-        ) {
-            $date = $match->starts_at->copy()->timezone('Africa/Casablanca')->toDateString();
-            $legacyFixture = $apiFootball->findFixtureForTeamsOnDate(
-                $date,
-                $match->homeTeam->name,
-                $match->awayTeam->name,
-                $match->competition?->name
-            );
-            $legacyId = (int) data_get($legacyFixture, 'fixture.id', 0);
-            if ($legacyId > 0) {
-                $match->api_fixture_id = $legacyId;
-                $match->save();
-                Log::info('API-Football fallback fixture linked from match page', [
-                    'match_id' => $match->id,
-                    'api_fixture_id' => $legacyId,
-                ]);
-            }
-        }
-
         $oldData = $match->api_fixture_id
             ? $apiFootball->getCachedFixtureData((int) $match->api_fixture_id)
             : ['statistics' => [], 'lineups' => [], 'events' => [], 'fixture' => []];
 
-        // The page is a second safety net: if the scheduled worker has not cached a
-        // dataset yet, ask API-Football once. Its service caches the response so
-        // subsequent visitors do not generate duplicate requests.
-        if ((int) $match->api_fixture_id > 0 && $apiFootball->remainingRequests() > 0) {
-            $legacyId = (int) $match->api_fixture_id;
-            if (empty($oldData['statistics']) && !Cache::has("api_football_statistics_{$legacyId}") && $apiFootball->remainingRequests() > 0) {
-                $oldData['statistics'] = $apiFootball->refreshStatistics($legacyId) ?? [];
-            }
-            if (empty($oldData['lineups']) && !Cache::has("api_football_lineups_{$legacyId}") && $apiFootball->remainingRequests() > 0) {
-                $oldData['lineups'] = $apiFootball->refreshLineups($legacyId) ?? [];
-            }
-            if (empty($oldData['events']) && !Cache::has("api_football_events_{$legacyId}") && $apiFootball->remainingRequests() > 0) {
-                $oldData['events'] = $apiFootball->refreshEvents($legacyId) ?? [];
-            }
-        }
-
         $newData = $match->sportapi_fixture_id
             ? $sportApi->getCachedFixtureData((int) $match->sportapi_fixture_id)
             : ['statistics' => [], 'lineups' => [], 'events' => [], 'fixture' => []];
-
-        // SportAPI may provide complete lineups but omit player portraits. In that case,
-        // fetch the same lineups once from API-Football so its photo URLs can enrich players.
-        $primaryLineups = $newData['lineups'] ?? [];
-        $legacyIdForPhotos = (int) $match->api_fixture_id;
-        if (
-            $legacyIdForPhotos > 0 &&
-            !empty($primaryLineups) &&
-            ($this->lineupsNeedPhotos($primaryLineups) || $this->lineupsNeedEnglishNames($primaryLineups)) &&
-            !Cache::has("api_football_lineups_{$legacyIdForPhotos}") &&
-            $apiFootball->remainingRequests() > 0 &&
-            Cache::add('api_football_lineup_photos_retry_' . $legacyIdForPhotos, true, now()->addMinutes(15))
-        ) {
-            $photoLineups = $apiFootball->refreshLineups($legacyIdForPhotos);
-            if (is_array($photoLineups) && !empty($photoLineups)) {
-                $oldData['lineups'] = $photoLineups;
-                Log::info('API-Football lineup portraits fetched for missing player photos', [
-                    'match_id' => $match->id,
-                    'api_fixture_id' => $legacyIdForPhotos,
-                ]);
-            }
-        }
 
         // Fill individual missing statistics from API-Football, even if SportAPI
         // supplied other rows. Throttle to one fallback request per fixture per 10 minutes.
@@ -772,7 +706,6 @@ class MatchPageController extends Controller
 
         // Wikipedia is the final portrait fallback when both football providers
         // omit a player's photo. It applies to starters and substitutes.
-        $apiData['lineups'] = $this->enrichLineupsWithWikipediaPhotos($apiData['lineups']);
 
         $apiData['events'] = !empty($newData['events'])
             ? $this->mergeEvents($newData['events'], $oldData['events'] ?? [])
