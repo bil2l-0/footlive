@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -22,6 +22,7 @@ main{flex:1;width:100%;max-width:1100px;margin:0 auto;padding:26px 18px 50px}
 .links{display:flex;justify-content:center;gap:34px;padding-top:6px}
 .links a{padding:6px 2px 10px;font-weight:700;font-size:16px;color:var(--muted);border-bottom:3px solid transparent}
 .links a.on{color:var(--green);border-bottom-color:var(--green)}
+.lang-switch{position:absolute;right:3%;top:14px;display:inline-flex;align-items:center;justify-content:center;min-width:58px;padding:6px 12px;border:1px solid var(--border);border-radius:20px;background:var(--card);color:var(--text);font:700 13px 'Cairo',Arial,sans-serif;cursor:pointer}
 .sw{position:absolute;left:3%;top:14px;display:flex;align-items:center;gap:8px;background:none;border:0;cursor:pointer;color:var(--text);font-size:16px}
 .sw i{width:50px;height:28px;border-radius:20px;background:var(--green);position:relative}
 .sw i::after{content:"";position:absolute;top:3px;inset-inline-end:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}
@@ -85,10 +86,11 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
 <body>
 <header class="nav">
   <a href="{{ url('/') }}" class="logo"><img src="{{ asset('images/footlive-icon.svg') }}" alt="FootLive">Foot<span>Live</span></a>
+  <a class="lang-switch" href="{{ route('language.switch', app()->getLocale() === 'ar' ? 'en' : 'ar') }}">{{ app()->getLocale() === 'ar' ? 'EN' : 'العربية' }}</a>
   <button class="sw" onclick="toggleTheme()" aria-label="تبديل المظهر"><span>☀️</span><i></i><span>🌙</span></button>
   <nav class="links">
-    <a href="{{ url('/') }}" class="{{ request()->is('/') ? 'on' : '' }}">جميع المباريات</a>
-    <a href="{{ route('competitions.index') }}" class="{{ request()->routeIs('competitions.index') ? 'on' : '' }}">البطولات</a>
+    <a href="{{ url('/') }}" class="{{ request()->is('/') ? 'on' : '' }}">{{ app()->getLocale() === 'ar' ? 'جميع المباريات' : 'All Matches' }}</a>
+    <a href="{{ route('competitions.index') }}" class="{{ request()->routeIs('competitions.index') ? 'on' : '' }}">{{ app()->getLocale() === 'ar' ? 'البطولات' : 'Competitions' }}</a>
   </nav>
 </header>
 
@@ -99,8 +101,8 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
 <main>@yield('content')</main>
 
 <footer class="foot">
-  <span>© 2026 FootLive - جميع الحقوق محفوظة</span>
-  <span>تواصل معنا</span>
+  <span>© 2026 FootLive - {{ app()->getLocale() === 'ar' ? 'جميع الحقوق محفوظة' : 'All rights reserved' }}</span>
+  <span>{{ app()->getLocale() === 'ar' ? 'تواصل معنا' : 'Contact us' }}</span>
 <a href="mailto:support.footlive@gmail.com">support.footlive@gmail.com</a>
   <span class="logo">Foot<span>Live</span> ⚽</span>
 </footer>
