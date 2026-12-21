@@ -86,7 +86,7 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
 <body>
 <header class="nav">
   <a href="{{ url('/') }}" class="logo"><img src="{{ asset('images/footlive-icon.svg') }}" alt="FootLive">Foot<span>Live</span></a>
-  <a class="lang-switch" href="{{ route('language.switch', app()->getLocale() === 'ar' ? 'en' : 'ar') }}">{{ app()->getLocale() === 'ar' ? '🇬🇧 EN' : '🇸🇦 العربية' }}</a>
+  <a class="lang-switch" href="{{ route('language.switch', app()->getLocale() === 'ar' ? 'en' : 'ar') }}">@if(app()->getLocale() === 'ar')<img src="https://flagcdn.com/w40/gb.png" width="20" height="15" alt="UK"> EN @else <img src="https://flagcdn.com/w40/sa.png" width="20" height="15" alt="Saudi Arabia"> العربية @endif</a>
   <button class="sw" onclick="toggleTheme()" aria-label="تبديل المظهر"><span>☀️</span><i></i><span>🌙</span></button>
   <nav class="links">
     <a href="{{ url('/') }}" class="{{ request()->is('/') ? 'on' : '' }}">{{ app()->getLocale() === 'ar' ? 'جميع المباريات' : 'All Matches' }}</a>
