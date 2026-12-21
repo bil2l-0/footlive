@@ -21,9 +21,18 @@ class ApiFootballService
      */
     private function configuredKeys(): array
     {
-        // Temporarily disabled at service level during the KoraFor trial.
-        // This guard also protects deployments that still have an old config cache.
-        return [];
+        if (!config('services.api_football.enabled', false)) {
+            return [];
+        }
+
+        $primary = trim((string) config('services.api_football.key', ''));
+        $secondary = trim((string) config('services.api_football.secondary_key', ''));
+
+        $keys = [];
+        if ($primary !== '') $keys['primary'] = $primary;
+        if ($secondary !== '' && $secondary !== $primary) $keys['secondary'] = $secondary;
+
+        return $keys;
     }
 
     /**
