@@ -35,6 +35,12 @@ Route::get('/storage/{path}', function (string $path) {
     );
 })->where('path', '.*')->name('storage.public');
 
+Route::get('/language/{locale}', function (string $locale, Request $request) {
+    abort_unless(in_array($locale, ['ar', 'en'], true), 404);
+    $request->session()->put('locale', $locale);
+    return redirect()->back();
+})->name('language.switch');
+
 // الصفحة الرئيسية للزوار
 Route::get('/', function (Request $request) {
 
