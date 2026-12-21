@@ -204,13 +204,13 @@
         $statusText = 'انتهت المباراة';
         $statusClass = 'is-finished';
     } elseif ($isReady) {
-        $statusText = 'البث جاهز · تبدأ قريباً';
+        $statusText = $match->starts_at->format('H:i');
         $statusClass = 'is-ready';
     } elseif ($isLive) {
-        $statusText = 'مباشرة الآن';
+        $statusText = app()->getLocale() === 'ar' ? 'مباشر' : 'LIVE';
         $statusClass = 'is-live';
     } elseif ($isScheduled) {
-        $statusText = 'لم تبدأ بعد';
+        $statusText = $match->starts_at->format('H:i');
         $statusClass = 'is-scheduled';
     } elseif (in_array($status, ['postponed', 'pst'], true)) {
         $statusText = 'مؤجلة';
