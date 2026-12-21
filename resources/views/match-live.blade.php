@@ -1350,15 +1350,15 @@
                                                 </span>
                                             @endif
                                             @if(!empty($pl['photo']))
-                                                <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
+                                                <img src="{{ $pl['photo'] }}" alt="{{ $localizedName($pl) ?: 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
                                             @endif
-                                            <i>{{ mb_substr(trim((string) ($pl['name'] ?? 'لاعب')), 0, 1) }}</i>
+                                            <i>{{ mb_substr(trim((string) ($localizedName($pl) ?: 'لاعب')), 0, 1) }}</i>
                                             @if(!empty($pl['rating']))
                                                 <em class="pm-r {{ $ratingClass($pl['rating']) }}">{{ $pl['rating'] }}</em>
                                             @endif
                                         </span>
                                         <span class="pm-n">
-                                            <b>{{ $pl['number'] ?? '' }}</b> {{ $pl['name'] ?? '' }}
+                                            <b>{{ $pl['number'] ?? '' }}</b> {{ $localizedName($pl) }}
                                             @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل بديلاً">↻</span>@endif
                                             @php $playerGoalCount = $playerGoals($team['side'], $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
@@ -1394,11 +1394,11 @@
                                         <span class="mp-num">{{ $pl['number'] ?? '-' }}</span>
                                         <span class="mp-pl-avatar">
                                             @if(!empty($pl['photo']))
-                                                <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
+                                                <img src="{{ $pl['photo'] }}" alt="{{ $localizedName($pl) ?: 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
                                             @endif
-                                            <i>{{ mb_substr(trim((string) ($pl['name'] ?? 'لاعب')), 0, 1) }}</i>
+                                            <i>{{ mb_substr(trim((string) ($localizedName($pl) ?: 'لاعب')), 0, 1) }}</i>
                                         </span>
-                                        <span class="nm">{{ $pl['name'] ?? 'لاعب' }}
+                                        <span class="nm">{{ $localizedName($pl) ?: 'لاعب' }}
                                             @if(!empty($pl['pos']))<span class="pos">({{ $localizedPosition($pl['pos']) }})</span>@endif
                                             @php $playerGoalCount = $playerGoals($lineupSide, $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
@@ -1419,12 +1419,12 @@
                                         <span class="mp-num">{{ $pl['number'] ?? '-' }}</span>
                                         <span class="mp-pl-avatar">
                                             @if(!empty($pl['photo']))
-                                                <img src="{{ $pl['photo'] }}" alt="{{ $pl['name'] ?? 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
+                                                <img src="{{ $pl['photo'] }}" alt="{{ $localizedName($pl) ?: 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
                                             @endif
-                                            <i>{{ mb_substr(trim((string) ($pl['name'] ?? 'لاعب')), 0, 1) }}</i>
+                                            <i>{{ mb_substr(trim((string) ($localizedName($pl) ?: 'لاعب')), 0, 1) }}</i>
                                         </span>
-                                        <span class="nm">{{ $pl['name'] ?? 'لاعب' }}
-                                            @if(!empty($pl['pos']))<span class="pos">({{ $pl['pos'] }})</span>@endif
+                                        <span class="nm">{{ $localizedName($pl) ?: 'لاعب' }}
+                                            @if(!empty($pl['pos']))<span class="pos">({{ $localizedPosition($pl['pos']) }})</span>@endif
                                             @php $playerGoalCount = $playerGoals($lineupSide, $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
                                             @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل كبديل">↻</span>@endif
