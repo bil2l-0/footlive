@@ -408,7 +408,13 @@ class MatchPageController extends Controller
                 $player = [
                     'id' => $memberId,
                     'name' => $playerName,
-                    'name_en' => ($playerName !== '' && !preg_match('/[\\x{0600}-\\x{06FF}]/u', $playerName)) ? $playerName : null,
+                    'name_en' => (function () use ($identity, $playerName) {
+                        $storedEnglish = trim((string) ($identity['name_en'] ?? ''));
+                        if ($storedEnglish !== '' && !preg_match('/[\\x{0600}-\\x{06FF}]/u', $storedEnglish)) {
+                            return $storedEnglish;
+                        }
+                        return ($playerName !== '' && !preg_match('/[\\x{0600}-\\x{06FF}]/u', $playerName)) ? $playerName : null;
+                    })(),
                     'number' => $identity['jerseyNumber'] ?? null,
                     'pos' => data_get($entry, 'formation.shortName', data_get($entry, 'position.shortName')),
                     'grid' => $grid,
