@@ -559,7 +559,7 @@
 .mp-panel-title svg { width: 18px; height: 18px; fill: var(--mp-green); }
 .mp-mini-team { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; min-width: 0; }
 .mp-mini-team img { width: 30px; height: 30px; object-fit: contain; }
-.mp-mini-team.away { justify-content: flex-end; flex-direction: row-reverse; }
+.mp-mini-team.away { width:100%; justify-self:stretch; direction:ltr; justify-content:flex-end; flex-direction:row-reverse; text-align:right; }
 
 /* ---------- STATS ---------- */
 .mp-stat {
