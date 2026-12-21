@@ -562,12 +562,20 @@
 .mp-mini-team img { width: 30px; height: 30px; object-fit: contain; flex:none; }
 .mp-panel-head > .mp-mini-team:first-child { grid-column:1; grid-row:1; justify-self:start; justify-content:flex-start; }
 .mp-panel-head > .mp-mini-team.away { grid-column:3; grid-row:1; justify-self:end; justify-content:flex-end; flex-direction:row-reverse; text-align:right; }
-html[dir="ltr"] .mp-lineups { direction:ltr; }
-html[dir="rtl"] .mp-lineups { direction:rtl; }
-html[dir="ltr"] .mp-event-team.home { grid-column:1; }
-html[dir="ltr"] .mp-event-team.away { grid-column:2; }
-html[dir="rtl"] .mp-event-team.home { grid-column:2; }
-html[dir="rtl"] .mp-event-team.away { grid-column:1; }
+/* تثبيت ترتيب أعمدة التشكيلة والأحداث: المستضيف أولاً والضيف ثانياً مهما كانت اللغة */
+.mp-lineups { direction:ltr !important; }
+.mp-lineups .mp-lu { direction:ltr; }
+.mp-lineups .mp-lu-head,
+.mp-lineups .mp-pl { direction:ltr; }
+.mp-lineups .mp-pl .nm { unicode-bidi:plaintext; }
+.mp-event-columns { direction:ltr !important; }
+.mp-event-team { direction:ltr !important; }
+.mp-event-team.home { grid-column:1 !important; grid-row:1; }
+.mp-event-team.away { grid-column:2 !important; grid-row:1; }
+.mp-event-team-head,
+.mp-event-team-head span,
+.mp-ev .who,
+.mp-ev .sub { unicode-bidi:plaintext; }
 
 /* ---------- STATS ---------- */
 .mp-stat {
@@ -846,13 +854,11 @@ html[dir="rtl"] .mp-event-team.away { grid-column:1; }
     .mp-panel-head .mp-mini-team img { width:24px; height:24px; flex:none; }
     .mp-panel-head .mp-mini-team span { min-width:0; overflow-wrap:anywhere; }
     .mp-lineups { direction:ltr !important; grid-template-columns:minmax(0,1fr); }
-    .mp-lineups .mp-lu { direction:ltr; text-align:left; }
+    .mp-lineups .mp-lu { direction:ltr !important; text-align:left; }
     .mp-lu-head { direction:ltr !important; justify-content:flex-start; }
     .mp-event-columns { direction:ltr !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
-    html[dir="ltr"] .mp-event-columns .mp-event-team.home,
-    html[dir="rtl"] .mp-event-columns .mp-event-team.home { grid-column:1; }
-    html[dir="ltr"] .mp-event-columns .mp-event-team.away,
-    html[dir="rtl"] .mp-event-columns .mp-event-team.away { grid-column:2; }
+    .mp-event-columns .mp-event-team.home { grid-column:1 !important; }
+    .mp-event-columns .mp-event-team.away { grid-column:2 !important; }
     .mp-event-team { direction:ltr !important; }
     .mp-event-team-head { direction:ltr !important; justify-content:flex-start; }
 
@@ -918,8 +924,8 @@ html[dir="rtl"] .mp-event-team.away { grid-column:1; }
     pointer-events:none;
 }
 .mp-event-team { margin:0; min-width:0; direction:rtl; }
-.mp-event-team.home { grid-column:2; grid-row:1; }
-.mp-event-team.away { grid-column:1; grid-row:1; }
+.mp-event-team.home { grid-column:1; grid-row:1; }
+.mp-event-team.away { grid-column:2; grid-row:1; }
 .mp-event-team-head { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .mp-event-team-head span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .mp-ev {
@@ -1572,6 +1578,8 @@ html[dir="rtl"] .mp-event-team.away { grid-column:1; }
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const activeTabStorageKey = 'footlive_active_tab_' + window.location.pathname;
+    const allowedTabs = ['stats', 'lineups', 'events'];
     let activeTab = 'stats';
 
     function applyTab() {
@@ -1588,8 +1596,18 @@ document.addEventListener('DOMContentLoaded', function () {
         const btn = e.target.closest('#mp-data .mp-tab');
         if (!btn) return;
         activeTab = btn.dataset.tab;
+        if (allowedTabs.includes(activeTab)) {
+            try { sessionStorage.setItem(activeTabStorageKey, activeTab); } catch (err) {}
+        }
         applyTab();
     });
+
+    // استرجاع نفس التبويب بعد تغيير اللغة أو إعادة تحميل الصفحة.
+    try {
+        const savedTab = sessionStorage.getItem(activeTabStorageKey);
+        if (allowedTabs.includes(savedTab)) activeTab = savedTab;
+    } catch (err) {}
+    applyTab();
 
     const REFRESH_MS = 5 * 60 * 1000;
 
