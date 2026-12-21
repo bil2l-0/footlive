@@ -13,3 +13,9 @@ Schedule::command('footlive:update-korafor')
     ->everyFiveMinutes()
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/footlive-korafor-scheduler.log'));
+
+
+Schedule::command('footlive:backfill-english-player-names')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/footlive-english-player-names.log'));
