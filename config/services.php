@@ -30,7 +30,7 @@ return [
     'sportapi' => [
         'key' => env('SPORTAPI_KEY'),
         'base_url' => env('SPORTAPI_BASE_URL', 'https://sportapi.ai/api'),
-        'enabled' => false, // Paused while KoraFor is the active provider.
+        'enabled' => true, // Used for original English player names and selected fallback data.
     ],
 
     'api_football' => [
