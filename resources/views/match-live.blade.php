@@ -563,7 +563,7 @@
 html[dir="ltr"] .mp-panel-head .mp-mini-team:first-child { grid-column:1; grid-row:1; justify-content:flex-start; direction:ltr; }
 html[dir="ltr"] .mp-panel-head .mp-mini-team.away { grid-column:3; grid-row:1; justify-content:flex-start; direction:ltr; }
 html[dir="rtl"] .mp-panel-head .mp-mini-team:first-child { grid-column:3; grid-row:1; justify-content:flex-end; direction:rtl; }
-html[dir="rtl"] .mp-panel-head .mp-mini-team.away { grid-column:1; grid-row:1; justify-content:flex-end; direction:rtl; flex-direction:row-reverse; text-align:right; }
+html[dir="rtl"] .mp-panel-head .mp-mini-team.away { grid-column:1; grid-row:1; justify-content:flex-start; direction:ltr; flex-direction:row; text-align:left; }
 html[dir="ltr"] .mp-lineups { direction:ltr; }
 html[dir="rtl"] .mp-lineups { direction:rtl; }
 html[dir="ltr"] .mp-event-team.home { grid-column:1; }
@@ -625,7 +625,7 @@ html[dir="rtl"] .mp-event-team.away { grid-column:1; }
 
 
 /* ---------- PITCH (ملعب واحد للفريقين) ---------- */
-.mp-lu-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.mp-lu-head { direction:ltr; display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .mp-lu-head img { width: 34px; height: 34px; object-fit: contain; }
 .mp-coach { color: var(--mp-mute); font-size: 12px; margin-top: 2px; }
 .mp-subs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
@@ -738,7 +738,7 @@ html[dir="rtl"] .mp-event-team.away { grid-column:1; }
 }
 .mp-ev:last-child { border-bottom: 0; }
 .mp-event-team { margin: 14px 0 18px; }
-.mp-event-team-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 4px; border: 1px solid var(--mp-line); border-radius: 12px; background: var(--mp-card-2); font-weight: 900; }
+.mp-event-team-head { direction:ltr; display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 4px; border: 1px solid var(--mp-line); border-radius: 12px; background: var(--mp-card-2); font-weight: 900; }
 .mp-event-team-head img { width: 30px; height: 30px; object-fit: contain; }
 .mp-event-team-head .ph { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--mp-bg); }
 .mp-ev .min { color: var(--mp-green); font-weight: 900; white-space:nowrap; }
