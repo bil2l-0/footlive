@@ -2,6 +2,10 @@
 <?php
 
 return [
+    'google_translate' => [
+        'key' => env('GOOGLE_TRANSLATE_KEY'),
+    ],
+
     'footlive' => [
         'bot_token' => env('FOOTLIVE_BOT_TOKEN'),
     ],
