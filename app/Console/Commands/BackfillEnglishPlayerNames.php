@@ -6,15 +6,21 @@ use App\Models\MatchGame;
 use App\Services\ApiFootballService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class BackfillEnglishPlayerNames extends Command
 {
-    protected $signature = 'footlive:backfill-english-player-names {--all : Include all stored matches, not only the recent match window}';
+    protected $signature = 'footlive:backfill-english-player-names {--all : Include all stored matches, not only the recent match window} {--force : Ignore the 15-minute scheduler throttle}';
     protected $description = 'Fetch original English player names from API-Football and preserve them beside KoraFor Arabic names';
 
     public function handle(ApiFootballService $api): int
     {
+        if (!$this->option('force') && !Cache::add('footlive_english_player_names_last_run', true, now()->addMinutes(15))) {
+            $this->info('English player-name enrichment skipped; next run is due within 15 minutes.');
+            return self::SUCCESS;
+        }
+
         if ($api->remainingRequests() <= 0) {
             $this->warn('API-Football is disabled, has no configured keys, or its daily quota is exhausted.');
             return self::SUCCESS;
