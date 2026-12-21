@@ -1627,6 +1627,24 @@
             @php
                 $otherHomeLogo = $logoUrl($o->homeTeam->logo);
                 $otherAwayLogo = $logoUrl($o->awayTeam->logo);
+
+                // Keep the same status rules used by the homepage match cards.
+                $otherKoraGame = data_get($o->korafor_data, 'game', []);
+                $otherKoraStatusId = (int) data_get($otherKoraGame, 'statusId', 0);
+                $otherKoraStatusText = mb_strtolower((string) data_get($otherKoraGame, 'statusText', ''));
+                $otherKoraShortStatus = mb_strtolower((string) data_get($otherKoraGame, 'shortStatusText', ''));
+                $otherKoraFinished = $otherKoraStatusId === 3
+                    || str_contains($otherKoraStatusText, 'انتهت')
+                    || str_contains($otherKoraStatusText, 'نهاية المباراة')
+                    || str_contains($otherKoraStatusText, 'finished')
+                    || str_contains($otherKoraStatusText, 'full time')
+                    || in_array($otherKoraShortStatus, ['ft', 'finished', 'ended', 'انتهت'], true);
+                $otherFinished = $o->status === 'finished' || $otherKoraFinished
+                    || in_array(mb_strtolower((string) $o->status), ['ft', 'aet', 'pen', 'انتهت'], true);
+                $otherKickoffReached = $o->starts_at && $o->starts_at->lte(now());
+                $otherLive = !$otherFinished && $otherKickoffReached
+                    && (in_array(mb_strtolower((string) $o->status), ['1h', '2h', 'ht', 'et', 'p', 'live'], true)
+                        || !empty($o->stream_url));
             @endphp
 
             <a href="{{ route('match.show', $o->id) }}" class="oth">
@@ -1635,9 +1653,17 @@
                     @if($otherHomeLogo)<img src="{{ $otherHomeLogo }}" alt="{{ $o->homeTeam->name }}">@endif
                 </div>
 
-                <div class="mid">
-                    {{ $o->starts_at->format('H:i') }}
-                    <small>{{ $o->starts_at->isToday() ? 'اليوم' : $o->starts_at->format('m/d') }}</small>
+                <div class="mid {{ $otherLive ? 'is-live' : ($otherFinished ? 'is-finished' : '') }}">
+                    @if($otherFinished)
+                        <strong>{{ $o->home_score ?? '—' }} - {{ $o->away_score ?? '—' }}</strong>
+                        <small>انتهت</small>
+                    @elseif($otherLive)
+                        <strong>{{ $o->home_score ?? 0 }} - {{ $o->away_score ?? 0 }}</strong>
+                        <small class="om-live">مباشر</small>
+                    @else
+                        <strong>{{ $o->starts_at ? $o->starts_at->format('H:i') : '--:--' }}</strong>
+                        <small>{{ $o->starts_at && $o->starts_at->isToday() ? 'اليوم' : ($o->starts_at ? $o->starts_at->format('m/d') : '') }}</small>
+                    @endif
                 </div>
 
                 <div class="t a">
