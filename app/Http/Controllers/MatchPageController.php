@@ -173,8 +173,8 @@ class MatchPageController extends Controller
                 foreach (($merged[$i][$group] ?? []) as $index => $entry) {
                     $player = $entry['player'] ?? [];
                     $name = $normalize($player['name'] ?? '');
-                    if ($name === '') continue;
                     $playerNumber = trim((string) ($player['number'] ?? ''));
+                    if ($name === '' && $playerNumber === '') continue;
                     $oldPlayer = $oldPlayers->first(fn ($candidate) =>
                         ($name !== '' && $normalize($candidate['name'] ?? '') === $name) ||
                         ($playerNumber !== '' && (string) ($candidate['number'] ?? '') === $playerNumber)
