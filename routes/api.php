@@ -394,9 +394,11 @@ Route::post('/bot/run-scheduler', function (
             ], 500);
         }
 
-        // KoraFor replaces the two legacy API polling jobs during this test.
+        // KoraFor remains authoritative for live status; API-Football is used
+        // separately to enrich stored Arabic player names with their original English names.
         $jobs = [
             'footlive:update-korafor',
+            'footlive:backfill-english-player-names --all',
         ];
 
         $results = [];
