@@ -559,7 +559,17 @@
 .mp-panel-title svg { width: 18px; height: 18px; fill: var(--mp-green); }
 .mp-mini-team { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; min-width: 0; }
 .mp-mini-team img { width: 30px; height: 30px; object-fit: contain; }
-.mp-mini-team.away { width:100%; justify-self:stretch; direction:ltr; justify-content:flex-end; flex-direction:row-reverse; text-align:right; }
+.mp-mini-team.away { width:100%; justify-self:stretch; direction:ltr; justify-content:flex-start; flex-direction:row; text-align:left; }
+html[dir="ltr"] .mp-panel-head .mp-mini-team:first-child { grid-column:1; grid-row:1; justify-content:flex-start; direction:ltr; }
+html[dir="ltr"] .mp-panel-head .mp-mini-team.away { grid-column:3; grid-row:1; justify-content:flex-start; direction:ltr; }
+html[dir="rtl"] .mp-panel-head .mp-mini-team:first-child { grid-column:3; grid-row:1; justify-content:flex-end; direction:rtl; }
+html[dir="rtl"] .mp-panel-head .mp-mini-team.away { grid-column:1; grid-row:1; justify-content:flex-end; direction:rtl; flex-direction:row-reverse; text-align:right; }
+html[dir="ltr"] .mp-lineups { direction:ltr; }
+html[dir="rtl"] .mp-lineups { direction:rtl; }
+html[dir="ltr"] .mp-event-team.home { grid-column:1; }
+html[dir="ltr"] .mp-event-team.away { grid-column:2; }
+html[dir="rtl"] .mp-event-team.home { grid-column:2; }
+html[dir="rtl"] .mp-event-team.away { grid-column:1; }
 
 /* ---------- STATS ---------- */
 .mp-stat {
@@ -1266,7 +1276,7 @@
                     @foreach([$homeLineup, $awayLineup] as $lineupIndex => $lineup)
                         @php $lineupSide = $lineupIndex === 0 ? 'home' : 'away'; @endphp
                         @continue(!$lineup)
-                        <div class="mp-lu">
+                        <div class="mp-lu {{ $lineupSide }}">
                             <div class="mp-lu-head">
                                 @if(!empty($lineup['team']['logo']))<img src="{{ $lineup['team']['logo'] }}" alt="" onerror="this.style.display='none'">@endif
                                 <div>
