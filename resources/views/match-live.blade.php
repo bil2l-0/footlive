@@ -207,7 +207,7 @@
         $statusText = 'البث جاهز · تبدأ قريباً';
         $statusClass = 'is-ready';
     } elseif ($isLive) {
-        $statusText = 'مباشرة الآن' . ($match->live_minute ? ' · ' . $match->live_minute . "'" : '');
+        $statusText = 'مباشرة الآن';
         $statusClass = 'is-live';
     } elseif ($isScheduled) {
         $statusText = 'لم تبدأ بعد';
@@ -424,22 +424,16 @@
 .mp-team.away { grid-area: away; }
 .mp-team span:not(.ph) { unicode-bidi: plaintext; min-width: 0; line-height: 1.25; }
 .mp-team img, .mp-team .ph {
-    width: clamp(56px, 8vw, 92px);
-    height: clamp(56px, 8vw, 92px);
-    object-fit: contain;
-    flex: none;
-    filter: drop-shadow(0 6px 14px rgba(0,0,0,.45));
+    width: 96px; height: 96px; object-fit: contain;
+    image-rendering: auto; filter: none; opacity: 1; flex: none;
 }
 /* حماية: نمنع أي قاعدة من layout أن تكبّر شعارات الفريقين */
 .mp .mp-score-row .mp-team img,
 .mp .mp-score-row .mp-team .ph {
-    width: clamp(56px, 8vw, 92px) !important;
-    height: clamp(56px, 8vw, 92px) !important;
-    max-width: 92px !important;
-    max-height: 92px !important;
-    min-width: 0 !important;
-    object-fit: contain;
-    flex: none;
+    width: 96px !important; height: 96px !important;
+    max-width: 96px !important; max-height: 96px !important;
+    min-width: 0 !important; object-fit: contain;
+    image-rendering: auto; filter: none; opacity: 1; flex: none;
 }
 .mp .mp-pitch-head img, .mp .mp-lu-head img, .mp .pl-logo {
     max-width: 38px !important; max-height: 38px !important;
@@ -475,26 +469,21 @@
     line-height: 1;
     letter-spacing: 2px;
 }
+.mp-center { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; }
 .mp-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 6px;
-    padding: 4px 16px;
-    border-radius: 30px;
-    font-weight: 800;
-    font-size: 12px;
-    color: #04210f;
-    background: linear-gradient(180deg, #19d66f, #0fb85a);
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    margin-top:8px; padding:4px 12px; border-radius:999px;
+    font-weight:700; font-size:12px; line-height:1.2;
+    white-space:nowrap; max-width:100%;
+    color:#04210f; background:linear-gradient(180deg,#19d66f,#0fb85a);
 }
+.mp-pill-text { unicode-bidi:plaintext; }
+.mp-pill-min { direction:ltr; unicode-bidi:isolate; opacity:.9; font-variant-numeric:tabular-nums; }
 .mp-pill.is-ready { background: linear-gradient(180deg, #fbbf24, #d97706); color: #241500; }
 .mp-pill.is-live { background: linear-gradient(180deg, #ff4d5e, #e0283a); color: #fff; }
 .mp-pill.is-live::before {
-    content: "";
-    width: 8px; height: 8px;
-    border-radius: 50%;
-    background: #fff;
-    animation: mp-pulse 1.2s infinite;
+    content:""; width:7px; height:7px; border-radius:50%;
+    background:#fff; flex:none; animation:mp-pulse 1.2s infinite;
 }
 .mp-pill.is-finished { background: #1b2b45; color: var(--mp-text); }
 .mp-pill.is-unknown { background: #4b5563; color: #fff; }
@@ -837,7 +826,7 @@
 }
 .oth:hover { border-color: var(--green); }
 .oth .t { font-size: 17px; }
-.oth .t img { width: 40px; height: 40px; object-fit: contain; }
+.oth .t img { width: 48px; height: 48px; object-fit: contain; image-rendering: auto; filter: none; opacity: 1; }
 .oth .mid { font-size: 18px; padding: 4px 14px; min-width: 90px; }
 .oth .mid small { display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
 
@@ -853,6 +842,11 @@
 }
 @media (max-width: 650px) {
     .mp-hero { padding: 18px 10px; border-radius: 16px; }
+    .mp .mp-score-row .mp-team img, .mp .mp-score-row .mp-team .ph {
+        width:64px !important; height:64px !important;
+        max-width:64px !important; max-height:64px !important;
+    }
+    .mp-pill { font-size:11px; padding:3px 10px; gap:5px; }
     .mp-tab { font-size: 14px; padding: 12px 6px; gap: 6px; }
     .mp-tab svg { width: 18px; height: 18px; }
     .mp-panel { padding: 16px 12px; }
@@ -1028,7 +1022,7 @@
             <div class="mp-score-row">
                 <div class="mp-team home">
                     @if($homeLogo)
-                        <img src="{{ $homeLogo }}" alt="{{ $h->name }}">
+                        <img src="{{ $homeLogo }}" alt="{{ $h->name }}" width="64" height="64" loading="eager" decoding="async">
                     @else
                         <span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>
                     @endif
@@ -1041,12 +1035,21 @@
                     @if(is_array($penaltyScore) && isset($penaltyScore['home'], $penaltyScore['away']))
                         <small class="mp-penalty-score">ضربات الترجيح: {{ $penaltyScore['home'] }} - {{ $penaltyScore['away'] }}</small>
                     @endif
-                    <span class="mp-pill {{ $statusClass }}">{{ $statusText }}</span>
+                    <span class="mp-pill {{ $statusClass }}" @if($isLive) dir="ltr" @endif>
+                        @if($isLive)
+                            <span class="mp-pill-text" dir="auto">{{ $statusText }}</span>
+                            @if($match->live_minute)
+                                <span class="mp-pill-min" dir="ltr">{{ $match->live_minute }}'</span>
+                            @endif
+                        @else
+                            {{ $statusText }}
+                        @endif
+                    </span>
                 </div>
 
                 <div class="mp-team away">
                     @if($awayLogo)
-                        <img src="{{ $awayLogo }}" alt="{{ $a->name }}">
+                        <img src="{{ $awayLogo }}" alt="{{ $a->name }}" width="64" height="64" loading="eager" decoding="async">
                     @else
                         <span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>
                     @endif
