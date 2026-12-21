@@ -520,6 +520,8 @@ class UpdateMatchStatistics extends Command
             if ($fixtureId > 0) {
                 $this->saveCompetitionMetadata($match, $fixture);
                 $match->api_fixture_id = $fixtureId;
+                $match->api_home_team_id = (int) data_get($fixture, 'teams.home.id', 0) ?: null;
+                $match->api_away_team_id = (int) data_get($fixture, 'teams.away.id', 0) ?: null;
                 $match->save();
 
                 $linked++;
@@ -745,6 +747,11 @@ class UpdateMatchStatistics extends Command
                 }
 
                 $match = $matchesByFixture->get((int) $fixtureId);
+
+                $homeApiTeamId = (int) data_get($fixture, 'teams.home.id', 0);
+                $awayApiTeamId = (int) data_get($fixture, 'teams.away.id', 0);
+                if ($homeApiTeamId > 0) $match->api_home_team_id = $homeApiTeamId;
+                if ($awayApiTeamId > 0) $match->api_away_team_id = $awayApiTeamId;
 
                 // Keep competition name, country, flag and logo in sync for
                 // already-linked matches as well as newly linked matches.
