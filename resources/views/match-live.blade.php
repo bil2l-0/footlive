@@ -572,14 +572,16 @@ html[dir="rtl"] .mp-event-team.away { grid-column:1; }
 /* ---------- STATS ---------- */
 .mp-stat {
     display: grid;
+    direction: ltr;
     grid-template-columns: minmax(76px, .7fr) minmax(0, 1fr) minmax(120px, 1.2fr) minmax(0, 1fr) minmax(76px, .7fr);
     align-items: center;
     gap: 10px;
     margin-bottom: 12px;
 }
 .mp-stat .val { font-weight: 900; font-size: clamp(10px, 1vw, 14px); white-space: nowrap; }
-.mp-stat .val.away { text-align: left; }
-.mp-stat .lbl { text-align: center; font-size: 13px; font-weight: 700; color: var(--mp-text); }
+.mp-stat .val.home { text-align: left; }
+.mp-stat .val.away { text-align: right; }
+.mp-stat .lbl { direction:inherit; text-align: center; font-size: 13px; font-weight: 700; color: var(--mp-text); }
 .mp-track { height: 7px; border-radius: 10px; background: #14233b; display: flex; overflow: hidden; }
 .mp-track.away { justify-content: flex-end; }
 .mp-fill { height: 100%; border-radius: 10px; background: var(--mp-green); }
@@ -1077,7 +1079,7 @@ html[dir="rtl"] .mp-event-team.away { grid-column:1; }
                 <div class="mp-stat">
                     <span class="val home">{{ $hShow }}</span>
                     <div class="mp-track home"><div class="mp-fill" style="width: {{ $hp }}%"></div></div>
-                    <span class="lbl">{{ $row['label'] }}</span>
+                    <span class="lbl" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">{{ $row['label'] }}</span>
                     <div class="mp-track away"><div class="mp-fill away" style="width: {{ $ap }}%"></div></div>
                     <span class="val away">{{ $aShow }}</span>
                 </div>
