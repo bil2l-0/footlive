@@ -243,10 +243,13 @@ class TvsiirRemovedMatchMonitor
             ->where(function ($query) {
                 $query->whereNull('stream_url')->orWhere('stream_url', '');
             })
-            ->lockForUpdate()
             ->get();
 
         foreach ($orphanCandidates as $orphanMatch) {
+            if (!preg_match('/^m-[0-9]+$/', (string) $orphanMatch->external_id)) {
+                continue;
+            }
+
             $orphanId = $orphanMatch->external_id;
             $orphanMatch->delete();
             $deletedSiteMatches++;
