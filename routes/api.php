@@ -185,7 +185,7 @@ Route::post('/bot/save-stream', function (
         $sourceHost = strtolower($source['host'] ?? '');
         $sourcePath = $source['path'] ?? '';
         $sourceApproved = preg_match('/(^|\\.)((sirtv\\.info)|(siiir\\.online)|(sirtv\\.top))$/i', $sourceHost)
-            && strtolower($source['scheme'] ?? '') === 'https'
+            && in_array(strtolower($source['scheme'] ?? ''), ['http', 'https'], true)
             && preg_match('/^\\/(?:playerv\\d*\\.php|player[^\\/]*\\.php)$/i', $sourcePath);
 
         if (!$sourceApproved) {
