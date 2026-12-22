@@ -28,8 +28,8 @@ async function prepareCleanPlayerUrl(sirTvUrl) {
     }
 
     const playerUrl = new URL(data.player_url);
-    if (playerUrl.protocol !== 'https:') {
-        throw new Error('Player server returned a non-HTTPS player URL; stream was not saved.');
+    if (!['http:', 'https:'].includes(playerUrl.protocol) || !playerUrl.hostname) {
+        throw new Error('Player server returned an invalid HTTP/HTTPS player URL; stream was not saved.');
     }
     return playerUrl.toString();
 }
