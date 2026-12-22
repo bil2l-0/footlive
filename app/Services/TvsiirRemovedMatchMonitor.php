@@ -164,7 +164,7 @@ class TvsiirRemovedMatchMonitor
                         ->orWhere('source_url', 'like', '%siiiir.kora-live.app/%');
                 })
                 ->whereBetween('starts_at', [$todayStart, $tomorrowEnd])
-                ->where('starts_at', '>', now('UTC'))
+                ->where('starts_at', '>=', now('UTC')->subHours(4))
                 ->whereNotIn('external_id', $seenIds)
                 ->lockForUpdate()
                 ->get();
@@ -191,8 +191,19 @@ class TvsiirRemovedMatchMonitor
                 }
 
                 if ($match) {
-                    $match->delete();
-                    $deletedSiteMatches++;
+                    // A source may remove a card shortly after kickoff. Include a
+                    // short recent-kickoff window, but never delete a match that
+                    // FootLive already considers live/finished or that has a stream.
+                    $protectedStatus = in_array(
+                        strtolower((string) $match->status),
+                        ['live', 'finished', 'ft', 'aet', 'pen', 'pens'],
+                        true
+                    );
+
+                    if (!$protectedStatus && empty($match->stream_url)) {
+                        $match->delete();
+                        $deletedSiteMatches++;
+                    }
                 }
 
                 $externalId = $pending->external_id;
