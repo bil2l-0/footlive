@@ -239,8 +239,11 @@ async function prepareWithEnzonic(sirTvUrl) {
     }
 
     if (!['http:', 'https:'].includes(base.protocol)) {
-        throw new Error('Enzonic URL must use HTTP or HTTPS.');
+        throw new Error('Enzonic URL must be a valid HTTP(S) URL.');
     }
+
+    // The public Enzonic domain now has SSL. Upgrade legacy HTTP secrets automatically.
+    base.protocol = 'https:';
 
     const endpoint = new URL('/api/prepare', base);
     endpoint.searchParams.set('u', sirTvUrl);
@@ -269,6 +272,10 @@ async function prepareWithEnzonic(sirTvUrl) {
         cleanUrl = new URL(data.player_url);
     } catch {
         throw new Error('Enzonic returned an invalid player_url.');
+    }
+
+    if (cleanUrl.protocol !== 'https:') {
+        throw new Error('Enzonic must return an HTTPS player URL.');
     }
 
     if (cleanUrl.origin !== base.origin) {
