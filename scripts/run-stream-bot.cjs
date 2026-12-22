@@ -8,7 +8,7 @@ const BASE_URL = 'https://footlive.ethiodeploy.xyz';
 const SIRTV_LIST_URL = 'https://tvsiiir.co/?d=today';
 
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
-const PLAYER_SERVER_API_URL = String(process.env.FOOTLIVE_PLAYER_API_URL || '').replace(/\\/+$/, '');
+const PLAYER_SERVER_API_URL = String(process.env.FOOTLIVE_PLAYER_API_URL || '').replace(/\/+$/, '');
 
 async function prepareCleanPlayerUrl(sirTvUrl) {
     if (!PLAYER_SERVER_API_URL) {
@@ -354,10 +354,10 @@ async function checkMatch(match) {
         console.log('Preparing clean player URL on the player server...');
         const cleanPlayerUrl = await prepareCleanPlayerUrl(result.stream_url);
 
-        console.log('\\n========================================');
+        console.log('\n========================================');
         console.log(`CLEAN PLAYER URL - MatchGame #${matchId}:`);
         console.log(cleanPlayerUrl);
-        console.log('========================================\\n');
+        console.log('========================================\n');
 
         const saved = await api('/api/bot/save-stream', {
             method: 'POST',
