@@ -218,6 +218,45 @@ class TvsiirRemovedMatchMonitor
             }
         });
 
+        // Also inspect source-ID fixtures directly. Some older approved fixtures
+        // have no PendingMatch row (or a stale match_game_id), so relying only on
+        // PendingMatch would leave them visible after TVSiir removes their card.
+        // TVSiir card IDs are stored as m-<digits>; only upcoming/recent fixtures
+        // with that exact source-ID shape are eligible, and live/finished/streamed
+        // fixtures remain protected.
+        $orphanCandidates = MatchGame::query()
+            ->where('external_id', 'regexp', '^m-[0-9]+
+            'source_match_cards' => array_sum($pageCounts),
+            'page_counts' => $pageCounts,
+            'checked_at' => now('UTC')->toIso8601String(),
+        ];
+    }
+}
+)
+            ->whereBetween('starts_at', [$todayStart, $tomorrowEnd])
+            ->where('starts_at', '>=', now('UTC')->subHours(4))
+            ->whereNotIn('external_id', $seenIds)
+            ->where(function ($query) {
+                $query->whereNull('status')
+                    ->orWhereNotIn(DB::raw('LOWER(status)'), ['live', 'finished', 'ft', 'aet', 'pen', 'pens']);
+            })
+            ->where(function ($query) {
+                $query->whereNull('stream_url')->orWhere('stream_url', '');
+            })
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($orphanCandidates as $orphanMatch) {
+            $orphanId = $orphanMatch->external_id;
+            $orphanMatch->delete();
+            $deletedSiteMatches++;
+
+            Log::info('TVSiir removed orphaned FootLive match deleted', [
+                'external_id' => $orphanId,
+                'match_game_id' => $orphanMatch->id,
+            ]);
+        }
+
         return [
             'status' => 'success',
             'deleted_pending_matches' => $deletedPending,
