@@ -91,7 +91,10 @@ Route::get('/bot/stream-candidates', function (
         ->with(['homeTeam', 'awayTeam'])
         ->where(function ($query) {
             $query->whereNull('stream_url')
-                ->orWhere('stream_url', 'not like', '%enzonic.com%');
+                ->orWhere(function ($urlQuery) {
+                    $urlQuery->where('stream_url', 'not like', '%enzonic.com%')
+                        ->where('stream_url', 'not like', '%enzonic.dev%');
+                });
         })
         ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [
@@ -179,7 +182,11 @@ Route::post('/bot/save-stream', function (
     $sirTvHardPath = preg_match('/^\\/hard\\/[a-z0-9_-]+\\.html$/i', $path);
 
     // Enzonic URLs are accepted only when they wrap a valid, approved SirTV player URL.
-    $approvedEnzonicHost = $host === 'enzonic.com' || str_ends_with($host, '.enzonic.com');
+    $approvedEnzonicHost = $host === 'enzonic.com'
+        || str_ends_with($host, '.enzonic.com')
+        || $host === 'enzonic.dev'
+        || str_ends_with($host, '.enzonic.dev');
+    $enzonicHttps = ($parsed['scheme'] ?? '') === 'https';
     $enzonicPath = $path === '/' || $path === '';
     $enzonicParams = [];
     parse_str($parsed['query'] ?? '', $enzonicParams);
@@ -200,7 +207,7 @@ Route::post('/bot/save-stream', function (
         && ($wrappedPath !== '/playerv5.php' || !empty($wrappedParams['key']));
 
     $directSirTvUrl = $approvedSirTvHost && ($sirTvPlayerPath || $sirTvHardPath);
-    $cleanEnzonicUrl = $approvedEnzonicHost && $enzonicPath && $wrappedIsValidSirTv;
+    $cleanEnzonicUrl = $approvedEnzonicHost && $enzonicHttps && $enzonicPath && $wrappedIsValidSirTv;
 
     if (!$directSirTvUrl && !$cleanEnzonicUrl) {
         return response()->json([
@@ -241,7 +248,9 @@ Route::post('/bot/save-stream', function (
     $existingParsed = $match->stream_url ? parse_url($match->stream_url) : false;
     $existingHost = strtolower($existingParsed['host'] ?? '');
     $existingIsEnzonic = $existingHost === 'enzonic.com'
-        || str_ends_with($existingHost, '.enzonic.com');
+        || str_ends_with($existingHost, '.enzonic.com')
+        || $existingHost === 'enzonic.dev'
+        || str_ends_with($existingHost, '.enzonic.dev');
 
     if (empty($match->stream_url) || ($cleanEnzonicUrl && !$existingIsEnzonic)) {
         $match->stream_url = $url;
