@@ -209,7 +209,7 @@ Route::post('/bot/save-stream', function (
     $directSirTvUrl = $approvedSirTvHost && ($sirTvPlayerPath || $sirTvHardPath);
     $cleanEnzonicUrl = $approvedEnzonicHost && $enzonicHttps && $enzonicPath && $wrappedIsValidSirTv;
 
-    if (!$directSirTvUrl && !$cleanEnzonicUrl) {
+    if (!$directSirTvUrl) {
         return response()->json([
             'status' => 'error',
             'message' => 'Stream URL must be an approved direct SirTV player URL.',
