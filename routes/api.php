@@ -212,7 +212,7 @@ Route::post('/bot/save-stream', function (
     if (!$directSirTvUrl && !$cleanEnzonicUrl) {
         return response()->json([
             'status' => 'error',
-            'message' => 'Stream URL must be an approved SirTV player URL or a valid Enzonic player URL wrapping one.',
+            'message' => 'Stream URL must be an approved direct SirTV player URL.',
         ], 422);
     }
 
@@ -252,7 +252,9 @@ Route::post('/bot/save-stream', function (
         || $existingHost === 'enzonic.dev'
         || str_ends_with($existingHost, '.enzonic.dev');
 
-    if (empty($match->stream_url) || ($cleanEnzonicUrl && !$existingIsEnzonic)) {
+    // Save a new direct SirTV URL when empty, or replace a legacy Enzonic URL.
+    // Enzonic is no longer part of the stream workflow.
+    if (empty($match->stream_url) || ($directSirTvUrl && $existingIsEnzonic)) {
         $match->stream_url = $url;
     }
 
