@@ -8,6 +8,31 @@ const BASE_URL = 'https://footlive.ethiodeploy.xyz';
 const SIRTV_LIST_URL = 'https://tvsiiir.co/?d=today';
 
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
+const PLAYER_SERVER_API_URL = String(process.env.FOOTLIVE_PLAYER_API_URL || '').replace(/\\/+$/, '');
+
+async function prepareCleanPlayerUrl(sirTvUrl) {
+    if (!PLAYER_SERVER_API_URL) {
+        throw new Error('Missing FOOTLIVE_PLAYER_API_URL environment variable.');
+    }
+
+    const endpoint = new URL('/api/prepare', PLAYER_SERVER_API_URL);
+    endpoint.searchParams.set('u', sirTvUrl);
+    const response = await fetch(endpoint, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(60000)
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || data.ok !== true || !data.player_url) {
+        throw new Error(data.error || `Player server preparation failed (HTTP ${response.status})`);
+    }
+
+    const playerUrl = new URL(data.player_url);
+    if (playerUrl.protocol !== 'https:') {
+        throw new Error('Player server returned a non-HTTPS player URL; stream was not saved.');
+    }
+    return playerUrl.toString();
+}
 
 // Cache باش ما نعاودوش نترجمو نفس الفريق في كل دورة.
 const translationCache = new Map();
@@ -324,18 +349,21 @@ async function checkMatch(match) {
             return;
         }
 
-        // عرض رابط Player URL الكامل قبل الحفظ.
-        console.log('\n========================================');
-        console.log(`FULL PLAYER URL - MatchGame #${matchId}:`);
-        console.log(result.stream_url);
-        console.log('========================================\n');
+        // Send the original SirTV URL to the clean player server.
+        // Only save the returned HTTPS player URL in the FootLive match record.
+        console.log('Preparing clean player URL on the player server...');
+        const cleanPlayerUrl = await prepareCleanPlayerUrl(result.stream_url);
 
-        // حفظ نفس الرابط المستخرج في FootLive.
+        console.log('\\n========================================');
+        console.log(`CLEAN PLAYER URL - MatchGame #${matchId}:`);
+        console.log(cleanPlayerUrl);
+        console.log('========================================\\n');
+
         const saved = await api('/api/bot/save-stream', {
             method: 'POST',
             body: JSON.stringify({
                 match_game_id: matchId,
-                stream_url: result.stream_url
+                stream_url: cleanPlayerUrl
             })
         });
 
