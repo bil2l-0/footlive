@@ -310,78 +310,83 @@ async function checkMatch(match) {
             return;
         }
 
-        const homeLogo = match.home_team_logo || '';
-        const awayLogo = match.away_team_logo || '';
+        // If an older bot already saved the original SirTV URL, upgrade it
+        // without searching for the same match again.
+        let sirTvSourceUrl = match.stream_url || null;
 
-        // ترجمة الفريقين تلقائياً.
-        const [homeNames, awayNames] = await Promise.all([
-            getTeamNames(match.home_team_name, homeLogo),
-            getTeamNames(match.away_team_name, awayLogo)
-        ]);
+        if (sirTvSourceUrl) {
+            console.log('Existing SirTV URL found in admin; upgrading it to Enzonic.');
+        } else {
+            const homeLogo = match.home_team_logo || '';
+            const awayLogo = match.away_team_logo || '';
 
-        if (!homeNames.length || !awayNames.length) {
-            console.log(`Missing team names: ${label}`);
-            return;
-        }
+            // Translate team names only when a fresh SirTV search is needed.
+            const [homeNames, awayNames] = await Promise.all([
+                getTeamNames(match.home_team_name, homeLogo),
+                getTeamNames(match.away_team_name, awayLogo)
+            ]);
 
-        console.log(`Home search names: ${homeNames.join(', ')}`);
-        console.log(`Away search names: ${awayNames.join(', ')}`);
-
-        console.log(`Home logo: ${homeLogo ? 'Available' : 'Missing'}`);
-        console.log(`Away logo: ${awayLogo ? 'Available' : 'Missing'}`);
-
-        const { stdout, stderr } = await run(
-            process.execPath,
-            [
-                'scripts/find-stream.cjs',
-                SIRTV_LIST_URL,
-                JSON.stringify(homeNames),
-                JSON.stringify(awayNames),
-                homeLogo,
-                awayLogo
-            ],
-            {
-                timeout: 150000,
-                maxBuffer: 1024 * 1024,
-                windowsHide: true
+            if (!homeNames.length || !awayNames.length) {
+                console.log(`Missing team names: ${label}`);
+                return;
             }
-        );
 
-        if (stderr && stderr.trim()) {
-            console.log(stderr.trim());
-        }
+            console.log(`Home search names: ${homeNames.join(', ')}`);
+            console.log(`Away search names: ${awayNames.join(', ')}`);
+            console.log(`Home logo: ${homeLogo ? 'Available' : 'Missing'}`);
+            console.log(`Away logo: ${awayLogo ? 'Available' : 'Missing'}`);
 
-        const result = parseFindStreamOutput(stdout);
+            const { stdout, stderr } = await run(
+                process.execPath,
+                [
+                    'scripts/find-stream.cjs',
+                    SIRTV_LIST_URL,
+                    JSON.stringify(homeNames),
+                    JSON.stringify(awayNames),
+                    homeLogo,
+                    awayLogo
+                ],
+                {
+                    timeout: 150000,
+                    maxBuffer: 1024 * 1024,
+                    windowsHide: true
+                }
+            );
 
-        if (result.match_found === false) {
-            await api('/api/bot/mark-stream-not-found', {
-                method: 'POST',
-                body: JSON.stringify({
-                    match_game_id: matchId
-                })
-            });
+            if (stderr && stderr.trim()) {
+                console.log(stderr.trim());
+            }
 
-            console.log(`Not found in this cycle; will retry: ${label}`);
-            return;
-        }
+            const result = parseFindStreamOutput(stdout);
 
-        if (result.match_found !== true) {
-            console.log(`Could not confirm match status: ${label}`);
-            return;
-        }
+            if (result.match_found === false) {
+                await api('/api/bot/mark-stream-not-found', {
+                    method: 'POST',
+                    body: JSON.stringify({ match_game_id: matchId })
+                });
 
-        console.log(
-            `Match identified using: ${result.match_method || 'unknown'}`
-        );
+                console.log(`Not found in this cycle; will retry: ${label}`);
+                return;
+            }
 
-        if (!result.stream_url) {
-            console.log(`Match found, stream not ready: ${label}`);
-            return;
+            if (result.match_found !== true) {
+                console.log(`Could not confirm match status: ${label}`);
+                return;
+            }
+
+            console.log(`Match identified using: ${result.match_method || 'unknown'}`);
+
+            if (!result.stream_url) {
+                console.log(`Match found, stream not ready: ${label}`);
+                return;
+            }
+
+            sirTvSourceUrl = result.stream_url;
         }
 
         // Convert the SirTV player URL into the clean Enzonic player URL first.
         console.log('\nSirTV source player URL found. Sending it to Enzonic...');
-        const enzonicPlayerUrl = await prepareWithEnzonic(result.stream_url);
+        const enzonicPlayerUrl = await prepareWithEnzonic(sirTvSourceUrl);
 
         console.log('\n========================================');
         console.log(`CLEAN ENZONIC PLAYER URL - MatchGame #${matchId}:`);
