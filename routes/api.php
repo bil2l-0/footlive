@@ -169,28 +169,53 @@ Route::post('/bot/save-stream', function (
     $host = strtolower($parsed['host'] ?? '');
     $path = $parsed['path'] ?? '';
 
-    $approvedHost = preg_match('/(^|\\.)((sirtv\\.info)|(siiir\\.online)|(sirtv\\.top)|(tvsiir\\.co)|(tvsiiir\\.co))$/i', $host);
-    $playerPath = $path === '/playerv5.php';
-    $hardPath = preg_match('/^\\/hard\\/[a-z0-9_-]+\\.html$/i', $path);
+    $sirTvHostPattern = '/(^|\\.)((sirtv\\.info)|(siiir\\.online)|(sirtv\\.top)|(tvsiir\\.co)|(tvsiiir\\.co))$/i';
+    $approvedSirTvHost = preg_match($sirTvHostPattern, $host);
+    $sirTvPlayerPath = $path === '/playerv5.php';
+    $sirTvHardPath = preg_match('/^\\/hard\\/[a-z0-9_-]+\\.html$/i', $path);
 
-    if (!$approvedHost || (!$playerPath && !$hardPath)) {
+    // Enzonic URLs are accepted only when they wrap a valid, approved SirTV player URL.
+    $approvedEnzonicHost = $host === 'enzonic.com' || str_ends_with($host, '.enzonic.com');
+    $enzonicPath = $path === '/' || $path === '';
+    $enzonicParams = [];
+    parse_str($parsed['query'] ?? '', $enzonicParams);
+    $wrappedSirTvUrl = $enzonicParams['url'] ?? $enzonicParams['u'] ?? null;
+    $wrappedParsed = is_string($wrappedSirTvUrl) ? parse_url($wrappedSirTvUrl) : false;
+    $wrappedHost = strtolower($wrappedParsed['host'] ?? '');
+    $wrappedPath = $wrappedParsed['path'] ?? '';
+    $wrappedParams = [];
+    parse_str($wrappedParsed['query'] ?? '', $wrappedParams);
+    $wrappedIsValidSirTv = $wrappedParsed
+        && preg_match($sirTvHostPattern, $wrappedHost)
+        && $wrappedPath === '/playerv5.php'
+        && !empty($wrappedParams['match'])
+        && ctype_digit((string) $wrappedParams['match'])
+        && !empty($wrappedParams['key']);
+
+    $directSirTvUrl = $approvedSirTvHost && ($sirTvPlayerPath || $sirTvHardPath);
+    $cleanEnzonicUrl = $approvedEnzonicHost && $enzonicPath && $wrappedIsValidSirTv;
+
+    if (!$directSirTvUrl && !$cleanEnzonicUrl) {
         return response()->json([
             'status' => 'error',
-            'message' => 'Stream URL is not from the approved SirTV player.',
+            'message' => 'Stream URL must be an approved SirTV player URL or a valid Enzonic player URL wrapping one.',
         ], 422);
     }
 
-    parse_str($parsed['query'] ?? '', $params);
+    if ($directSirTvUrl) {
+        $params = [];
+        parse_str($parsed['query'] ?? '', $params);
 
-    if (
-        (empty($params['match']) && empty($params['m'])) ||
-        !ctype_digit((string) ($params['match'] ?? $params['m'] ?? '')) ||
-        ($playerPath && empty($params['key']))
-    ) {
-        return response()->json([
-            'status' => 'error',
-            'message' => 'Stream URL is incomplete or has no valid KoraFor match ID.',
-        ], 422);
+        if (
+            (empty($params['match']) && empty($params['m'])) ||
+            !ctype_digit((string) ($params['match'] ?? $params['m'] ?? '')) ||
+            ($sirTvPlayerPath && empty($params['key']))
+        ) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Stream URL is incomplete or has no valid KoraFor match ID.',
+            ], 422);
+        }
     }
 
     $match = MatchGame::findOrFail($data['match_game_id']);
