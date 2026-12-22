@@ -175,7 +175,7 @@ Route::post('/bot/save-stream', function (
     $configuredPlayerHost = strtolower((string) parse_url($configuredPlayerUrl, PHP_URL_HOST));
     $isCleanPlayerUrl = $configuredPlayerHost !== ''
         && $host === $configuredPlayerHost
-        && $scheme === 'https'
+        && in_array($scheme, ['http', 'https'], true)
         && in_array($path, ['', '/'], true);
 
     if ($isCleanPlayerUrl) {
