@@ -96,7 +96,7 @@ Route::get('/bot/stream-candidates', function (
         ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [
             now()->subHours(4),
-            now(),
+            now()->addMinutes(30),
         ])
         ->where(function ($query) {
             $query->whereNull('status')
@@ -189,12 +189,15 @@ Route::post('/bot/save-stream', function (
     $wrappedPath = $wrappedParsed['path'] ?? '';
     $wrappedParams = [];
     parse_str($wrappedParsed['query'] ?? '', $wrappedParams);
+    $wrappedPlayerPath = $wrappedPath === '/playerv5.php'
+        || preg_match('/^\/hard\/[a-z0-9_-]+\.html$/i', $wrappedPath);
+    $wrappedMatchId = $wrappedParams['match'] ?? $wrappedParams['m'] ?? null;
     $wrappedIsValidSirTv = $wrappedParsed
         && preg_match($sirTvHostPattern, $wrappedHost)
-        && $wrappedPath === '/playerv5.php'
-        && !empty($wrappedParams['match'])
-        && ctype_digit((string) $wrappedParams['match'])
-        && !empty($wrappedParams['key']);
+        && $wrappedPlayerPath
+        && $wrappedMatchId !== null
+        && ctype_digit((string) $wrappedMatchId)
+        && ($wrappedPath !== '/playerv5.php' || !empty($wrappedParams['key']));
 
     $directSirTvUrl = $approvedSirTvHost && ($sirTvPlayerPath || $sirTvHardPath);
     $cleanEnzonicUrl = $approvedEnzonicHost && $enzonicPath && $wrappedIsValidSirTv;
