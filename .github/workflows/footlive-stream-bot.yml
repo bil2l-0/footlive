@@ -87,5 +87,6 @@ jobs:
         continue-on-error: true
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+          FOOTLIVE_PLAYER_API_URL: ${{ secrets.FOOTLIVE_PLAYER_API_URL }}
         run: node scripts/run-stream-bot.cjs
 
