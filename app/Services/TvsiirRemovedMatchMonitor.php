@@ -170,17 +170,29 @@ class TvsiirRemovedMatchMonitor
                 ->get();
 
             foreach ($missing as $pending) {
-                // Delete only a fixture explicitly owned by this exact TVSiir ID.
+                // Prefer the explicit relation, but fall back to the exact TVSiir
+                // external_id. Older approved PendingMatch rows may have a null or
+                // stale match_game_id even though the fixture still exists in FootLive.
+                $match = null;
+
                 if ($pending->match_game_id) {
                     $match = MatchGame::query()
                         ->whereKey($pending->match_game_id)
+                        ->where('external_id', $pending->external_id)
                         ->lockForUpdate()
                         ->first();
+                }
 
-                    if ($match && $match->external_id === $pending->external_id) {
-                        $match->delete();
-                        $deletedSiteMatches++;
-                    }
+                if (!$match) {
+                    $match = MatchGame::query()
+                        ->where('external_id', $pending->external_id)
+                        ->lockForUpdate()
+                        ->first();
+                }
+
+                if ($match) {
+                    $match->delete();
+                    $deletedSiteMatches++;
                 }
 
                 $externalId = $pending->external_id;
