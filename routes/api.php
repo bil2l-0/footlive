@@ -89,7 +89,10 @@ Route::get('/bot/stream-candidates', function (
 
     $matches = MatchGame::query()
         ->with(['homeTeam', 'awayTeam'])
-        ->whereNull('stream_url')
+        ->where(function ($query) {
+            $query->whereNull('stream_url')
+                ->orWhere('stream_url', 'not like', '%enzonic.com%');
+        })
         ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [
             now()->subHours(4),
@@ -113,6 +116,7 @@ Route::get('/bot/stream-candidates', function (
                 'home_team_logo' => $match->homeTeam?->logo,
                 'away_team_logo' => $match->awayTeam?->logo,
                 'starts_at' => $match->starts_at,
+                'stream_url' => $match->stream_url,
             ];
         })->values(),
     ]);
@@ -231,7 +235,12 @@ Route::post('/bot/save-stream', function (
 
     // Save URL only if no URL exists.
     // Keep the previously saved URL unchanged.
-    if (empty($match->stream_url)) {
+    $existingParsed = $match->stream_url ? parse_url($match->stream_url) : false;
+    $existingHost = strtolower($existingParsed['host'] ?? '');
+    $existingIsEnzonic = $existingHost === 'enzonic.com'
+        || str_ends_with($existingHost, '.enzonic.com');
+
+    if (empty($match->stream_url) || ($cleanEnzonicUrl && !$existingIsEnzonic)) {
         $match->stream_url = $url;
     }
 
