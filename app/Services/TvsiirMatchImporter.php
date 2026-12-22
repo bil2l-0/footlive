@@ -45,9 +45,17 @@ class TvsiirMatchImporter
 
     public function import(): array
     {
+        // SirTV moved its live match pages to tvsiiir.co (triple "i").
+        // Keep the former domain as a fallback in case the new host is unavailable.
         $pages = [
-            'today' => 'https://tvsiir.co/today-matches/',
-            'tomorrow' => 'https://tvsiir.co/tomorrow-matches/',
+            'today' => [
+                'https://tvsiiir.co/today-matches/',
+                'https://tvsiir.co/today-matches/',
+            ],
+            'tomorrow' => [
+                'https://tvsiiir.co/tomorrow-matches/',
+                'https://tvsiir.co/tomorrow-matches/',
+            ],
         ];
 
         $result = [
@@ -69,20 +77,34 @@ class TvsiirMatchImporter
 
         foreach ($pages as $day => $url) {
             try {
-                $response = Http::retry(3, 1500)
-                 ->timeout(45)
-                    ->withHeaders([
-                        'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',
-                        'Accept-Language' => 'ar,en;q=0.9',
-                    ])
-                    ->get($url);
+                $response = null;
+                $lastFetchError = null;
 
-                if (!$response->successful()) {
+                foreach ($urls as $url) {
+                    try {
+                        $candidateResponse = Http::retry(2, 1000)
+                            ->timeout(45)
+                            ->withHeaders([
+                                'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36',
+                                'Accept-Language' => 'ar,en;q=0.9',
+                                'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                            ])
+                            ->get($url);
+
+                        if ($candidateResponse->successful()) {
+                            $response = $candidateResponse;
+                            break;
+                        }
+
+                        $lastFetchError = "HTTP {$candidateResponse->status()} from {$url}";
+                    } catch (Throwable $fetchError) {
+                        $lastFetchError = $fetchError->getMessage();
+                    }
+                }
+
+                if (!$response) {
                     $cleanupSafe = false;
-
-                    $result['errors'][] =
-                        "Could not fetch {$day} matches. HTTP {$response->status()}";
-
+                    $result['errors'][] = "Could not fetch {$day} matches. " . ($lastFetchError ?? 'Unknown source error');
                     continue;
                 }
 
@@ -324,13 +346,23 @@ class TvsiirMatchImporter
                             ->timezone('Africa/Casablanca')
                             ->toDateString();
 
-                        $apiFixture = $this->apiFootball->findFixtureForTeamsOnDate(
-                            $fixtureDate,
-                            $slugNames['home'],
-                            $slugNames['away'],
-                            $this->apiFootball->resolveCompetitionFromSourceName($competitionSourceName)['name']
-                                ?? $competitionName
-                        );
+                        // Importing a SirTV fixture must not depend on API-Football
+                        // availability or its daily request quota. Enrichment is optional.
+                        $apiFixture = null;
+                        try {
+                            $apiFixture = $this->apiFootball->findFixtureForTeamsOnDate(
+                                $fixtureDate,
+                                $slugNames['home'],
+                                $slugNames['away'],
+                                $this->apiFootball->resolveCompetitionFromSourceName($competitionSourceName)['name']
+                                    ?? $competitionName
+                            );
+                        } catch (Throwable $apiError) {
+                            Log::warning('API-Football enrichment skipped; keeping SirTV fixture', [
+                                'external_id' => $externalId,
+                                'message' => $apiError->getMessage(),
+                            ]);
+                        }
 
                         $apiLeague = $apiFixture['league'] ?? [];
                         $apiFixtureId = (int) data_get($apiFixture, 'fixture.id', 0);
@@ -600,7 +632,7 @@ class TvsiirMatchImporter
         if (str_starts_with($url, '//')) {
             $url = 'https:' . $url;
         } elseif (str_starts_with($url, '/')) {
-            $url = 'https://tvsiir.co' . $url;
+            $url = 'https://tvsiiir.co' . $url;
         }
 
         return filter_var($url, FILTER_VALIDATE_URL) ? $url : null;
