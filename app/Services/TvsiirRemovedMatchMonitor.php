@@ -16,9 +16,62 @@ use Throwable;
 class TvsiirRemovedMatchMonitor
 {
     private const PAGES = [
-        'today' => 'https://tvsiir.co/today-matches/',
-        'tomorrow' => 'https://tvsiir.co/tomorrow-matches/',
+        'today' => 'https://tvsiiir.co/today-matches/',
+        'tomorrow' => 'https://tvsiiir.co/tomorrow-matches/',
     ];
+
+    /**
+     * Convert a source card identifier into the exact external_id format
+     * used by PendingMatch. The source may expose it on the card or in a
+     * nested match link, depending on the page template.
+     */
+    private function extractExternalId(\DOMElement $card, DOMXPath $xpath): ?string
+    {
+        $candidates = [];
+
+        $add = static function ($value) use (&$candidates): void {
+            $value = trim((string) $value);
+            if ($value === '') {
+                return;
+            }
+
+            if (preg_match('/^m-(\d+)$/i', $value, $matches)) {
+                $candidates[] = 'm-' . $matches[1];
+            } elseif (preg_match('/^\d+$/', $value)) {
+                $candidates[] = 'm-' . $value;
+            }
+        };
+
+        $add($card->getAttribute('id'));
+        foreach (['data-id', 'data-match-id', 'data-fixture-id', 'data-match'] as $attribute) {
+            $add($card->getAttribute($attribute));
+        }
+
+        $links = $xpath->query('.//a[@href]', $card);
+        if ($links) {
+            foreach ($links as $link) {
+                $href = html_entity_decode($link->getAttribute('href'), ENT_QUOTES | ENT_HTML5);
+                $query = parse_url($href, PHP_URL_QUERY) ?: '';
+                parse_str($query, $params);
+
+                foreach (['m', 'match', 'match_id', 'fixture_id', 'id'] as $key) {
+                    if (isset($params[$key]) && is_scalar($params[$key])) {
+                        $add($params[$key]);
+                    }
+                }
+
+                if (preg_match('/(?:^|[?&])(?:m|match|match_id|fixture_id|id)=(\d+)/i', $href, $matches)) {
+                    $add($matches[1]);
+                }
+            }
+        }
+
+        $candidates = array_values(array_unique($candidates));
+
+        // Conflicting IDs indicate a changed or ambiguous source template.
+        // In that case the caller cancels deletion rather than guessing.
+        return count($candidates) === 1 ? $candidates[0] : null;
+    }
 
     public function monitor(): array
     {
@@ -31,7 +84,8 @@ class TvsiirRemovedMatchMonitor
                 $response = Http::retry(3, 1200)
                     ->timeout(35)
                     ->withHeaders([
-                        'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',
+                        'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36',
+                        'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
                         'Accept-Language' => 'ar,en;q=0.9',
                     ])
                     ->get($url);
@@ -47,27 +101,40 @@ class TvsiirRemovedMatchMonitor
                 }
 
                 $xpath = new DOMXPath($dom);
-                $cards = $xpath->query("//div[contains(concat(' ', normalize-space(@class), ' '), ' AY_Match ')]");
+                $cards = $xpath->query(
+                    "//div[contains(concat(' ', normalize-space(@class), ' '), ' AY_Match ')]"
+                );
 
                 if (!$cards || $cards->length === 0) {
                     throw new RuntimeException("No match cards found on {$day} page; deletion cancelled.");
                 }
 
                 $pageCounts[$day] = $cards->length;
+
                 foreach ($cards as $card) {
-                    $id = trim($card->getAttribute('id'));
-                    if (!preg_match('/^m-\d+$/', $id)) {
-                        throw new RuntimeException("Invalid match card ID on {$day} page; deletion cancelled.");
+                    if (!$card instanceof \DOMElement) {
+                        throw new RuntimeException("Unexpected match card structure on {$day} page; deletion cancelled.");
                     }
-                    $seenIds[$id] = true;
+
+                    $externalId = $this->extractExternalId($card, $xpath);
+                    if (!$externalId) {
+                        $rawId = trim($card->getAttribute('id'));
+                        throw new RuntimeException(
+                            "Could not safely identify a match card on {$day} page (id='{$rawId}'); deletion cancelled."
+                        );
+                    }
+
+                    $seenIds[$externalId] = true;
                 }
 
                 libxml_clear_errors();
             } catch (Throwable $e) {
+                libxml_clear_errors();
                 Log::warning('TVSiir removal monitor verification failed', [
                     'page' => $day,
                     'error' => $e->getMessage(),
                 ]);
+
                 return [
                     'status' => 'verification_failed',
                     'deleted' => 0,
