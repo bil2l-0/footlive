@@ -164,7 +164,7 @@ class TvsiirRemovedMatchMonitor
                         ->orWhere('source_url', 'like', '%siiiir.kora-live.app/%');
                 })
                 ->whereBetween('starts_at', [$todayStart, $tomorrowEnd])
-                ->where('starts_at', '>=', now('UTC')->subHours(4))
+                ->where('starts_at', '>', now('UTC'))
                 ->whereNotIn('external_id', $seenIds)
                 ->lockForUpdate()
                 ->get();
@@ -191,19 +191,8 @@ class TvsiirRemovedMatchMonitor
                 }
 
                 if ($match) {
-                    // A source may remove a card shortly after kickoff. Include a
-                    // short recent-kickoff window, but never delete a match that
-                    // FootLive already considers live/finished or that has a stream.
-                    $protectedStatus = in_array(
-                        strtolower((string) $match->status),
-                        ['live', 'finished', 'ft', 'aet', 'pen', 'pens'],
-                        true
-                    );
-
-                    if (!$protectedStatus && empty($match->stream_url)) {
-                        $match->delete();
-                        $deletedSiteMatches++;
-                    }
+                    $match->delete();
+                    $deletedSiteMatches++;
                 }
 
                 $externalId = $pending->external_id;
@@ -218,21 +207,10 @@ class TvsiirRemovedMatchMonitor
             }
         });
 
-        // Also inspect source-ID fixtures directly. Some older approved fixtures
-        // have no PendingMatch row (or a stale match_game_id), so relying only on
-        // PendingMatch would leave them visible after TVSiir removes their card.
-        // TVSiir card IDs are stored as m-<digits>; only upcoming/recent fixtures
-        // with that exact source-ID shape are eligible, and live/finished/streamed
-        // fixtures remain protected.
+        // Catch approved fixtures whose PendingMatch row was already removed
+        // or whose match_game_id link is stale. TVSiir card IDs are m-<digits>.
         $orphanCandidates = MatchGame::query()
-            ->where('external_id', 'regexp', '^m-[0-9]+
-            'source_match_cards' => array_sum($pageCounts),
-            'page_counts' => $pageCounts,
-            'checked_at' => now('UTC')->toIso8601String(),
-        ];
-    }
-}
-)
+            ->where('external_id', 'like', 'm-%')
             ->whereBetween('starts_at', [$todayStart, $tomorrowEnd])
             ->where('starts_at', '>=', now('UTC')->subHours(4))
             ->whereNotIn('external_id', $seenIds)
