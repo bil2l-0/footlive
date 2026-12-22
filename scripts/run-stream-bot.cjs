@@ -223,6 +223,61 @@ function parseFindStreamOutput(stdout) {
     throw new Error('Could not find valid JSON in find-stream output.');
 }
 
+// Send the original SirTV player URL to Enzonic and receive the clean player URL.
+async function prepareWithEnzonic(sirTvUrl) {
+    const configuredBase = String(process.env.FOOTLIVE_PLAYER_API_URL || '').trim();
+
+    if (!configuredBase) {
+        throw new Error('Missing FOOTLIVE_PLAYER_API_URL GitHub Actions secret.');
+    }
+
+    let base;
+    try {
+        base = new URL(configuredBase);
+    } catch {
+        throw new Error('FOOTLIVE_PLAYER_API_URL is not a valid URL.');
+    }
+
+    if (!['http:', 'https:'].includes(base.protocol)) {
+        throw new Error('Enzonic URL must use HTTP or HTTPS.');
+    }
+
+    const endpoint = new URL('/api/prepare', base);
+    endpoint.searchParams.set('u', sirTvUrl);
+
+    const response = await fetch(endpoint, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(60000)
+    });
+
+    const raw = await response.text();
+    let data;
+
+    try {
+        data = JSON.parse(raw);
+    } catch {
+        throw new Error(`Enzonic returned invalid JSON (HTTP ${response.status}): ${raw.slice(0, 250)}`);
+    }
+
+    if (!response.ok || data.ok !== true || !data.player_url) {
+        throw new Error(data.error || data.message || `Enzonic prepare failed (HTTP ${response.status}).`);
+    }
+
+    let cleanUrl;
+    try {
+        cleanUrl = new URL(data.player_url);
+    } catch {
+        throw new Error('Enzonic returned an invalid player_url.');
+    }
+
+    if (cleanUrl.origin !== base.origin) {
+        throw new Error('Enzonic returned a player URL on an unexpected host.');
+    }
+
+    return cleanUrl.href;
+}
+
 // تحديث حالات المباريات.
 async function updateMatchStatuses() {
     try {
@@ -324,18 +379,21 @@ async function checkMatch(match) {
             return;
         }
 
-        // عرض رابط Player URL الكامل قبل الحفظ.
+        // Convert the SirTV player URL into the clean Enzonic player URL first.
+        console.log('\nSirTV source player URL found. Sending it to Enzonic...');
+        const enzonicPlayerUrl = await prepareWithEnzonic(result.stream_url);
+
         console.log('\n========================================');
-        console.log(`FULL PLAYER URL - MatchGame #${matchId}:`);
-        console.log(result.stream_url);
+        console.log(`CLEAN ENZONIC PLAYER URL - MatchGame #${matchId}:`);
+        console.log(enzonicPlayerUrl);
         console.log('========================================\n');
 
-        // حفظ نفس الرابط المستخرج في FootLive.
+        // Save only the clean Enzonic URL in FootLive admin.
         const saved = await api('/api/bot/save-stream', {
             method: 'POST',
             body: JSON.stringify({
                 match_game_id: matchId,
-                stream_url: result.stream_url
+                stream_url: enzonicPlayerUrl
             })
         });
 
