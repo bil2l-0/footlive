@@ -165,32 +165,59 @@ Route::post('/bot/save-stream', function (
     ]);
 
     $url = $data['stream_url'];
-    $parsed = parse_url($url);
+    $parsed = parse_url($url) ?: [];
     $host = strtolower($parsed['host'] ?? '');
+    $scheme = strtolower($parsed['scheme'] ?? '');
     $path = $parsed['path'] ?? '';
 
-    $approvedHost = preg_match('/(^|\\.)((sirtv\\.info)|(siiir\\.online)|(sirtv\\.top)|(tvsiir\\.co)|(tvsiiir\\.co))$/i', $host);
-    $playerPath = $path === '/playerv5.php';
-    $hardPath = preg_match('/^\\/hard\\/[a-z0-9_-]+\\.html$/i', $path);
+    // Accept a prepared clean-player URL from our own player host.
+    $configuredPlayerUrl = trim((string) config('services.footlive_player.url'));
+    $configuredPlayerHost = strtolower((string) parse_url($configuredPlayerUrl, PHP_URL_HOST));
+    $isCleanPlayerUrl = $configuredPlayerHost !== ''
+        && $host === $configuredPlayerHost
+        && in_array($scheme, ['http', 'https'], true)
+        && in_array($path, ['', '/'], true);
 
-    if (!$approvedHost || (!$playerPath && !$hardPath)) {
-        return response()->json([
-            'status' => 'error',
-            'message' => 'Stream URL is not from the approved SirTV player.',
-        ], 422);
-    }
+    if ($isCleanPlayerUrl) {
+        parse_str($parsed['query'] ?? '', $playerParams);
+        $sourceUrl = (string) ($playerParams['url'] ?? '');
+        $source = parse_url($sourceUrl) ?: [];
+        $sourceHost = strtolower($source['host'] ?? '');
+        $sourcePath = $source['path'] ?? '';
+        $sourceApproved = preg_match('/(^|\\.)((sirtv\\.info)|(siiir\\.online)|(sirtv\\.top))$/i', $sourceHost)
+            && in_array(strtolower($source['scheme'] ?? ''), ['http', 'https'], true)
+            && preg_match('/^\\/(?:playerv\\d*\\.php|player[^\\/]*\\.php)$/i', $sourcePath);
 
-    parse_str($parsed['query'] ?? '', $params);
+        if (!$sourceApproved) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Clean player URL does not contain an approved SirTV source.',
+            ], 422);
+        }
+    } else {
+        // Keep accepting previously supported SirTV URLs for manual/backward compatibility.
+        $approvedHost = preg_match('/(^|\\.)((sirtv\\.info)|(siiir\\.online)|(sirtv\\.top)|(tvsiir\\.co)|(tvsiiir\\.co))$/i', $host);
+        $playerPath = $path === '/playerv5.php';
+        $hardPath = preg_match('/^\\/hard\\/[a-z0-9_-]+\\.html$/i', $path);
 
-    if (
-        (empty($params['match']) && empty($params['m'])) ||
-        !ctype_digit((string) ($params['match'] ?? $params['m'] ?? '')) ||
-        ($playerPath && empty($params['key']))
-    ) {
-        return response()->json([
-            'status' => 'error',
-            'message' => 'Stream URL is incomplete or has no valid KoraFor match ID.',
-        ], 422);
+        if (!$approvedHost || (!$playerPath && !$hardPath)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Stream URL is not from the approved SirTV player or FootLive player server.',
+            ], 422);
+        }
+
+        parse_str($parsed['query'] ?? '', $params);
+        if (
+            (empty($params['match']) && empty($params['m'])) ||
+            !ctype_digit((string) ($params['match'] ?? $params['m'] ?? '')) ||
+            ($playerPath && empty($params['key']))
+        ) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Stream URL is incomplete or has no valid SirTV match ID.',
+            ], 422);
+        }
     }
 
     $match = MatchGame::findOrFail($data['match_game_id']);

@@ -1065,6 +1065,19 @@
             $initialStreamIsFile = (bool) preg_match('/\\.(m3u8|mp4|webm|ogg)(?:$|[?#])/i', $initialStreamUrl);
             $initialStreamIsHttp = (bool) filter_var($initialStreamUrl, FILTER_VALIDATE_URL)
                 && in_array(parse_url($initialStreamUrl, PHP_URL_SCHEME), ['http', 'https'], true);
+
+            $streamHost = strtolower((string) parse_url($initialStreamUrl, PHP_URL_HOST));
+            $streamPath = (string) parse_url($initialStreamUrl, PHP_URL_PATH);
+            $isSirTvPlayerUrl = $initialStreamIsHttp
+                && parse_url($initialStreamUrl, PHP_URL_SCHEME) === 'https'
+                && (bool) preg_match('/^(?:[a-z0-9-]+\\.)*(?:siiir\\.online|sirtv\\.info|sirtv\\.top)$/i', $streamHost)
+                && (bool) preg_match('/^\\/(?:playerv\\d*\\.php|player[^\\/]*\\.php)$/i', $streamPath);
+
+            $footLivePlayerUrl = rtrim((string) config('services.footlive_player.url'), '/');
+            $useFootLivePlayer = $isSirTvPlayerUrl && $footLivePlayerUrl !== '';
+            $playerIframeUrl = $useFootLivePlayer
+                ? $footLivePlayerUrl . '/?url=' . rawurlencode($initialStreamUrl)
+                : $initialStreamUrl;
         @endphp
         @if($initialStreamIsHttp && !$initialStreamIsFile)
             @push('head')
@@ -1081,11 +1094,11 @@
                 @if($initialStreamIsHttp && !$initialStreamIsFile)
                     <div class="player-fit">
                         <div class="player-stage">
-                            <iframe src="{{ $initialStreamUrl }}"
+                            <iframe src="{{ $playerIframeUrl }}"
                                     title="مشغل المباراة"
                                     allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
                                     allowfullscreen
-                                    referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                                    referrerpolicy="no-referrer"></iframe>
                             <img src="/images/footlive-logo.png?v=3" alt="FootLive" class="player-brand">
                         </div>
                     </div>
