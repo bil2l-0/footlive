@@ -90,11 +90,11 @@ Route::get('/bot/stream-candidates', function (
     $matches = MatchGame::query()
         ->with(['homeTeam', 'awayTeam'])
         ->where(function ($query) {
+            // Check matches without a stream, plus legacy Enzonic links that
+            // must be replaced by the original SirTV URL.
             $query->whereNull('stream_url')
-                ->orWhere(function ($urlQuery) {
-                    $urlQuery->where('stream_url', 'not like', '%enzonic.com%')
-                        ->where('stream_url', 'not like', '%enzonic.dev%');
-                });
+                ->orWhere('stream_url', 'like', '%enzonic.com%')
+                ->orWhere('stream_url', 'like', '%enzonic.dev%');
         })
         ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [
