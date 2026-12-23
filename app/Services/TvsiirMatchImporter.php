@@ -75,7 +75,7 @@ class TvsiirMatchImporter
         $cleanupSafe = true;
         $verifiedPages = 0;
 
-        foreach ($pages as $day => $url) {
+        foreach ($pages as $day => $urls) {
             try {
                 $response = null;
                 $lastFetchError = null;
