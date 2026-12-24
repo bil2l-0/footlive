@@ -1,6 +1,10 @@
 name: FootLive SirTV Bot
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/stream-bot.yml'
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
