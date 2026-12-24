@@ -217,6 +217,7 @@ class TvsiirMatchImporter
                             'tvsiiir.co',
                             'www.tvsiiir.co',
                             'siiiir.kora-live.app',
+                            'n2.sirtv.info',
                         ];
 
                         foreach ($xpath->query(".//a[@href]", $card) as $candidateLink) {
@@ -243,7 +244,10 @@ class TvsiirMatchImporter
                                 || preg_match('/(?:^|&)(?:m|match|fixture)=\\d+(?:&|$)/', $candidateQuery);
 
                             if (
-                                in_array($candidateHost, $allowedHosts, true)
+                                (
+                                    in_array($candidateHost, $allowedHosts, true)
+                                    || preg_match('/(^|\\.)sirtv\\.info$/i', $candidateHost)
+                                )
                                 && $candidateScheme === 'https'
                                 && $candidateIsMatch
                             ) {
@@ -527,7 +531,8 @@ class TvsiirMatchImporter
                     $missingMatches = PendingMatch::where(function ($query) {
                         $query->where('source_url', 'like', '%tvsiir.co/%')
                             ->orWhere('source_url', 'like', '%tvsiiir.co/%')
-                            ->orWhere('source_url', 'like', '%siiiir.kora-live.app/%');
+                            ->orWhere('source_url', 'like', '%siiiir.kora-live.app/%')
+                            ->orWhere('source_url', 'like', '%sirtv.info/%');
                     })
                     ->whereBetween('starts_at', [
                         $todayStart,
