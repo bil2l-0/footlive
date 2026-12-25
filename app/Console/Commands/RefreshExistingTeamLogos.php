@@ -98,12 +98,12 @@ class RefreshExistingTeamLogos extends Command
             $homeLogo = $sameOrder ? $apiHomeLogo : $apiAwayLogo;
             $awayLogo = $sameOrder ? $apiAwayLogo : $apiHomeLogo;
 
-            if (!$this->isOfficialApiLogo($match->homeTeam->logo)) {
+            if (!$this->isOfficialApiLogo($match->homeTeam->logo) && $this->isOfficialApiLogo($homeLogo)) {
                 $match->homeTeam->update(['logo' => $homeLogo]);
                 $updated++;
             }
 
-            if (!$this->isOfficialApiLogo($match->awayTeam->logo)) {
+            if (!$this->isOfficialApiLogo($match->awayTeam->logo) && $this->isOfficialApiLogo($awayLogo)) {
                 $match->awayTeam->update(['logo' => $awayLogo]);
                 $updated++;
             }
