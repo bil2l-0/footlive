@@ -41,6 +41,9 @@ class RefreshExistingTeamLogos extends Command
             }
 
             $fixtureId = (int) $match->api_fixture_id;
+            if (Cache::has("footlive_team_logo_refresh_skip_{$fixtureId}")) {
+                continue;
+            }
             $fixtures[$fixtureId] ??= $match;
         }
 
@@ -68,6 +71,7 @@ class RefreshExistingTeamLogos extends Command
             $apiAwayLogo = data_get($teams, 'away.logo');
 
             if (!$apiHomeName || !$apiAwayName || !$apiHomeLogo || !$apiAwayLogo) {
+                Cache::put("footlive_team_logo_refresh_skip_{$fixtureId}", true, now()->addHours(6));
                 $unmatched++;
                 continue;
             }
