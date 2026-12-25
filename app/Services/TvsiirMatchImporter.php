@@ -661,10 +661,10 @@ class TvsiirMatchImporter
             $bestWidth = -1;
 
             foreach (explode(',', $srcset) as $entry) {
-                $parts = preg_split('/\\s+/', trim($entry));
+                $parts = preg_split('/\s+/', trim($entry));
                 $candidateUrl = $parts[0] ?? '';
                 $descriptor = $parts[1] ?? '';
-                $width = preg_match('/^(\\d+)w$/', $descriptor, $m)
+                $width = preg_match('/^(\d+)w$/', $descriptor, $m)
                     ? (int) $m[1]
                     : (str_ends_with($descriptor, 'x') ? (float) rtrim($descriptor, 'x') : 0);
 
