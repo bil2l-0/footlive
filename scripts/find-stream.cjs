@@ -23,6 +23,32 @@ function parseNames(value) {
     return [String(value || '')].filter(Boolean);
 }
 
+// Known club-name variants used by SirTV and automatic translations.
+// Keep aliases additive so existing matching behaviour remains unchanged.
+function expandTeamAliases(names) {
+    const groups = [
+        [
+            'usmalger', 'usmdalger', 'usmalgiers',
+            'اتحادالجزائر', 'اتحادالعاصمة', 'اتحادالجزائرالعاصمة',
+            'اتحادالعاصمه'
+        ],
+        [
+            'mcalger', 'mouloudiaclubdalger', 'mouloudiaalger',
+            'مولوديةالجزائر', 'مولوديةالعاصمة', 'مولوديةالجزائرالعاصمة'
+        ]
+    ];
+
+    const expanded = new Set(names.map(normalizeText).filter(Boolean));
+
+    for (const group of groups) {
+        if (group.some(alias => expanded.has(normalizeText(alias)))) {
+            for (const alias of group) expanded.add(normalizeText(alias));
+        }
+    }
+
+    return [...expanded];
+}
+
 function isLivePage(value) {
     try {
         const u = new URL(value);
@@ -86,8 +112,8 @@ async function findMatchLink(
     homeLogo,
     awayLogo
 ) {
-    const home = homeNames.map(normalizeText).filter(Boolean);
-    const away = awayNames.map(normalizeText).filter(Boolean);
+    const home = expandTeamAliases(homeNames);
+    const away = expandTeamAliases(awayNames);
 
     return page.evaluate(({ home, away, homeLogo, awayLogo }) => {
 
