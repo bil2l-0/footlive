@@ -7,6 +7,7 @@ use App\Services\ApiFootballService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Cache;
 
 class RefreshExistingTeamLogos extends Command
 {
@@ -51,6 +52,10 @@ class RefreshExistingTeamLogos extends Command
         $unmatched = 0;
 
         foreach ($fixtures as $fixtureId => $match) {
+            if (Cache::has("footlive_team_logo_refresh_skip_{$fixtureId}")) {
+                continue;
+            }
+
             if ($api->remainingRequests() <= 0) {
                 $this->warn('Stopped: API-Football daily quota is exhausted.');
                 break;
@@ -73,6 +78,7 @@ class RefreshExistingTeamLogos extends Command
                 && $this->sameTeam($match->awayTeam->name, $apiHomeName);
 
             if (!$sameOrder && !$reversedOrder) {
+                Cache::put("footlive_team_logo_refresh_skip_{$fixtureId}", true, now()->addDays(30));
                 $unmatched++;
                 Log::warning('Existing team-logo refresh skipped: fixture team identity mismatch', [
                     'match_id' => $match->id,
