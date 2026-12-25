@@ -103,7 +103,13 @@ class PendingMatchController extends Controller
             $existing = $aliases[$existing] ?? $existing;
 
             if ($existing === $normalized) {
-                if (!$team->logo && $logo) {
+                $incomingHost = strtolower((string) parse_url((string) $logo, PHP_URL_HOST));
+                $isOfficialApiLogo = $incomingHost === 'media.api-sports.io'
+                    || str_ends_with($incomingHost, '.api-sports.io');
+
+                // Upgrade an existing low-resolution source logo when a verified
+                // API-Football crest is available; never downgrade it to SirTV.
+                if ($logo && (!$team->logo || ($isOfficialApiLogo && $team->logo !== $logo))) {
                     $team->update([
                         'logo' => $logo,
                     ]);
