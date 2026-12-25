@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use App\\Models\\MatchGame;
-use App\\Services\\ApiFootballService;
-use Illuminate\\Console\\Command;
-use Illuminate\\Support\\Str;
-use Illuminate\\Support\\Facades\\Log;
+use App\Models\MatchGame;
+use App\Services\ApiFootballService;
+use Illuminate\Console\Command;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
 
 class RefreshExistingTeamLogos extends Command
 {
