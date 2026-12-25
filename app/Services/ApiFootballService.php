@@ -324,7 +324,11 @@ class ApiFootballService
     /**
      * Resolve and cache the API-Football home/away team IDs for a linked fixture.
      */
-    public function getFixtureTeamIds(int $fixtureId): array
+    /**
+     * Return the complete home/away team payload (IDs, names and official crests)
+     * for a fixture. Cached for 30 days to avoid repeated quota usage.
+     */
+    public function getFixtureTeams(int $fixtureId): array
     {
         if ($fixtureId <= 0) return [];
 
@@ -336,6 +340,11 @@ class ApiFootballService
         if (!empty($teams)) Cache::put($key, $teams, now()->addDays(30));
 
         return is_array($teams) ? $teams : [];
+    }
+
+    public function getFixtureTeamIds(int $fixtureId): array
+    {
+        return $this->getFixtureTeams($fixtureId);
     }
 
     /**
