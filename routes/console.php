@@ -19,3 +19,11 @@ Schedule::command('footlive:backfill-english-player-names')
     ->everyFifteenMinutes()
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/footlive-english-player-names.log'));
+
+
+// Gradually upgrade existing low-resolution team crests using verified fixture data.
+// The command respects API-Football's remaining daily quota and skips verified logos.
+Schedule::command('footlive:refresh-team-logos --limit=20')
+    ->everyThirtyMinutes()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/footlive-team-logo-refresh.log'));
