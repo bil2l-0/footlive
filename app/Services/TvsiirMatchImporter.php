@@ -370,6 +370,28 @@ class TvsiirMatchImporter
 
                         $apiLeague = $apiFixture['league'] ?? [];
                         $apiFixtureId = (int) data_get($apiFixture, 'fixture.id', 0);
+
+                        // Prefer official API-Football crests when the fixture's
+                        // team order can be verified. Otherwise keep the SirTV URLs.
+                        if ($apiFixtureId > 0) {
+                            $apiHomeName = (string) data_get($apiFixture, 'teams.home.name', '');
+                            $apiAwayName = (string) data_get($apiFixture, 'teams.away.name', '');
+                            $apiHomeLogo = data_get($apiFixture, 'teams.home.logo');
+                            $apiAwayLogo = data_get($apiFixture, 'teams.away.logo');
+
+                            $sameOrder = $this->teamLogoNamesMatch($slugNames['home'], $apiHomeName)
+                                && $this->teamLogoNamesMatch($slugNames['away'], $apiAwayName);
+                            $reversedOrder = $this->teamLogoNamesMatch($slugNames['home'], $apiAwayName)
+                                && $this->teamLogoNamesMatch($slugNames['away'], $apiHomeName);
+
+                            if ($sameOrder) {
+                                $homeLogo = $apiHomeLogo ?: $homeLogo;
+                                $awayLogo = $apiAwayLogo ?: $awayLogo;
+                            } elseif ($reversedOrder) {
+                                $homeLogo = $apiAwayLogo ?: $homeLogo;
+                                $awayLogo = $apiHomeLogo ?: $awayLogo;
+                            }
+                        }
                         $mappedCompetition = $this->apiFootball->resolveCompetitionFromSourceName(
                             $competitionSourceName
                         );
@@ -624,23 +646,80 @@ class TvsiirMatchImporter
             return null;
         }
 
-        $url = $node->getAttribute('src');
+        // Prefer lazy-loaded/original assets over a tiny placeholder in src.
+        $candidates = [
+            $node->getAttribute('data-src'),
+            $node->getAttribute('data-lazy-src'),
+            $node->getAttribute('data-original'),
+            $node->getAttribute('src'),
+        ];
 
-        if (!$url) {
-            $url = $node->getAttribute('data-src');
+        // If srcset exists, choose the largest declared image candidate.
+        $srcset = trim($node->getAttribute('srcset'));
+        if ($srcset !== '') {
+            $bestUrl = null;
+            $bestWidth = -1;
+
+            foreach (explode(',', $srcset) as $entry) {
+                $parts = preg_split('/\\s+/', trim($entry));
+                $candidateUrl = $parts[0] ?? '';
+                $descriptor = $parts[1] ?? '';
+                $width = preg_match('/^(\\d+)w$/', $descriptor, $m)
+                    ? (int) $m[1]
+                    : (str_ends_with($descriptor, 'x') ? (float) rtrim($descriptor, 'x') : 0);
+
+                if ($candidateUrl !== '' && $width >= $bestWidth) {
+                    $bestWidth = $width;
+                    $bestUrl = $candidateUrl;
+                }
+            }
+
+            if ($bestUrl) {
+                array_unshift($candidates, $bestUrl);
+            }
         }
 
-        if (!$url) {
-            return null;
+        foreach ($candidates as $url) {
+            $url = trim((string) $url);
+            if ($url === '' || str_starts_with($url, 'data:')) {
+                continue;
+            }
+
+            if (str_starts_with($url, '//')) {
+                $url = 'https:' . $url;
+            } elseif (str_starts_with($url, '/')) {
+                $url = 'https://tvsiiir.co' . $url;
+            }
+
+            if (filter_var($url, FILTER_VALIDATE_URL)) {
+                return $url;
+            }
         }
 
-        if (str_starts_with($url, '//')) {
-            $url = 'https:' . $url;
-        } elseif (str_starts_with($url, '/')) {
-            $url = 'https://tvsiiir.co' . $url;
-        }
+        return null;
+    }
 
-        return filter_var($url, FILTER_VALIDATE_URL) ? $url : null;
+    private function teamLogoNamesMatch(string $sourceName, string $apiName): bool
+    {
+        $normalize = static function (string $name): string {
+            $name = strtolower(preg_replace('/[^a-z0-9]+/i', '', $name) ?? '');
+
+            $aliases = [
+                'brightonandhovealbion' => 'brighton',
+                'sunderlandafc' => 'sunderland',
+                'evertonfc' => 'everton',
+                'fulhamfc' => 'fulham',
+                'ipswichtown' => 'ipswich',
+                'ipswichtownfc' => 'ipswich',
+            ];
+
+            return $aliases[$name] ?? preg_replace('/(footballclub|fc|afc|cf)$/', '', $name);
+        };
+
+        $source = $normalize($sourceName);
+        $api = $normalize($apiName);
+
+        return $source !== '' && $api !== '' && $source === $api;
     }
 
     private function getEnglishTeamNames(
