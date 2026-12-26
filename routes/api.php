@@ -63,11 +63,12 @@ Route::post('/bot/import-matches', function (
 
     try {
         $result = $importer->import();
+        $hasErrors = !empty($result['errors']);
 
         return response()->json([
-            'status' => 'success',
+            'status' => $hasErrors ? 'partial_failure' : 'success',
             'result' => $result,
-        ]);
+        ], $hasErrors ? 503 : 200);
     } catch (\Throwable $e) {
         report($e);
 
