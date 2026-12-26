@@ -91,11 +91,10 @@ Route::get('/bot/stream-candidates', function (
     $matches = MatchGame::query()
         ->with(['homeTeam', 'awayTeam'])
         ->where(function ($query) {
-            // Check matches without a stream, plus legacy Enzonic links that
-            // must be replaced by the original SirTV URL.
+            // Include matches without a player, plus any legacy/direct source URL.
+            // The stream bot now replaces these with a Clean Player embed URL.
             $query->whereNull('stream_url')
-                ->orWhere('stream_url', 'like', '%enzonic.com%')
-                ->orWhere('stream_url', 'like', '%enzonic.dev%');
+                ->orWhere('stream_url', 'not like', '%clean-player.enzonic.dev/embed/m-%');
         })
         ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [
@@ -159,7 +158,7 @@ Route::post('/bot/mark-stream-not-found', function (
     ]);
 });
 
-// Save discovered stream URL
+// Save a Clean Player embed URL discovered by the Clean Player service.
 Route::post('/bot/save-stream', function (
     Request $request
 ) use ($authenticateBot) {
@@ -177,117 +176,52 @@ Route::post('/bot/save-stream', function (
     $host = strtolower($parsed['host'] ?? '');
     $path = $parsed['path'] ?? '';
 
-    $sirTvHostPattern = '/(^|\\.)((sirtv\\.info)|(siiir\\.online)|(sirtv\\.top)|(tvsiir\\.co)|(tvsiiir\\.co))$/i';
-    $approvedSirTvHost = preg_match($sirTvHostPattern, $host);
-    $sirTvPlayerPath = $path === '/playerv5.php';
-    $sirTvHardPath = preg_match('/^\\/hard\\/[a-z0-9_-]+\\.html$/i', $path);
+    $validCleanPlayerUrl =
+        ($parsed['scheme'] ?? '') === 'https'
+        && $host === 'clean-player.enzonic.dev'
+        && preg_match('#^/embed/m-\d+/?$#', $path)
+        && empty($parsed['query'])
+        && empty($parsed['fragment']);
 
-    // Enzonic URLs are accepted only when they wrap a valid, approved SirTV player URL.
-    $approvedEnzonicHost = $host === 'enzonic.com'
-        || str_ends_with($host, '.enzonic.com')
-        || $host === 'enzonic.dev'
-        || str_ends_with($host, '.enzonic.dev');
-    $enzonicHttps = ($parsed['scheme'] ?? '') === 'https';
-    $enzonicPath = $path === '/' || $path === '';
-    $enzonicParams = [];
-    parse_str($parsed['query'] ?? '', $enzonicParams);
-    $wrappedSirTvUrl = $enzonicParams['url'] ?? $enzonicParams['u'] ?? null;
-    $wrappedParsed = is_string($wrappedSirTvUrl) ? parse_url($wrappedSirTvUrl) : false;
-    $wrappedHost = strtolower($wrappedParsed['host'] ?? '');
-    $wrappedPath = $wrappedParsed['path'] ?? '';
-    $wrappedParams = [];
-    parse_str($wrappedParsed['query'] ?? '', $wrappedParams);
-    $wrappedPlayerPath = $wrappedPath === '/playerv5.php'
-        || preg_match('/^\/hard\/[a-z0-9_-]+\.html$/i', $wrappedPath);
-    $wrappedMatchId = $wrappedParams['match'] ?? $wrappedParams['m'] ?? null;
-    $wrappedIsValidSirTv = $wrappedParsed
-        && preg_match($sirTvHostPattern, $wrappedHost)
-        && $wrappedPlayerPath
-        && $wrappedMatchId !== null
-        && ctype_digit((string) $wrappedMatchId)
-        && ($wrappedPath !== '/playerv5.php' || !empty($wrappedParams['key']));
-
-    $directSirTvUrl = $approvedSirTvHost && ($sirTvPlayerPath || $sirTvHardPath);
-    $cleanEnzonicUrl = $approvedEnzonicHost && $enzonicHttps && $enzonicPath && $wrappedIsValidSirTv;
-
-    if (!$directSirTvUrl) {
+    if (!$validCleanPlayerUrl) {
         return response()->json([
             'status' => 'error',
-            'message' => 'Stream URL must be an approved direct SirTV player URL.',
+            'message' => 'Stream URL must be a Clean Player embed URL.',
         ], 422);
-    }
-
-    if ($directSirTvUrl) {
-        $params = [];
-        parse_str($parsed['query'] ?? '', $params);
-
-        if (
-            (empty($params['match']) && empty($params['m'])) ||
-            !ctype_digit((string) ($params['match'] ?? $params['m'] ?? '')) ||
-            ($sirTvPlayerPath && empty($params['key']))
-        ) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Stream URL is incomplete or has no valid KoraFor match ID.',
-            ], 422);
-        }
     }
 
     $match = MatchGame::findOrFail($data['match_game_id']);
 
-    // A finished match must never receive a new player URL.
     if ($match->status === 'finished') {
         return response()->json([
             'status' => 'finished',
-            'message' => 'Match has already finished; stream was not saved.',
+            'message' => 'Match has already finished; player URL was not saved.',
             'match_game_id' => $match->id,
         ], 409);
     }
 
-    // Save URL only if no URL exists.
-    // Keep the previously saved URL unchanged.
-    $existingParsed = $match->stream_url ? parse_url($match->stream_url) : false;
-    $existingHost = strtolower($existingParsed['host'] ?? '');
-    $existingIsEnzonic = $existingHost === 'enzonic.com'
-        || str_ends_with($existingHost, '.enzonic.com')
-        || $existingHost === 'enzonic.dev'
-        || str_ends_with($existingHost, '.enzonic.dev');
+    // Store only the Clean Player embed URL. The SirTV source stays inside Clean Player.
+    $match->stream_url = $url;
 
-    // Save a new direct SirTV URL when empty, or replace a legacy Enzonic URL.
-    // Enzonic is no longer part of the stream workflow.
-    if (empty($match->stream_url) || ($directSirTvUrl && $existingIsEnzonic)) {
-        $match->stream_url = $url;
-    }
-
-    // SirTV owns the transition to LIVE: only a real saved player URL
-    // plus a reached kickoff time may mark a match as live.
-    // KoraFor is authoritative for match score and final status.
-    if (
-        $match->status !== 'finished' &&
-        !empty($match->stream_url) &&
-        $match->starts_at &&
-        $match->starts_at->lte(now())
-    ) {
-        // Initialize the score only at the moment SirTV first confirms LIVE.
-        // Later API-Football score updates must not be overwritten by repeated SirTV checks.
-        if ($match->status !== 'live') {
-            $match->status = 'live';
-            $match->home_score = 0;
-            $match->away_score = 0;
-        } else {
-            $match->home_score ??= 0;
-            $match->away_score ??= 0;
-        }
+    // The user wants the match to become LIVE as soon as Clean Player has a ready player,
+    // even if the scheduled kickoff time has not arrived yet.
+    if ($match->status !== 'live') {
+        $match->status = 'live';
+        $match->home_score = 0;
+        $match->away_score = 0;
+    } else {
+        $match->home_score ??= 0;
+        $match->away_score ??= 0;
     }
 
     $match->save();
 
     return response()->json([
         'status' => 'success',
-        'message' => 'Stream checked and match status updated.',
+        'message' => 'Clean Player embed URL saved and match marked live.',
         'match_game_id' => $match->id,
         'match_status' => $match->status,
-        'stream_saved' => !empty($match->stream_url),
+        'stream_saved' => true,
     ]);
 });
 
