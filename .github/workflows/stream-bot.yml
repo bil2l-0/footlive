@@ -1,10 +1,13 @@
-name: FootLive SirTV Bot
+name: FootLive Data Scheduler
 
 on:
   push:
     branches: [main]
     paths:
       - '.github/workflows/stream-bot.yml'
+      - 'app/Console/Commands/UpdateKoraForMatches.php'
+      - 'app/Services/KoraForService.php'
+      - 'routes/console.php'
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
@@ -12,57 +15,25 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: footlive-data-scheduler
+  cancel-in-progress: false
+
 jobs:
-  run-stream-bot:
+  run-data-scheduler:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-
+    timeout-minutes: 5
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Import new matches from SirTV
-        id: import_matches
+      - name: Run Laravel data scheduler (scores, stats, events, lineups)
         env:
-          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+          FOOTLIVE_BOT_TOKEN: \${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: |
-          curl --fail-with-body --silent --show-error \
-            --retry 3 \
-            --retry-all-errors \
-            --retry-delay 5 \
-            --max-time 240 \
-            --request POST \
-            --header "Authorization: Bearer ${FOOTLIVE_BOT_TOKEN}" \
-            --header "Accept: application/json" \
-            https://footlive.ethiodeploy.xyz/api/bot/import-matches
-
-      - name: Sync Clean Player embed links to FootLive
-        if: always()
-        env:
-          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
-          CLEAN_PLAYER_BOT_TOKEN: ${{ secrets.CLEAN_PLAYER_BOT_TOKEN }}
-          CLEAN_PLAYER_URL: https://clean-player.enzonic.dev
-        run: node scripts/run-stream-bot.cjs
-
-      - name: Run Laravel data scheduler (stats, events, lineups)
-        if: always()
-        env:
-          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
-        run: |
-          curl --fail-with-body --silent --show-error \
-            --retry 3 \
-            --retry-all-errors \
-            --retry-delay 10 \
-            --max-time 240 \
-            --request POST \
-            --header "Authorization: Bearer ${FOOTLIVE_BOT_TOKEN}" \
-            --header "Accept: application/json" \
+          curl --fail-with-body --silent --show-error \\
+            --retry 3 \\
+            --retry-all-errors \\
+            --retry-delay 10 \\
+            --max-time 240 \\
+            --request POST \\
+            --header "Authorization: Bearer \${FOOTLIVE_BOT_TOKEN}" \\
+            --header "Accept: application/json" \\
             https://footlive.ethiodeploy.xyz/api/bot/run-scheduler
