@@ -226,13 +226,21 @@ async function findMatchLink(
                     const url = new URL(anchor.href, location.href);
                     const host = url.hostname.toLowerCase();
                     const path = url.pathname.toLowerCase();
+                    const pathSegments = path.split('/').filter(Boolean);
+                    const queryMatchId =
+                        url.searchParams.get('m') ||
+                        url.searchParams.get('match') ||
+                        url.searchParams.get('fixture');
                     const isMatchLink =
-                        /\\/(?:matches?|game|fixture)(?:\\/|$)/.test(path) ||
-                        /(?:^|[&?])(?:m|match|fixture)=\\d+(?:&|$)/.test(url.search);
+                        pathSegments.some(segment =>
+                            ['match', 'matches', 'game', 'fixture'].includes(segment)
+                        ) ||
+                        Boolean(queryMatchId && /^[0-9]+$/.test(queryMatchId));
 
                     const approvedHost =
                         allowedHosts.includes(host) ||
-                        /(^|\\.)sirtv\\.info$/i.test(host);
+                        host === 'sirtv.info' ||
+                        host.endsWith('.sirtv.info');
 
                     if (url.protocol === 'https:' && approvedHost && isMatchLink) {
                         return url.href;
