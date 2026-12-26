@@ -145,18 +145,9 @@ class TvsiirMatchImporter
                     $externalId = trim($card->getAttribute('id'));
 
                     try {
-                        if (!preg_match('/^m-\d+$/', $externalId)) {
-                            $cleanupSafe = false;
-                            $result['skipped']++;
-
-                            $result['errors'][] =
-                                "Invalid match ID found on {$day} page.";
-
-                            continue;
-                        }
-
-                        // نسجل ID قبل أي معالجة أخرى.
-                        $seenExternalIds[] = $externalId;
+                        // SirTV occasionally renders a valid match card without
+                        // the legacy m-123 ID. Resolve its identity from the
+                        // verified match URL below instead of dropping the fixture.
 
                         $classes = ' ' . $card->getAttribute('class') . ' ';
 
@@ -266,6 +257,24 @@ class TvsiirMatchImporter
                             ]);
                             continue;
                         }
+
+                        if (!preg_match('/^m-\d+$/', $externalId)) {
+                            // The canonical match URL is stable even when SirTV
+                            // omits or changes the card's HTML id attribute.
+                            $externalId = 'url-' . substr(
+                                hash('sha256', strtolower(rtrim($sourceUrl, '/'))),
+                                0,
+                                40
+                            );
+
+                            Log::warning('Tvsiir card has no legacy match ID; using URL identity', [
+                                'external_id' => $externalId,
+                                'source_url' => $sourceUrl,
+                                'day' => $day,
+                            ]);
+                        }
+
+                        $seenExternalIds[] = $externalId;
 
                         $host = strtolower(parse_url($sourceUrl, PHP_URL_HOST) ?? '');
 
