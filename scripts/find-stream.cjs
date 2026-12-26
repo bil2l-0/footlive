@@ -209,6 +209,40 @@ async function findMatchLink(
             });
         }
 
+        // The first anchor in a SirTV card may be a team/logo link.
+        // Select the actual fixture link using the same rules as the importer.
+        function getMatchHref(card) {
+            const allowedHosts = [
+                'tvsiir.co',
+                'www.tvsiir.co',
+                'tvsiiir.co',
+                'www.tvsiiir.co',
+                'siiiir.kora-live.app',
+                'n2.sirtv.info'
+            ];
+
+            for (const anchor of card.querySelectorAll('a[href]')) {
+                try {
+                    const url = new URL(anchor.href, location.href);
+                    const host = url.hostname.toLowerCase();
+                    const path = url.pathname.toLowerCase();
+                    const isMatchLink =
+                        /\\/(?:matches?|game|fixture)(?:\\/|$)/.test(path) ||
+                        /(?:^|[&?])(?:m|match|fixture)=\\d+(?:&|$)/.test(url.search);
+
+                    const approvedHost =
+                        allowedHosts.includes(host) ||
+                        /(^|\\.)sirtv\\.info$/i.test(host);
+
+                    if (url.protocol === 'https:' && approvedHost && isMatchLink) {
+                        return url.href;
+                    }
+                } catch {}
+            }
+
+            return null;
+        }
+
         const cards = [
             ...document.querySelectorAll('.AY_Match')
         ];
@@ -246,7 +280,7 @@ async function findMatchLink(
                 return {
                     id: logoCard.id || null,
                     text: (logoCard.innerText || '').trim(),
-                    href: logoCard.querySelector('a[href]')?.href || null,
+                    href: getMatchHref(logoCard),
                     match_method: 'logo'
                 };
             }
@@ -307,7 +341,7 @@ async function findMatchLink(
         return {
             id: nameCard.id || null,
             text: (nameCard.innerText || '').trim(),
-            href: nameCard.querySelector('a[href]')?.href || null,
+            href: getMatchHref(nameCard),
             match_method: 'name'
         };
 
