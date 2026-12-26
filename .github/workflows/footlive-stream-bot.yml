@@ -9,7 +9,6 @@ on:
     branches: [main]
     paths:
       - 'scripts/run-stream-bot.cjs'
-      - 'scripts/find-stream.cjs'
       - 'package.json'
       - '.github/workflows/footlive-stream-bot.yml'
       - 'app/Services/KoraForService.php'
@@ -55,9 +54,6 @@ jobs:
           node -e "const a=require(process.env.RUNNER_TEMP + '/npm-audit.json'); console.log('Dependency vulnerability summary:', JSON.stringify(a.metadata?.vulnerabilities || {}))"
           echo "Dependency audit is informational; it must not prevent the SirTV stream bot from running."
 
-      - name: Install Chrome
-        run: npx puppeteer browsers install chrome
-
       - name: Import new matches from SirTV
         continue-on-error: true
         env:
@@ -85,9 +81,11 @@ jobs:
             -H "Accept: application/json" \
             https://footlive.ethiodeploy.xyz/api/bot/update-match-statuses
 
-      - name: Find and save streams
+      - name: Sync Clean Player embed links to FootLive
         continue-on-error: true
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+          CLEAN_PLAYER_BOT_TOKEN: ${{ secrets.CLEAN_PLAYER_BOT_TOKEN }}
+          CLEAN_PLAYER_URL: https://clean-player.enzonic.dev
         run: node scripts/run-stream-bot.cjs
 
