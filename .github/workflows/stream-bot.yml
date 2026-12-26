@@ -30,7 +30,7 @@ jobs:
         run: npm install
 
       - name: Import new matches from SirTV
-        continue-on-error: true
+        id: import_matches
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: |
@@ -45,11 +45,13 @@ jobs:
             https://footlive.ethiodeploy.xyz/api/bot/import-matches
 
       - name: Run SirTV bot
+        if: always()
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: node scripts/run-stream-bot.cjs
 
       - name: Run Laravel data scheduler (stats, events, lineups)
+        if: always()
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: |
