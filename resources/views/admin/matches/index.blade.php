@@ -72,12 +72,8 @@
             gap: 7px; min-width: 0;
         }
         .team-logo, .team-logo-placeholder {
-            width: 58px; height: 58px; flex: 0 0 58px;
+            width: 34px; height: 34px; flex: 0 0 34px;
             object-fit: contain;
-            background: #fff;
-            border-radius: 10px;
-            padding: 5px;
-            image-rendering: auto;
         }
         .team-logo-placeholder {
             display: inline-flex; align-items: center; justify-content: center;
@@ -140,7 +136,7 @@
             .match-teams { gap: 5px; }
             .team-side { flex-direction: column; gap: 5px; text-align: center; }
             .team-logo, .team-logo-placeholder {
-                width: 48px; height: 48px; flex-basis: 48px;
+                width: 38px; height: 38px; flex-basis: 38px;
             }
             .team-name {
                 width: 100%; font-size: 12px; text-align: center;
