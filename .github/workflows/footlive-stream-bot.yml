@@ -52,7 +52,7 @@ jobs:
         run: |
           npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
           node -e "const a=require(process.env.RUNNER_TEMP + '/npm-audit.json'); console.log('Dependency vulnerability summary:', JSON.stringify(a.metadata?.vulnerabilities || {}))"
-          echo "Dependency audit is informational; it must not prevent the SirTV stream bot from running."
+          echo "Dependency audit is informational; it must not prevent Clean Player link synchronization from running."
 
       - name: Import new matches from SirTV
         continue-on-error: true
@@ -82,7 +82,6 @@ jobs:
             https://footlive.ethiodeploy.xyz/api/bot/update-match-statuses
 
       - name: Sync Clean Player embed links to FootLive
-        continue-on-error: true
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
           CLEAN_PLAYER_BOT_TOKEN: ${{ secrets.CLEAN_PLAYER_BOT_TOKEN }}
