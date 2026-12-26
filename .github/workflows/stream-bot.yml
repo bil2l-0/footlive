@@ -44,10 +44,12 @@ jobs:
             --header "Accept: application/json" \
             https://footlive.ethiodeploy.xyz/api/bot/import-matches
 
-      - name: Run SirTV bot
+      - name: Sync Clean Player embed links to FootLive
         if: always()
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+          CLEAN_PLAYER_BOT_TOKEN: ${{ secrets.CLEAN_PLAYER_BOT_TOKEN }}
+          CLEAN_PLAYER_URL: https://clean-player.enzonic.dev
         run: node scripts/run-stream-bot.cjs
 
       - name: Run Laravel data scheduler (stats, events, lineups)
