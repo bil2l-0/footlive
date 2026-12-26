@@ -104,12 +104,20 @@ class PendingMatchController extends Controller
 
             if ($existing === $normalized) {
                 $incomingHost = strtolower((string) parse_url((string) $logo, PHP_URL_HOST));
-                $isOfficialApiLogo = $incomingHost === 'media.api-sports.io'
-                    || str_ends_with($incomingHost, '.api-sports.io');
+                $existingHost = strtolower((string) parse_url((string) $team->logo, PHP_URL_HOST));
 
-                // Upgrade an existing low-resolution source logo when a verified
-                // API-Football crest is available; never downgrade it to SirTV.
-                if ($logo && (!$team->logo || ($isOfficialApiLogo && $team->logo !== $logo))) {
+                $incomingIsApiLogo = $incomingHost === 'media.api-sports.io'
+                    || str_ends_with($incomingHost, '.api-sports.io');
+                $existingIsApiLogo = $existingHost === 'media.api-sports.io'
+                    || str_ends_with($existingHost, '.api-sports.io');
+
+                // Keep the original SirTV/source crest when approving a pending
+                // match. API-Football thumbnails can be softer at admin display
+                // size, so they must not replace an existing source image.
+                if ($logo && (
+                    !$team->logo
+                    || ($existingIsApiLogo && !$incomingIsApiLogo)
+                )) {
                     $team->update([
                         'logo' => $logo,
                     ]);
