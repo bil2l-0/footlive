@@ -517,11 +517,6 @@
 .player-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
 .player-stage iframe, .player-stage video { display: block; width: 100%; height: 100%; border: 0; background: #000; }
 .player-stage video { object-fit: contain; }
-.player-brand {
-    position: absolute; top: 14.3%; right: 6%;
-    width: 22%; max-width: 190px; max-height: 60px;
-    height: auto; object-fit: contain; z-index: 20; pointer-events: none; display: block;
-}
 .player-live {
     position: absolute; top: 12px; left: 12px; z-index: 21;
     background: #e0283a; color: #fff; font-weight: 800; font-size: 13px;
@@ -540,12 +535,6 @@
 .player:fullscreen .player-stage, .player:-webkit-full-screen .player-stage {
     width: min(100vw, 177.7778vh); height: min(100vh, 56.25vw);
     max-width: 100%; max-height: 100%; aspect-ratio: 16 / 9;
-}
-.player:fullscreen .player-brand, .player:-webkit-full-screen .player-brand {
-    display: block !important; position: absolute !important;
-    top: 12.5% !important; right: 7% !important; width: 30% !important;
-    max-width: 230px !important; max-height: 70px !important;
-    z-index: 999999 !important; pointer-events: none !important;
 }
 
 /* Finished matches keep all three tabs: statistics, lineups and events. */
@@ -917,7 +906,6 @@
     .mp-stat .lbl { grid-area: l; font-size: clamp(10px, 3vw, 13px); white-space: nowrap; }
     .mp-stat .val.away { grid-area: a; text-align: center; white-space: nowrap; font-size: clamp(9px, 2.7vw, 12px); }
     .mp-stat .mp-track { display: none; }
-    .player-brand, .player:fullscreen .player-brand, .player:-webkit-full-screen .player-brand { display: none !important; }
     .oth .t { font-size: 13px; }
 
     /* [تعديل] المشغل بعرض الشاشة كامل في التليفون.
@@ -1086,7 +1074,6 @@
                                     allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
                                     allowfullscreen
                                     referrerpolicy="strict-origin-when-cross-origin"></iframe>
-                            <img src="/images/footlive-logo.png?v=3" alt="FootLive" class="player-brand">
                         </div>
                     </div>
                 @endif
@@ -1790,12 +1777,6 @@ document.addEventListener('DOMContentLoaded', function () {
         stage.className = 'player-stage';
         stage.appendChild(media);
 
-        const brand = document.createElement('img');
-        brand.src = '/images/footlive-logo.png?v=3';
-        brand.alt = 'FootLive';
-        brand.className = 'player-brand';
-        brand.onerror = function () { brand.remove(); };
-        stage.appendChild(brand);
         fit.appendChild(stage);
 
         const fs = document.createElement('button');
