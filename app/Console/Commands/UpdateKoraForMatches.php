@@ -18,10 +18,8 @@ class UpdateKoraForMatches extends Command
             ->whereNotNull('starts_at')
             ->where('starts_at', '<=', now())
             ->where('starts_at', '>=', now()->subHours(48))
-            ->where(function ($eligible) {
-                $eligible->whereNotNull('stream_url')
-                    ->orWhereNotNull('korafor_match_id');
-            })
+            // Live-data polling must not depend on a video stream URL.
+            // Link every recently started, unfinished fixture to KoraFor first.
             ->where(function ($notFinished) {
                 $notFinished->whereNull('status')
                     ->orWhere('status', '!=', 'finished');
