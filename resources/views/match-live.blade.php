@@ -1275,7 +1275,7 @@
 
                     // Keep the original starter in their pitch position and mark the substitution.
                     // The incoming player is shown in the substitutes list below, as on Flashscore.
-                    $applySubstitutions = static function ($rows, $lineup, $teamEvents) {
+                    $applySubstitutions = static function ($rows, $lineup, $teamEvents) use ($normalizeEventName) {
                         if (!$rows || !$lineup) return $rows;
                         foreach ($teamEvents->where('type', 'subst') as $event) {
                             $outName = trim((string) data_get($event, 'player.name', data_get($event, 'player_out.name', '')));
