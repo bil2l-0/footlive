@@ -81,6 +81,17 @@ jobs:
             -H "Accept: application/json" \
             https://footlive.ethiodeploy.xyz/api/bot/update-match-statuses
 
+      # Link active FootLive fixtures to the exact SirTV/KoraFor match IDs
+      # before fetching scores, lineups, events and statistics.
+      - name: Install Chrome for KoraFor match linking
+        run: npx puppeteer browsers install chrome
+
+      - name: Link active matches to KoraFor IDs
+        continue-on-error: true
+        env:
+          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+        run: node scripts/link-korafor-matches.cjs
+
       # This was previously only available in a manually-dispatched workflow.
       # Run it in the recurring five-minute bot so KoraFor refreshes scores,
       # match status, lineups, events and statistics automatically.
