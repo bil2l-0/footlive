@@ -1678,7 +1678,7 @@
                     || str_contains($otherKoraStatusText, 'finished')
                     || str_contains($otherKoraStatusText, 'full time')
                     || in_array($otherKoraShortStatus, ['ft', 'finished', 'ended', 'انتهت'], true);
-                $otherFinished = $o->status === 'finished' || $otherKoraFinished
+                $otherFinished = $o->status === 'finished'
                     || in_array(mb_strtolower((string) $o->status), ['ft', 'aet', 'pen', 'انتهت'], true);
                 $otherKickoffReached = $o->starts_at && $o->starts_at->lte(now());
                 $otherLive = !$otherFinished && $otherKickoffReached
