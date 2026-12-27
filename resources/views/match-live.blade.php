@@ -1874,7 +1874,7 @@ document.addEventListener('DOMContentLoaded', function () {
             video.controls = true;
             video.autoplay = false;
             video.playsInline = true;
-            video.preload = 'metadata';
+            video.preload = 'auto';
             video.setAttribute('controlsList', 'nodownload');
             activeMedia = video;
             mountPlayer(video);
