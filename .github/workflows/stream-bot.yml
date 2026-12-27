@@ -8,6 +8,7 @@ on:
       - 'app/Console/Commands/UpdateKoraForMatches.php'
       - 'app/Services/KoraForService.php'
       - 'routes/console.php'
+      - 'routes/api.php'
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
