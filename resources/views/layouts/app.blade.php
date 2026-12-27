@@ -8,6 +8,8 @@
 <link rel="icon" type="image/svg+xml" href="{{ asset('images/footlive-icon.svg') }}">
 <link rel="apple-touch-icon" href="{{ asset('images/footlive-icon.svg') }}">
 <script>try{if(localStorage.getItem('footlive-theme')==='light')document.documentElement.classList.add('light')}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#04101f;--panel:#061628;--card:#07192c;--border:#12546a;--green:#00e676;--text:#f8fafc;--muted:#8fa3ba;--herotext:#fff}
