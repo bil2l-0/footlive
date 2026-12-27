@@ -39,6 +39,39 @@ async function fetchCardsDirectly() {
     return [...new Map(allCards.map(card => [card.id, card])).values()];
 }
 
+// Stable aliases for Moroccan Botola clubs. Sources often mix Arabic,
+ // French transliteration, English names and short club abbreviations.
+const MOROCCAN_TEAM_ALIASES = {
+    'rsberkane': ['renaissancesportivedeberkane','renaissanceberkane','berkane','نهضةبركان','النهضةالرياضيةلبركان','rsb'],
+    'hassaniaagadir': ['hassaniaunionssportdagadir','hassaniaagadir','husa','husagadir','agadir','حسنيةاكادير','حسنيةأكادير'],
+    'difaaeljadida': ['difaaeljadidi','difaaeljadida','difaahassani','dhj','eljadida','الدفاعالحسنيالجديدي','الدفاعالجديدي'],
+    'wydadcasablanca': ['wydadathleticclub','wydadcasablanca','wac','الودادالرياضي','الوداد'],
+    'raja casablanca': ['rajaclubathletic','rajacasablanca','rca','الرجاءالرياضي','الرجاء'],
+    'far rabat': ['asfar','far rabat','association sportiveroyaledesforcesarmees','الجيشالملكي','الجيش'],
+    'maghrebfes': ['maghrebdefes','masfes','mas','المغربالفاسي','المغربالفاسي'],
+    'codmeknes': ['clubomnisportsdemeknes','codm','الناديالمكناسي','المكناسي'],
+    'ittihadtanger': ['ittihadriadhitanger','ittihadtanger','irt','اتحادطنجة','إتحادطنجة'],
+    'fus rabat': ['fusderabat','fusrabat','الفتحالرباطي','الفتح'],
+    'kawkabmarrakech': ['kawkabathleticclubdemarrakech','kawkabmarrakech','kacm','الكوكبالمراكشي'],
+    'uniontouarga': ['uniontouarga','uts','الاتحادالتوركي','الاتحادالتواركي'],
+    'renaissancezemamra': ['renaissancezemamra','rcaz','نهضةالزمامرة','الزمامرة'],
+    'moghrebtetouan': ['moghrebathleticdetetouan','moghrebtetouan','mat','المغربالتطواني','المغربالتطواني'],
+    'widadtemara': ['widadtemara','wst','ودادتمارة','الودادالتماري'],
+    'amal tiznit': ['amaltiznit','أملتيزنيت','املتيزنيت'],
+};
+const MOROCCAN_ALIAS_LOOKUP = new Map();
+for (const [canonical, variants] of Object.entries(MOROCCAN_TEAM_ALIASES)) {
+    for (const value of [canonical, ...variants]) MOROCCAN_ALIAS_LOOKUP.set(normalize(value), canonical);
+}
+function canonicalTeam(value) {
+    const n = normalize(value);
+    return MOROCCAN_ALIAS_LOOKUP.get(n) || n;
+}
+function sameTeam(a, b) {
+    const x = canonicalTeam(a), y = canonicalTeam(b);
+    return x === y || (x.length >= 5 && y.length >= 5 && (x.includes(y) || y.includes(x)));
+}
+
 function normalize(value) {
     return String(value || '').toLowerCase().normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
@@ -75,7 +108,7 @@ async function namesFor(name, logo) {
 }
 
 function nameMatch(names, cardNames) {
-    return names.some(a => cardNames.some(b => b && (a === b || a.includes(b) || b.includes(a))));
+    return names.some(a => cardNames.some(b => b && sameTeam(a, b)));
 }
 
 async function api(path, options = {}) {
@@ -114,14 +147,14 @@ async function api(path, options = {}) {
                         try {
                             const u = new URL(href, location.href);
                             const candidate = u.searchParams.get('m') || u.searchParams.get('match');
-                            if (candidate && /^\\d+$/.test(candidate)) { id = Number(candidate); break; }
+                            if (candidate && /^\d+$/.test(candidate)) { id = Number(candidate); break; }
                         } catch {}
                     }
                     // Some SirTV pages expose the fixture ID on the card itself,
                     // even when the anchor URL has no ?match= parameter.
                     if (!id) {
                         const raw = [card.id, card.getAttribute('data-id'), card.getAttribute('data-match')]
-                            .find(value => value && /(?:^m-)?\\d+$/.test(value));
+                            .find(value => value && /(?:^m-)?\d+$/.test(value));
                         if (raw) id = Number(String(raw).replace(/^m-/, ''));
                     }
                     return {id, teams, images, text:(card.innerText || '').trim()};
