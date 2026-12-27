@@ -75,18 +75,7 @@ const KNOWN_ALIASES = {
     racingsantander: ['راسينج سانتاندير', 'راسينغ سانتاندير', 'راسينغ سانتاندر', 'راسينج سانتاندر'],
     sevilla: ['إشبيلية', 'اشبيلية', 'إشبيلية الإسباني'],
     pyramids: ['بيراميدز', 'نادي بيراميدز'],
-    alhilalomdurman: ['الهلال السوداني', 'الهلال أم درمان', 'الهلال امدرمان', 'نادي الهلال السوداني'],
-    wydadathleticclub: ['Wydad AC', 'Wydad Casablanca', 'Wydad', 'الوداد الرياضي', 'الوداد البيضاوي', 'الوداد الرياضي البيضاوي'],
-    wydadac: ['Wydad Athletic Club', 'Wydad Casablanca', 'Wydad', 'الوداد الرياضي', 'الوداد البيضاوي'],
-    wydadcasablanca: ['Wydad Athletic Club', 'Wydad AC', 'Wydad', 'الوداد الرياضي', 'الوداد البيضاوي'],
-    'الودادالرياضي': ['Wydad Athletic Club', 'Wydad AC', 'Wydad Casablanca', 'الوداد البيضاوي', 'الوداد الرياضي البيضاوي'],
-    'الودادالرياضيالبيضاوي': ['Wydad Athletic Club', 'Wydad AC', 'Wydad Casablanca', 'الوداد الرياضي', 'الوداد البيضاوي'],
-    'الودادالبيضاوي': ['Wydad Athletic Club', 'Wydad AC', 'Wydad Casablanca', 'الوداد الرياضي'],
-    hassaniaagadir: ['Hassania Union Sport Agadir', 'HUSA', 'Hassania', 'حسنية أكادير', 'حسنية اكادير', 'الحسنية'],
-    hassaniaunionsportagadir: ['Hassania Agadir', 'HUSA', 'Hassania', 'حسنية أكادير', 'حسنية اكادير'],
-    husa: ['Hassania Agadir', 'Hassania Union Sport Agadir', 'حسنية أكادير', 'حسنية اكادير'],
-    'حسنيةاكادير': ['Hassania Agadir', 'Hassania Union Sport Agadir', 'HUSA', 'الحسنية'],
-    'حسنيةأكادير': ['Hassania Agadir', 'Hassania Union Sport Agadir', 'HUSA', 'الحسنية']
+    alhilalomdurman: ['الهلال السوداني', 'الهلال أم درمان', 'الهلال امدرمان', 'نادي الهلال السوداني']
 };
 
 async function teamVariants(name, logo) {
