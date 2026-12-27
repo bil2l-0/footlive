@@ -111,6 +111,7 @@
     }
     $goalScorerNames = ['home' => [], 'away' => []];
     $goalScorerEnglishNames = ['home' => [], 'away' => []];
+    $goalScorerUrls = ['home' => [], 'away' => []];
     foreach ($events as $goalEvent) {
         if (mb_strtolower(trim((string) ($goalEvent['type'] ?? ''))) !== 'goal' || !empty($goalEvent['missed_penalty'])) continue;
         $side = $eventBelongsTo($goalEvent, $h) ? 'home' : ($eventBelongsTo($goalEvent, $a) ? 'away' : null);
@@ -121,6 +122,7 @@
         if ($scorerName !== '') {
             $key = mb_strtolower($scorerName);
             $goalScorerNames[$side][$key] = $scorerName;
+            $goalScorerUrls[$side][$key] = data_get($goalEvent, 'player.name_url');
             if ($scorerEnglishName !== '') $goalScorerEnglishNames[$side][$key] = $scorerEnglishName;
             elseif (!preg_match('/[\\x{0600}-\\x{06FF}]/u', $scorerName)) $goalScorerEnglishNames[$side][$key] = $scorerName;
         }
@@ -129,11 +131,13 @@
         'home' => collect($goalCountsByPlayer['home'])->map(fn ($count, $name) => [
             'name' => $goalScorerNames['home'][$name] ?? $name,
             'name_en' => $goalScorerEnglishNames['home'][$name] ?? null,
+            'name_url' => $goalScorerUrls['home'][$name] ?? null,
             'count' => $count,
         ])->values(),
         'away' => collect($goalCountsByPlayer['away'])->map(fn ($count, $name) => [
             'name' => $goalScorerNames['away'][$name] ?? $name,
             'name_en' => $goalScorerEnglishNames['away'][$name] ?? null,
+            'name_url' => $goalScorerUrls['away'][$name] ?? null,
             'count' => $count,
         ])->values(),
     ];
@@ -1070,7 +1074,7 @@
                         <span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>
                     @endif
                     <span>{{ $h->name }}</span>
-                    @if($goalScorers['home']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['home'] as $scorer)<span>{{ $localizedName($scorer) }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
+                    @if($goalScorers['home']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['home'] as $scorer)<span>{{ $englishName($scorer) }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
                 </div>
 
                 <div class="mp-center">
@@ -1088,7 +1092,7 @@
                         <span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>
                     @endif
                     <span>{{ $a->name }}</span>
-                    @if($goalScorers['away']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['away'] as $scorer)<span>{{ $localizedName($scorer) }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
+                    @if($goalScorers['away']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['away'] as $scorer)<span>{{ $englishName($scorer) }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
                 </div>
             </div>
 
@@ -1562,20 +1566,20 @@
                                 <div>
                                     @if(($event['type'] ?? '') === 'subst')
                                         <div class="who">🔄 تبديل</div>
-                                        <div class="mp-player-out">خروج: {{ $localizedName($event['player'] ?? []) ?: 'اللاعب الخارج' }}</div>
+                                        <div class="mp-player-out">خروج: {{ $englishName($event['player'] ?? []) ?: 'اللاعب الخارج' }}</div>
                                         @if(!empty($event['assist']['name']))
-                                            <div class="mp-player-in">دخول: {{ $localizedName($event['assist']) }}</div>
+                                            <div class="mp-player-in">دخول: {{ $englishName($event['assist']) }}</div>
                                         @endif
                                     @else
                                         <div class="who">
-                                            {{ $localizedName($event['player'] ?? []) ?: $eventLabel($event) }}
+                                            {{ $englishName($event['player'] ?? []) ?: $eventLabel($event) }}
                                             @if(!empty($event['player']['name'])) — {{ $eventLabel($event) }} @endif
                                         </div>
                                     @endif
                                     @if(!empty($event['comments']) || (($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name'])))
                                         <div class="sub">
                                             @if(($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name']))
-                                                تمريرة حاسمة: {{ $localizedName($event['assist']) }}
+                                                تمريرة حاسمة: {{ $englishName($event['assist']) }}
                                             @endif
                                             @if(!empty($event['comments'])) {{ $event['comments'] }} @endif
                                         </div>
@@ -1612,7 +1616,7 @@
                                     @endif
                                 </div>
                                 <div class="who">
-                                    {{ $localizedName($event['player'] ?? []) ?: $eventLabel($event) }}
+                                    {{ $englishName($event['player'] ?? []) ?: $eventLabel($event) }}
                                     @if(!empty($event['player']['name'])) — {{ $eventLabel($event) }} @endif
                                 </div>
                             </div>
