@@ -1,14 +1,9 @@
 const puppeteer = require('puppeteer');
 
 const BASE_URL = 'https://footlive.ethiodeploy.xyz';
-const LIST_URL = 'https://tvsiiir.co/?d=today';
+const LIST_URLS = ['https://tvsiiir.co/today-matches/', 'https://tvsiiir.co/tomorrow-matches/'];
+const LIST_URL = LIST_URLS[0];
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
-
-// Verified SirTV fixture IDs supplied directly when the public fixture card
-// is missing or cannot be matched by team names.
-const VERIFIED_KORAFOR_IDS = {
-    1207: 4804928, // Pyramids vs El Zamalek
-};
 
 function cardsFromHtml(html) {
     const cheerio = require('cheerio');
@@ -32,12 +27,16 @@ function cardsFromHtml(html) {
 }
 
 async function fetchCardsDirectly() {
-    const response = await fetch(LIST_URL, {
-        headers: {'User-Agent':'Mozilla/5.0 (compatible; FootLiveBot/1.0)', 'Accept':'text/html'},
-        signal: AbortSignal.timeout(30000)
-    });
-    if (!response.ok) throw new Error('SirTV HTML fallback HTTP ' + response.status);
-    return cardsFromHtml(await response.text());
+    const allCards = [];
+    for (const url of LIST_URLS) {
+        const response = await fetch(url, {
+            headers: {'User-Agent':'Mozilla/5.0 (compatible; FootLiveBot/1.0)', 'Accept':'text/html'},
+            signal: AbortSignal.timeout(30000)
+        });
+        if (!response.ok) throw new Error('SirTV HTML fallback HTTP ' + response.status + ' from ' + url);
+        allCards.push(...cardsFromHtml(await response.text()));
+    }
+    return [...new Map(allCards.map(card => [card.id, card])).values()];
 }
 
 function normalize(value) {
@@ -101,28 +100,39 @@ async function api(path, options = {}) {
     try {
         const page = await browser.newPage();
         page.setDefaultNavigationTimeout(60000);
-        await page.goto(LIST_URL, {waitUntil:'domcontentloaded', timeout:60000});
-        await new Promise(resolve => setTimeout(resolve, 4000));
 
-        let cards = [];
-        try {
-            cards = (await page.evaluate(() => [...document.querySelectorAll('.AY_Match')].map(card => {
-                const teams = [...card.querySelectorAll('.TM_Name')].slice(0,2).map(x => (x.innerText || '').trim());
-                const images = [...card.querySelectorAll('.TM_Logo img')].slice(0,2).map(img => img.currentSrc || img.src || img.getAttribute('data-src') || '');
-                const links = [...card.querySelectorAll('a[href]')].map(a => a.href);
-                let id = null;
-                for (const href of links) {
-                    try {
-                        const u = new URL(href, location.href);
-                        const candidate = u.searchParams.get('m') || u.searchParams.get('match');
-                        if (candidate && /^\d+$/.test(candidate)) { id = Number(candidate); break; }
-                    } catch {}
-                }
-                return {id, teams, images, text:(card.innerText || '').trim()};
-            }))).filter(x => x.id && x.teams.length === 2);
-        } catch (error) {
-            console.warn('Puppeteer page closed while reading SirTV cards; trying direct HTML fallback:', error.message);
+        for (const listUrl of LIST_URLS) {
+            try {
+                await page.goto(listUrl, {waitUntil:'domcontentloaded', timeout:60000});
+                await new Promise(resolve => setTimeout(resolve, 2500));
+                const pageCards = await page.evaluate(() => [...document.querySelectorAll('.AY_Match')].map(card => {
+                    const teams = [...card.querySelectorAll('.TM_Name')].slice(0,2).map(x => (x.innerText || '').trim());
+                    const images = [...card.querySelectorAll('.TM_Logo img')].slice(0,2).map(img => img.currentSrc || img.src || img.getAttribute('data-src') || '');
+                    const links = [...card.querySelectorAll('a[href]')].map(a => a.href);
+                    let id = null;
+                    for (const href of links) {
+                        try {
+                            const u = new URL(href, location.href);
+                            const candidate = u.searchParams.get('m') || u.searchParams.get('match');
+                            if (candidate && /^\\d+$/.test(candidate)) { id = Number(candidate); break; }
+                        } catch {}
+                    }
+                    // Some SirTV pages expose the fixture ID on the card itself,
+                    // even when the anchor URL has no ?match= parameter.
+                    if (!id) {
+                        const raw = [card.id, card.getAttribute('data-id'), card.getAttribute('data-match')]
+                            .find(value => value && /(?:^m-)?\\d+$/.test(value));
+                        if (raw) id = Number(String(raw).replace(/^m-/, ''));
+                    }
+                    return {id, teams, images, text:(card.innerText || '').trim()};
+                })).filter(x => x.id && x.teams.length === 2);
+                cards.push(...pageCards);
+                console.log('SirTV fixture cards:', listUrl, pageCards.length);
+            } catch (error) {
+                console.warn('Could not read SirTV page', listUrl, error.message);
+            }
         }
+        cards = [...new Map(cards.map(card => [card.id, card])).values()];
         if (!cards.length) {
             try {
                 cards = await fetchCardsDirectly();
@@ -134,16 +144,6 @@ async function api(path, options = {}) {
         console.log('SirTV cards with direct KoraFor IDs:', cards.length);
 
         for (const match of matches) {
-            const verifiedId = VERIFIED_KORAFOR_IDS[Number(match.match_game_id)];
-            if (verifiedId && Number(match.korafor_match_id) !== verifiedId) {
-                const saved = await api('/api/bot/save-korafor-id', {
-                    method:'POST',
-                    body:JSON.stringify({match_game_id:match.match_game_id, korafor_match_id:verifiedId})
-                });
-                console.log('LINKED using verified SirTV URL:', match.home_team_name, 'vs', match.away_team_name,
-                    'FootLive #' + saved.match_game_id, '=> KoraFor #' + saved.korafor_match_id);
-                continue;
-            }
             if (match.korafor_match_id) {
                 console.log('Already linked:', match.match_game_id, '=>', match.korafor_match_id);
                 continue;
