@@ -63,7 +63,7 @@ class UpdateKoraForMatches extends Command
                 $match->korafor_updated_at = now();
 
                 $minute = data_get($game, 'gameTime');
-                if (is_numeric($minute)) $match->live_minute = (int) $minute;
+                if (is_numeric($minute) && (int) $minute >= 0) $match->live_minute = (int) $minute;
 
                 $venue = data_get($game, 'venue.name');
                 if (is_string($venue) && trim($venue) !== '') {
