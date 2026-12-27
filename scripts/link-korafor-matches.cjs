@@ -100,7 +100,7 @@ async function api(path, options = {}) {
 
         let cards = [];
         try {
-            cards = await page.evaluate(() => [...document.querySelectorAll('.AY_Match')].map(card => {
+            cards = (await page.evaluate(() => [...document.querySelectorAll('.AY_Match')].map(card => {
                 const teams = [...card.querySelectorAll('.TM_Name')].slice(0,2).map(x => (x.innerText || '').trim());
                 const images = [...card.querySelectorAll('.TM_Logo img')].slice(0,2).map(img => img.currentSrc || img.src || img.getAttribute('data-src') || '');
                 const links = [...card.querySelectorAll('a[href]')].map(a => a.href);
@@ -113,7 +113,7 @@ async function api(path, options = {}) {
                     } catch {}
                 }
                 return {id, teams, images, text:(card.innerText || '').trim()};
-            })).filter(x => x.id && x.teams.length === 2);
+            }))).filter(x => x.id && x.teams.length === 2);
         } catch (error) {
             console.warn('Puppeteer page closed while reading SirTV cards; trying direct HTML fallback:', error.message);
         }
