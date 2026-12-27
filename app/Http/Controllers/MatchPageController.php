@@ -657,7 +657,7 @@ class MatchPageController extends Controller
                 // statistics failure must not discard the game, lineups or events.
                 try {
                     $freshPayload['stats'] = $koraFor->fetchStatistics($koraForId);
-                } catch (\\Throwable $statsError) {
+                } catch (\Throwable $statsError) {
                     $freshPayload['stats'] = $koraForData['stats'] ?? [];
                     Log::notice('KoraFor match-page statistics refresh failed', [
                         'match_id' => $match->id,
@@ -694,7 +694,7 @@ class MatchPageController extends Controller
                     'away_lineup_members' => count((array) data_get($game, 'awayCompetitor.lineups.members', [])),
                     'statistics_rows' => count((array) data_get($freshPayload, 'stats.statistics', data_get($freshPayload, 'statistics', []))),
                 ]);
-            } catch (\\Throwable $e) {
+            } catch (\Throwable $e) {
                 // Use the last stored snapshot when KoraFor is temporarily unavailable.
                 Log::warning('KoraFor match-page refresh failed; using stored snapshot', [
                     'match_id' => $match->id,
