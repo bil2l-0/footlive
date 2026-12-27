@@ -376,7 +376,10 @@ Route::post('/bot/run-scheduler', function (
         // KoraFor remains authoritative for live status; API-Football is used
         // separately to enrich stored Arabic player names with their original English names.
         $jobs = [
+            // Refresh KoraFor live data and confirm match status.
             'footlive:update-korafor',
+            // Fetch starting XIs before kickoff; refresh statistics/events after kickoff.
+            'footlive:update-statistics',
             'footlive:backfill-english-player-names --all',
         ];
 
