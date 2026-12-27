@@ -373,13 +373,12 @@ Route::post('/bot/run-scheduler', function (
             ], 500);
         }
 
-        // KoraFor remains authoritative for live status; API-Football is used
-        // separately to enrich stored Arabic player names with their original English names.
+        // KoraFor is the single source of truth for scores, status, lineups,
+        // statistics and events. Do not run the legacy SportAPI/API-Football
+        // statistics command here: it is disabled and makes this endpoint return HTTP 500.
         $jobs = [
-            // Refresh KoraFor live data and confirm match status.
             'footlive:update-korafor',
-            // Fetch starting XIs before kickoff; refresh statistics/events after kickoff.
-            'footlive:update-statistics',
+            // Optional enrichment only; safely skips when API-Football is not configured.
             'footlive:backfill-english-player-names --all',
         ];
 
