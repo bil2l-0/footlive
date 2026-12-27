@@ -292,7 +292,7 @@ Route::get('/bot/korafor-candidates', function (Request $request) use ($authenti
     $matches = MatchGame::query()
         ->with(['homeTeam', 'awayTeam'])
         ->whereNotNull('starts_at')
-        ->whereBetween('starts_at', [now()->subHours(48), now()->addMinutes(20)])
+        ->whereBetween('starts_at', [now()->subHours(48), now()->addHours(48)])
         // Do not require stream_url here: match data and player links are independent.
         ->where(function ($notFinished) {
             $notFinished->whereNull('status')
@@ -330,9 +330,9 @@ Route::post('/bot/save-korafor-id', function (Request $request) use ($authentica
     if (
         $match->status === 'finished'
         || !$match->starts_at
-        || $match->starts_at->gt(now()->addMinutes(20))
+        || $match->starts_at->gt(now()->addHours(48))
     ) {
-        return response()->json(['status' => 'skipped', 'message' => 'Match is outside the 20-minute pre-kickoff KoraFor linking window.'], 409);
+        return response()->json(['status' => 'skipped', 'message' => 'Match is outside the 48-hour KoraFor linking window.'], 409);
     }
 
     $match->korafor_match_id = $data['korafor_match_id'];
