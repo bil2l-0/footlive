@@ -109,8 +109,19 @@ class UpdateKoraForMatches extends Command
                     || $justEnded === '1'
                     || $justEnded === 'true';
 
-                if ($isFinished) {
+                // Start a 15-minute grace period the first time KoraFor confirms full-time.
+                // Keep the match live (and its player visible) during this period.
+                if ($isFinished && !$match->ended_at) {
+                    $match->ended_at = now();
+                }
+
+                $gracePeriodPassed = $match->ended_at
+                    && $match->ended_at->copy()->addMinutes(15)->lte(now());
+
+                if ($match->ended_at && $gracePeriodPassed) {
                     $match->status = 'finished';
+                } elseif ($isFinished || $match->ended_at) {
+                    $match->status = 'live';
                 } elseif (
                     (is_numeric($minute) && (float) $minute > 0)
                     || str_contains($statusText, 'الشوط')
