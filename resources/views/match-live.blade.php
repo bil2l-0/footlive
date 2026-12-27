@@ -197,7 +197,8 @@
     $hasStream = !empty($match->stream_url);
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isScheduled = in_array($status, $scheduledStatuses, true);
-    $isFinished = in_array($status, $finishedStatuses, true) || $koraFinished;
+    // The database status includes the 15-minute full-time grace period; do not bypass it with raw KoraFor status.
+    $isFinished = in_array($status, $finishedStatuses, true);
     // Keep a finished match's player for 15 minutes after ended_at; legacy finished rows hide it immediately.
     $playerSecondsLeft = $match->ended_at ? $match->player_seconds_left : 0;
     $showPlayer = !$isFinished || $playerSecondsLeft > 0;
@@ -1767,9 +1768,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 const freshPlayer = doc.getElementById('match-player');
                 const currentPlayer = document.getElementById('match-player');
-                if (freshPlayer && currentPlayer) {
-                    currentPlayer.dataset.streamUrl = freshPlayer.dataset.streamUrl || '';
-                    currentPlayer.dataset.matchStatus = freshPlayer.dataset.matchStatus || '';
+                if (currentPlayer) {
+                    // If the server has ended the 15-minute grace period, an absent
+                    // player element means the stream must be removed from this page too.
+                    currentPlayer.dataset.streamUrl = freshPlayer ? (freshPlayer.dataset.streamUrl || '') : '';
+                    currentPlayer.dataset.matchStatus = freshPlayer ? (freshPlayer.dataset.matchStatus || '') : 'finished';
                     if (typeof window.footLiveSyncPlayer === 'function') {
                         window.footLiveSyncPlayer();
                     }
