@@ -4,6 +4,12 @@ const BASE_URL = 'https://footlive.ethiodeploy.xyz';
 const LIST_URL = 'https://tvsiiir.co/?d=today';
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
 
+// Verified SirTV fixture IDs supplied directly when the public fixture card
+// is missing or cannot be matched by team names.
+const VERIFIED_KORAFOR_IDS = {
+    1207: 4804928, // Pyramids vs El Zamalek
+};
+
 function cardsFromHtml(html) {
     const cheerio = require('cheerio');
     const $ = cheerio.load(html);
@@ -128,6 +134,16 @@ async function api(path, options = {}) {
         console.log('SirTV cards with direct KoraFor IDs:', cards.length);
 
         for (const match of matches) {
+            const verifiedId = VERIFIED_KORAFOR_IDS[Number(match.match_game_id)];
+            if (verifiedId && Number(match.korafor_match_id) !== verifiedId) {
+                const saved = await api('/api/bot/save-korafor-id', {
+                    method:'POST',
+                    body:JSON.stringify({match_game_id:match.match_game_id, korafor_match_id:verifiedId})
+                });
+                console.log('LINKED using verified SirTV URL:', match.home_team_name, 'vs', match.away_team_name,
+                    'FootLive #' + saved.match_game_id, '=> KoraFor #' + saved.korafor_match_id);
+                continue;
+            }
             if (match.korafor_match_id) {
                 console.log('Already linked:', match.match_game_id, '=>', match.korafor_match_id);
                 continue;
