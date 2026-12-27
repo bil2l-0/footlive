@@ -27,6 +27,14 @@ class TvsiirRemovedMatchMonitor
      */
     private function extractExternalId(\DOMElement $card, DOMXPath $xpath): ?string
     {
+        // The SirTV card's own m-<id> is authoritative. Nested anchors may
+        // contain unrelated IDs (team/player links), so do not let them
+        // create a false conflict with the fixture identifier.
+        $cardId = trim($card->getAttribute('id'));
+        if (preg_match('/^m-(\\d+)$/i', $cardId, $matches)) {
+            return 'm-' . $matches[1];
+        }
+
         $candidates = [];
 
         $add = static function ($value) use (&$candidates): void {
