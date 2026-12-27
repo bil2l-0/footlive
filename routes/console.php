@@ -11,7 +11,7 @@ Artisan::command('inspire', function () {
 // KoraFor is the authoritative provider for scores, status, lineups,
 // statistics and events. Keep the legacy SportAPI/API-Football updater disabled.
 Schedule::command('footlive:update-korafor')
-    ->everyFiveMinutes()
+    ->everyMinute()
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/footlive-korafor-scheduler.log'));
 
