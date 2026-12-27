@@ -155,41 +155,16 @@ class TvsiirRemovedMatchMonitor
         $seenIds = array_keys($seenIds);
         $todayStart = Carbon::now('Africa/Casablanca')->startOfDay()->utc();
         $tomorrowEnd = Carbon::now('Africa/Casablanca')->addDay()->endOfDay()->utc();
-        $deletedPending = 0;
         $deletedSiteMatches = 0;
         $deletedExternalIds = [];
 
-        // Reconcile the complete today/tomorrow schedule, including fixtures
-        // whose kickoff has already passed or that already have a stream URL.
-        // SirTV is the source of truth for these source-owned m-<id> fixtures.
         DB::transaction(function () use (
             $seenIds,
             $todayStart,
             $tomorrowEnd,
-            &$deletedPending,
             &$deletedSiteMatches,
             &$deletedExternalIds
         ) {
-            $missingPending = PendingMatch::query()
-                ->where(function ($query) {
-                    $query->where('source_url', 'like', '%tvsiir.co/%')
-                        ->orWhere('source_url', 'like', '%tvsiiir.co/%')
-                        ->orWhere('source_url', 'like', '%siiiir.kora-live.app/%');
-                })
-                ->whereBetween('starts_at', [$todayStart, $tomorrowEnd])
-                ->whereNotIn('external_id', $seenIds)
-                ->lockForUpdate()
-                ->get();
-
-            foreach ($missingPending as $pending) {
-                $externalId = (string) $pending->external_id;
-                if (preg_match('/^m-[0-9]+$/i', $externalId)) {
-                    $deletedExternalIds[$externalId] = true;
-                }
-                $pending->delete();
-                $deletedPending++;
-            }
-
             // Delete from the actual FootLive match table, not only Pending Matches.
             // Include live/started fixtures and records that already have stream_url.
             $missingSiteMatches = MatchGame::query()
@@ -219,7 +194,6 @@ class TvsiirRemovedMatchMonitor
 
         return [
             'status' => 'success',
-            'deleted_pending_matches' => $deletedPending,
             'deleted_footlive_matches' => $deletedSiteMatches,
             'deleted_external_ids' => array_values(array_keys($deletedExternalIds)),
             'source_match_cards' => array_sum($pageCounts),
