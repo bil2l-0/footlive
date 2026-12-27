@@ -490,11 +490,13 @@ class MatchPageController extends Controller
                 ],
                 'player' => [
                     'id' => $eventPlayerId,
+                    'name_url' => $eventPlayer['nameForURL'] ?? null,
                     'name' => $eventPlayer['name'] ?? '',
                     'name_en' => $eventPlayer['name_en'] ?? ((isset($eventPlayer['name']) && !preg_match('/[\\x{0600}-\\x{06FF}]/u', (string) $eventPlayer['name'])) ? $eventPlayer['name'] : null),
                 ],
                 'assist' => [
                     'id' => $relatedPlayerId,
+                    'name_url' => $relatedPlayer['nameForURL'] ?? null,
                     'name' => $relatedPlayer['name'] ?? '',
                     'name_en' => $relatedPlayer['name_en'] ?? ((isset($relatedPlayer['name']) && !preg_match('/[\\x{0600}-\\x{06FF}]/u', (string) $relatedPlayer['name'])) ? $relatedPlayer['name'] : null),
                 ],
