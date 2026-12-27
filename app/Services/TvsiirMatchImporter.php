@@ -205,6 +205,8 @@ class TvsiirMatchImporter
                         $allowedHosts = [
                             'tvsiir.co',
                             'www.tvsiir.co',
+                            'tvsiir.live',
+                            'www.tvsiir.live',
                             'tvsiiir.co',
                             'www.tvsiiir.co',
                             'siiiir.kora-live.app',
