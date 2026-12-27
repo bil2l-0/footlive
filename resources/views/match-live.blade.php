@@ -659,6 +659,28 @@
 .mp-pl .pos { color: var(--mp-mute); font-size: 12px; }
 .mp-rate { background: var(--mp-green); color: #04210f; font-weight: 900; font-size: 12px; padding: 2px 8px; border-radius: 8px; }
 
+/* Flashscore-style lineup details and substitution indicators */
+.pm-ph { flex: none; }
+.pm-r { z-index: 4; min-width: 25px; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,.35); }
+.pm-sub-icon.out { background: #dc2626; }
+.pm-sub-icon.in { background: #16a34a; }
+.pm-n { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.pm-sub-detail { display: block; max-width: 100%; color: #fecaca; font-size: 8px; line-height: 1.2; font-weight: 700; }
+.mp-lu { box-shadow: 0 8px 22px rgba(0,0,0,.16); }
+.mp-lu-head { padding-bottom: 9px; border-bottom: 1px solid var(--mp-line); }
+.mp-pl { min-height: 54px; gap: 9px; }
+.mp-pl .nm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.mp-pl .pm-replaced { flex-basis: 100%; margin: 2px 0 0; }
+.mp-subs .mp-pl { padding: 8px 6px; border: 1px solid rgba(120,150,200,.12); border-radius: 10px; margin-bottom: 6px; background: rgba(7,16,30,.28); }
+.mp-subs .mp-pl:has(.pm-sub-mark) { border-color: rgba(22,163,74,.35); background: rgba(22,163,74,.08); }
+@media (max-width:650px) {
+    .mp-lu { padding: 10px; }
+    .mp-subs { grid-template-columns: 1fr; }
+    .mp-pitch-heads { gap: 6px; }
+    .mp-pitch-head { align-items: flex-start; }
+    .mp-pitch-head .mp-formation { display: inline-block; }
+}
+
 
 /* ---------- PITCH (ملعب واحد للفريقين) ---------- */
 .mp-lu-head { direction:ltr; display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
@@ -1227,24 +1249,20 @@
                     $homeRows = $homeLineup ? $buildRows($homeLineup) : null;
                     $awayRows = $awayLineup ? $buildRows($awayLineup) : null;
 
-                    // Reflect confirmed substitutions on the pitch by replacing the outgoing starter.
+                    // Keep the original starter in their pitch position and mark the substitution.
+                    // The incoming player is shown in the substitutes list below, as on Flashscore.
                     $applySubstitutions = static function ($rows, $lineup, $teamEvents) {
                         if (!$rows || !$lineup) return $rows;
-                        $subs = collect($lineup['substitutes'] ?? [])->pluck('player')->filter();
                         foreach ($teamEvents->where('type', 'subst') as $event) {
                             $outName = trim((string) data_get($event, 'player.name', data_get($event, 'player_out.name', '')));
                             $inName = trim((string) data_get($event, 'assist.name', data_get($event, 'player_in.name', data_get($event, 'substitution.player_in.name', ''))));
                             if ($outName === '' || $inName === '') continue;
-                            $incoming = $subs->first(fn ($player) => mb_strtolower(trim((string) ($player['name'] ?? ''))) === mb_strtolower($inName));
-                            if (!$incoming) $incoming = ['name' => $inName, 'number' => null, 'pos' => null];
-                            $incoming['_substituted_in'] = true;
-                            $incoming['_replaced_player_name'] = $outName;
-                            $incoming['_substitution_minute'] = data_get($event, 'time.elapsed');
                             foreach ($rows as &$row) {
                                 foreach ($row as &$player) {
-                                    if (mb_strtolower(trim((string) ($player['name'] ?? ''))) !== mb_strtolower($outName)) continue;
-                                    $incoming['grid'] = $player['grid'] ?? null;
-                                    $player = $incoming;
+                                    if ($normalizeEventName($player['name'] ?? '') !== $normalizeEventName($outName)) continue;
+                                    $player['_substituted_out'] = true;
+                                    $player['_substituted_by'] = $inName;
+                                    $player['_substitution_minute'] = data_get($event, 'time.elapsed');
                                     break 2;
                                 }
                                 unset($player);
@@ -1286,21 +1304,8 @@
                     $homeLineup = $annotateLineupSubstitutions($homeLineup, $homeEvents);
                     $awayLineup = $annotateLineupSubstitutions($awayLineup, $awayEvents);
 
-                    // Remove players who entered the pitch from the bench after their
-                    // player data has been used to place them on the pitch.
-                    $removeUsedSubstitutes = static function ($lineup, $teamEvents) {
-                        if (!$lineup) return $lineup;
-                        $usedNames = $teamEvents->where('type', 'subst')
-                            ->map(fn ($event) => mb_strtolower(trim((string) data_get($event, 'assist.name'))))
-                            ->filter()->all();
-                        $lineup['substitutes'] = array_values(array_filter(
-                            $lineup['substitutes'] ?? [],
-                            fn ($entry) => !in_array(mb_strtolower(trim((string) data_get($entry, 'player.name', ''))), $usedNames, true)
-                        ));
-                        return $lineup;
-                    };
-                    $homeLineup = $removeUsedSubstitutes($homeLineup, $homeEvents);
-                    $awayLineup = $removeUsedSubstitutes($awayLineup, $awayEvents);
+                    // Keep used substitutes in the bench list: their green substitution mark
+                    // and "بدل ..." label show who entered and whom they replaced.
                     $singlePitch = (bool) ($homeRows || $awayRows);
 
                     $ratingClass = static function ($r) {
@@ -1365,8 +1370,8 @@
                                     @endphp
                                     <div class="pm" style="--hx: {{ round($hx, 2) }}%; --hy: {{ round($hy, 2) }}%; --vx: {{ round($vx, 2) }}%; --vy: {{ round($vy, 2) }}%">
                                         <span class="pm-ph">
-                                            @if(!empty($pl['_substituted_in']))
-                                                <span class="pm-sub-icon" title="دخل كبديل" aria-label="دخل كبديل">
+                                            @if(!empty($pl['_substituted_in']) || !empty($pl['_substituted_out']))
+                                                <span class="pm-sub-icon {{ !empty($pl['_substituted_out']) ? 'out' : 'in' }}" title="{{ !empty($pl['_substituted_out']) ? 'خرج بالتبديل' : 'دخل كبديل' }}" aria-label="{{ !empty($pl['_substituted_out']) ? 'خرج بالتبديل' : 'دخل كبديل' }}">
                                                     <svg viewBox="0 0 24 24" aria-hidden="true">
                                                         <path d="M20 7v5h-5M4 17v-5h5M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3"/>
                                                     </svg>
@@ -1382,7 +1387,7 @@
                                         </span>
                                         <span class="pm-n">
                                             <b>{{ $pl['number'] ?? '' }}</b> {{ $localizedName($pl) }}
-                                            @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل بديلاً">↻</span>@endif
+                                            @if(!empty($pl['_substituted_out']))<small class="pm-sub-detail">خرج {{ $pl['_substitution_minute'] ?? '' }}' · دخل {{ $pl['_substituted_by'] ?? '' }}</small>@elseif(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل بديلاً">↻</span>@endif
                                             @php $playerGoalCount = $playerGoals($team['side'], $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
                                             @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">بدل {{ $pl['_replaced_player_name'] }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
