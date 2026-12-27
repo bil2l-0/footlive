@@ -778,9 +778,9 @@
 .pm-r.r-bad { background: #dc2626; }
 
 @media (max-width: 650px) {
-    .pm { width: 62px; }
-    .pm-ph { width: 36px; height: 36px; }
-    .pm-n { font-size: 9.5px; }
+    .pm { width: 76px; }
+    .pm-ph { width: 40px; height: 40px; }
+    .pm-n { font-size: 10px; }
     .pl-logo { width: 28px; height: 28px; }
     .mp-pitch { aspect-ratio: 1 / 2; max-width: 680px; width: calc(100% + 8px); margin-left: -4px; background: repeating-linear-gradient(180deg, #1a7a3c 0 56px, #17703a 56px 112px); }
     .pm { left: var(--vx); top: var(--vy); }
@@ -969,6 +969,23 @@
     .player.is-embed:fullscreen .player-stage, .player.is-embed:-webkit-full-screen .player-stage {
         width: min(100vw, 177.7778vh); height: min(100vh, 56.25vw); aspect-ratio: 16 / 9;
     }
+}
+
+/* On phones, keep each team's substitutes in its own half: home left, away right. */
+@media (max-width: 650px) {
+    .mp-lineups.subs-only {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px;
+    }
+    .mp-lineups.subs-only .mp-lu { padding: 8px 6px; }
+    .mp-lineups.subs-only .mp-lu-head { gap: 5px; }
+    .mp-lineups.subs-only .mp-lu-head img { width: 24px; height: 24px; }
+    .mp-lineups.subs-only .mp-lu-head h3 { font-size: 11px; }
+    .mp-lineups.subs-only .mp-lu h4 { font-size: 11px; margin: 10px 0 6px; }
+    .mp-lineups.subs-only .mp-pl { gap: 4px; font-size: 10px; min-height: 34px; }
+    .mp-lineups.subs-only .mp-num { min-width: 21px; height: 22px; font-size: 9px; border-radius: 6px; }
+    .mp-lineups.subs-only .mp-pl-avatar { width: 27px; height: 27px; }
+    .mp-lineups.subs-only .mp-pl .nm { font-size: 10px; overflow-wrap: anywhere; }
 }
 
 /* Match events: both teams stay side by side in the same grid row. */
@@ -1401,7 +1418,7 @@
                                         </span>
                                         <span class="pm-n">
                                             <b>{{ $pl['number'] ?? '' }}</b> {{ $lineupSurname($pl) }}
-                                            @if(!empty($pl['_substituted_out']))<small class="pm-sub-detail">خرج {{ $pl['_substitution_minute'] ?? '' }}' · دخل {{ $pl['_substituted_by'] ?? '' }}</small>@elseif(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل بديلاً">↻</span>@endif
+                                            @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل بديلاً">↻</span>@endif
                                             @php $playerGoalCount = $playerGoals($team['side'], $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
                                             @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">for {{ $lineupSurnameFromText($pl['_replaced_player_name']) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
