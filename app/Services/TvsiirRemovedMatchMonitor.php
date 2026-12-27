@@ -149,99 +149,71 @@ class TvsiirRemovedMatchMonitor
         $tomorrowEnd = Carbon::now('Africa/Casablanca')->addDay()->endOfDay()->utc();
         $deletedPending = 0;
         $deletedSiteMatches = 0;
+        $deletedExternalIds = [];
 
+        // Reconcile the complete today/tomorrow schedule, including fixtures
+        // whose kickoff has already passed or that already have a stream URL.
+        // SirTV is the source of truth for these source-owned m-<id> fixtures.
         DB::transaction(function () use (
             $seenIds,
             $todayStart,
             $tomorrowEnd,
             &$deletedPending,
-            &$deletedSiteMatches
+            &$deletedSiteMatches,
+            &$deletedExternalIds
         ) {
-            $missing = PendingMatch::query()
+            $missingPending = PendingMatch::query()
                 ->where(function ($query) {
                     $query->where('source_url', 'like', '%tvsiir.co/%')
                         ->orWhere('source_url', 'like', '%tvsiiir.co/%')
                         ->orWhere('source_url', 'like', '%siiiir.kora-live.app/%');
                 })
                 ->whereBetween('starts_at', [$todayStart, $tomorrowEnd])
-                ->where('starts_at', '>', now('UTC'))
                 ->whereNotIn('external_id', $seenIds)
                 ->lockForUpdate()
                 ->get();
 
-            foreach ($missing as $pending) {
-                // Prefer the explicit relation, but fall back to the exact TVSiir
-                // external_id. Older approved PendingMatch rows may have a null or
-                // stale match_game_id even though the fixture still exists in FootLive.
-                $match = null;
-
-                if ($pending->match_game_id) {
-                    $match = MatchGame::query()
-                        ->whereKey($pending->match_game_id)
-                        ->where('external_id', $pending->external_id)
-                        ->lockForUpdate()
-                        ->first();
+            foreach ($missingPending as $pending) {
+                $externalId = (string) $pending->external_id;
+                if (preg_match('/^m-[0-9]+$/i', $externalId)) {
+                    $deletedExternalIds[$externalId] = true;
                 }
-
-                if (!$match) {
-                    $match = MatchGame::query()
-                        ->where('external_id', $pending->external_id)
-                        ->lockForUpdate()
-                        ->first();
-                }
-
-                if ($match) {
-                    $match->delete();
-                    $deletedSiteMatches++;
-                }
-
-                $externalId = $pending->external_id;
-                $matchGameId = $pending->match_game_id;
                 $pending->delete();
                 $deletedPending++;
+            }
 
-                Log::info('TVSiir removed upcoming match deleted from FootLive', [
+            // Delete from the actual FootLive match table, not only Pending Matches.
+            // Include live/started fixtures and records that already have stream_url.
+            $missingSiteMatches = MatchGame::query()
+                ->where('external_id', 'like', 'm-%')
+                ->whereBetween('starts_at', [$todayStart, $tomorrowEnd])
+                ->whereNotIn('external_id', $seenIds)
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($missingSiteMatches as $match) {
+                $externalId = (string) $match->external_id;
+                if (!preg_match('/^m-[0-9]+$/i', $externalId)) {
+                    continue;
+                }
+
+                $deletedExternalIds[$externalId] = true;
+                $matchId = $match->id;
+                $match->delete();
+                $deletedSiteMatches++;
+
+                Log::info('TVSiir removed match deleted from FootLive match table', [
                     'external_id' => $externalId,
-                    'match_game_id' => $matchGameId,
+                    'match_game_id' => $matchId,
                 ]);
             }
         });
-
-        // Catch approved fixtures whose PendingMatch row was already removed
-        // or whose match_game_id link is stale. TVSiir card IDs are m-<digits>.
-        $orphanCandidates = MatchGame::query()
-            ->where('external_id', 'like', 'm-%')
-            ->whereBetween('starts_at', [$todayStart, $tomorrowEnd])
-            ->where('starts_at', '>=', now('UTC')->subHours(4))
-            ->whereNotIn('external_id', $seenIds)
-            ->where(function ($query) {
-                $query->whereNull('status')
-                    ->orWhereNotIn(DB::raw('LOWER(status)'), ['live', 'finished', 'ft', 'aet', 'pen', 'pens']);
-            })
-            ->where(function ($query) {
-                $query->whereNull('stream_url')->orWhere('stream_url', '');
-            })
-            ->get();
-
-        foreach ($orphanCandidates as $orphanMatch) {
-            if (!preg_match('/^m-[0-9]+$/', (string) $orphanMatch->external_id)) {
-                continue;
-            }
-
-            $orphanId = $orphanMatch->external_id;
-            $orphanMatch->delete();
-            $deletedSiteMatches++;
-
-            Log::info('TVSiir removed orphaned FootLive match deleted', [
-                'external_id' => $orphanId,
-                'match_game_id' => $orphanMatch->id,
-            ]);
-        }
 
         return [
             'status' => 'success',
             'deleted_pending_matches' => $deletedPending,
             'deleted_footlive_matches' => $deletedSiteMatches,
+            'deleted_external_ids' => array_values(array_keys($deletedExternalIds)),
             'source_match_cards' => array_sum($pageCounts),
             'page_counts' => $pageCounts,
             'checked_at' => now('UTC')->toIso8601String(),
