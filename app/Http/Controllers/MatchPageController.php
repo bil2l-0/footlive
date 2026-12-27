@@ -415,6 +415,7 @@ class MatchPageController extends Controller
                         }
                         return ($playerName !== '' && !preg_match('/[\\x{0600}-\\x{06FF}]/u', $playerName)) ? $playerName : null;
                     })(),
+                    'name_url' => $identity['nameForURL'] ?? null,
                     'number' => $identity['jerseyNumber'] ?? null,
                     'pos' => data_get($entry, 'formation.shortName', data_get($entry, 'position.shortName')),
                     'grid' => $grid,
@@ -434,7 +435,7 @@ class MatchPageController extends Controller
             }
 
             $lineups[] = [
-                'team' => ['id' => $competitor['id'] ?? null, 'name' => $competitor['name'] ?? ''],
+                'team' => ['id' => $competitor['id'] ?? null, 'name' => $competitor['name'] ?? '', 'name_url' => $competitor['nameForURL'] ?? null],
                 'formation' => $source['formation'] ?? null,
                 'startXI' => $starting,
                 'substitutes' => $substitutes,

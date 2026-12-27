@@ -240,38 +240,23 @@
             : ($english !== '' ? $english : $arabic);
     };
 
-    // Lineup labels intentionally use the English surname only (Flashscore style).
-    $lineupSurname = static function ($person) {
-        $name = trim((string) (data_get($person, 'name_en') ?: data_get($person, 'name') ?: ''));
-        if ($name === '') return '';
-        $parts = preg_split('/\\s+/u', $name, -1, PREG_SPLIT_NO_EMPTY);
-        return $parts ? (string) end($parts) : $name;
+    // Lineup names are always English: stored English name, then the provider's URL slug.
+    $englishName = static function ($person) {
+        foreach ([data_get($person, 'name_en'), data_get($person, 'name')] as $candidate) {
+            $candidate = trim((string) $candidate);
+            if ($candidate !== '' && !preg_match('/\p{Arabic}/u', $candidate)) return $candidate;
+        }
+        $slug = trim(str_replace('-', ' ', urldecode((string) data_get($person, 'name_url'))));
+        if ($slug !== '' && !preg_match('/\p{Arabic}/u', $slug)) return ucwords($slug);
+        // No English name from any source: keep the original rather than inventing one.
+        return trim((string) data_get($person, 'name'));
     };
+    // Pitch labels use the surname only (Flashscore style).
     $lineupSurnameFromText = static function ($name) {
-        $name = trim((string) $name);
-        if ($name === '') return '';
-        $parts = preg_split('/\\s+/u', $name, -1, PREG_SPLIT_NO_EMPTY);
-        return $parts ? (string) end($parts) : $name;
+        $parts = preg_split('/\s+/u', trim((string) $name), -1, PREG_SPLIT_NO_EMPTY);
+        return $parts ? (string) end($parts) : '';
     };
-
-    // ترجم المراكز المعروفة للعربية، مع إبقاء أي مسمى غير معروف كما أرسله المصدر.
-    $localizedPosition = static function ($position) {
-        $position = trim((string) $position);
-        if (app()->getLocale() !== 'ar' || $position === '') return $position;
-        $positions = [
-            'Goalkeeper' => 'حارس مرمى', 'Goalkeeper (GK)' => 'حارس مرمى',
-            'Centre Back' => 'قلب دفاع', 'Center Back' => 'قلب دفاع',
-            'Left Back' => 'ظهير أيسر', 'Right Back' => 'ظهير أيمن',
-            'Central Midfield' => 'وسط ميدان', 'Defensive Midfield' => 'وسط دفاعي',
-            'Attacking Midfield' => 'وسط هجومي', 'Left Midfield' => 'وسط أيسر',
-            'Right Midfield' => 'وسط أيمن', 'Left Forward' => 'جناح أيسر',
-            'Right Forward' => 'جناح أيمن', 'Forward' => 'مهاجم',
-            'Striker' => 'رأس حربة', 'Midfielder' => 'لاعب وسط',
-            'Defender' => 'مدافع', 'Attacker' => 'مهاجم',
-            'GK' => 'حارس', 'DF' => 'مدافع', 'MF' => 'وسط', 'FW' => 'مهاجم',
-        ];
-        return $positions[$position] ?? $position;
-    };
+    $lineupSurname = static fn ($person) => $lineupSurnameFromText($englishName($person));
 
     // ---------- معلومات المباراة ----------
 
@@ -1036,6 +1021,14 @@
     .mp-ev .sub { font-size:clamp(8px,2.2vw,9px); }
     .mp-event-team-head span { overflow-wrap:anywhere; white-space:normal; }
 }
+
+/* Bigger pitch so player names stay readable. */
+.mp-pitch { aspect-ratio: 16 / 10; }
+@media (max-width:650px) {
+    .mp-pitch { aspect-ratio: 1 / 2.3; width: calc(100vw - 8px); margin-left: calc(50% - 50vw + 4px); }
+    .pm { width: 88px; }
+    .pm-n { font-size: 11px; }
+}
 </style>
 @endpush
 
@@ -1211,7 +1204,7 @@
                 <div></div>
                 <h2 class="mp-panel-title">
                     <svg viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zm6.5 0a3 3 0 100-6 3 3 0 000 6zM9 13c-3 0-6 1.5-6 4v2h12v-2c0-2.5-3-4-6-4zm6.5.5c-.4 0-.8 0-1.2.1 1.2.9 1.9 2.1 1.9 3.4v2h5v-2c0-2-2.5-3.5-5.7-3.5z"/></svg>
-                    التشكيلة
+                    Lineups
                 </h2>
                 <div></div>
             </div>
@@ -1339,6 +1332,12 @@
                     // and "بدل ..." label show who entered and whom they replaced.
                     $singlePitch = (bool) ($homeRows || $awayRows);
 
+                    $namesByRaw = collect([$homeLineup, $awayLineup])->filter()
+                        ->flatMap(fn ($l) => array_merge($l['startXI'] ?? [], $l['substitutes'] ?? []))
+                        ->mapWithKeys(fn ($e) => [trim((string) data_get($e, 'player.name')) => $englishName($e['player'] ?? [])]);
+                    $englishRaw = static fn ($raw) => $namesByRaw[trim((string) $raw)] ?? $raw;
+                    $teamEnglish = static fn ($lineup, $team) => $englishName($lineup['team'] ?? []) ?: $team->name;
+
                     $ratingClass = static function ($r) {
                         $r = (float) $r;
                         return $r >= 7 ? 'r-hi' : ($r >= 6.5 ? 'r-mid' : ($r >= 6 ? 'r-low' : 'r-bad'));
@@ -1346,7 +1345,7 @@
                 @endphp
 
                 @if($singlePitch)
-                    <div class="mp-pitch-heads">
+                    <div class="mp-pitch-heads" dir="ltr">
                         @foreach([
                             ['team' => $h, 'logo' => $homeLogo, 'lineup' => $homeLineup],
                             ['team' => $a, 'logo' => $awayLogo, 'lineup' => $awayLineup],
@@ -1354,21 +1353,21 @@
                             <div class="mp-pitch-head">
                                 @if($pitchTeam['logo'])<img src="{{ $pitchTeam['logo'] }}" alt="" onerror="this.style.display='none'">@endif
                                 <div>
-                                    <b>{{ $pitchTeam['team']->name }}</b>
+                                    <b>{{ $teamEnglish($pitchTeam['lineup'], $pitchTeam['team']) }}</b>
                                     @if(!empty($pitchTeam['lineup']['formation']))
                                         <span class="mp-formation" dir="ltr">{{ $pitchTeam['lineup']['formation'] }}</span>
                                     @endif
                                     @if(!empty($pitchTeam['lineup']['coach']['name']))
-                                        <div class="mp-coach">المدرب: {{ $pitchTeam['lineup']['coach']['name'] }}</div>
+                                        <div class="mp-coach">Manager: {{ $pitchTeam['lineup']['coach']['name'] }}</div>
                                     @elseif(empty($pitchTeam['lineup']))
-                                        <div class="mp-coach">في انتظار إعلان التشكيلة</div>
+                                        <div class="mp-coach">Waiting for lineups</div>
                                     @endif
                                 </div>
                             </div>
                         @endforeach
                     </div>
 
-                    <div class="mp-pitch">
+                    <div class="mp-pitch" dir="ltr">
                         <div class="pl-box a"></div>
                         <div class="pl-box h"></div>
                         <div class="pl-mid"></div>
@@ -1402,26 +1401,26 @@
                                     <div class="pm" style="--hx: {{ round($hx, 2) }}%; --hy: {{ round($hy, 2) }}%; --vx: {{ round($vx, 2) }}%; --vy: {{ round($vy, 2) }}%">
                                         <span class="pm-ph">
                                             @if(!empty($pl['_substituted_in']) || !empty($pl['_substituted_out']))
-                                                <span class="pm-sub-icon {{ !empty($pl['_substituted_out']) ? 'out' : 'in' }}" title="{{ !empty($pl['_substituted_out']) ? 'خرج بالتبديل' : 'دخل كبديل' }}" aria-label="{{ !empty($pl['_substituted_out']) ? 'خرج بالتبديل' : 'دخل كبديل' }}">
+                                                <span class="pm-sub-icon {{ !empty($pl['_substituted_out']) ? 'out' : 'in' }}" title="{{ !empty($pl['_substituted_out']) ? 'Substituted off' : 'Substituted on' }}" aria-label="{{ !empty($pl['_substituted_out']) ? 'Substituted off' : 'Substituted on' }}">
                                                     <svg viewBox="0 0 24 24" aria-hidden="true">
                                                         <path d="M20 7v5h-5M4 17v-5h5M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3"/>
                                                     </svg>
                                                 </span>
                                             @endif
                                             @if(!empty($pl['photo']))
-                                                <img src="{{ $pl['photo'] }}" alt="{{ $localizedName($pl) ?: 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
+                                                <img src="{{ $pl['photo'] }}" alt="{{ $englishName($pl) ?: 'Player' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
                                             @endif
-                                            <i>{{ mb_substr(trim((string) ($localizedName($pl) ?: 'لاعب')), 0, 1) }}</i>
+                                            <i>{{ mb_substr(trim((string) ($englishName($pl) ?: 'Player')), 0, 1) }}</i>
                                             @if(!empty($pl['rating']))
                                                 <em class="pm-r {{ $ratingClass($pl['rating']) }}">{{ $pl['rating'] }}</em>
                                             @endif
                                         </span>
                                         <span class="pm-n">
                                             <b>{{ $pl['number'] ?? '' }}</b> {{ $lineupSurname($pl) }}
-                                            @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل بديلاً">↻</span>@endif
+                                            @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="Substituted on">↻</span>@endif
                                             @php $playerGoalCount = $playerGoals($team['side'], $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
-                                            @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">for {{ $lineupSurnameFromText($pl['_replaced_player_name']) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
+                                            @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">for {{ $lineupSurnameFromText($englishRaw($pl['_replaced_player_name'])) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
                                         </span>
                                     </div>
                                 @endforeach
@@ -1438,39 +1437,38 @@
                             <div class="mp-lu-head">
                                 @if(!empty($lineup['team']['logo']))<img src="{{ $lineup['team']['logo'] }}" alt="" onerror="this.style.display='none'">@endif
                                 <div>
-                                    <h3>{{ $lineup['team']['name'] ?? 'الفريق' }}</h3>
+                                    <h3>{{ $teamEnglish($lineup, $lineupIndex === 0 ? $h : $a) }}</h3>
                                     @if(!$singlePitch && !empty($lineup['formation']))
-                                        <div class="mp-formation">خطة اللعب: <span dir="ltr">{{ $lineup['formation'] }}</span></div>
+                                        <div class="mp-formation">Formation: <span dir="ltr">{{ $lineup['formation'] }}</span></div>
                                     @endif
                                 </div>
                             </div>
 
                             @unless($singlePitch)
-                                <h4>التشكيلة الأساسية</h4>
+                                <h4>Starting XI</h4>
                                 @forelse($lineup['startXI'] ?? [] as $p)
                                     @php $pl = $p['player'] ?? []; @endphp
                                     <div class="mp-pl">
                                         <span class="mp-num">{{ $pl['number'] ?? '-' }}</span>
                                         <span class="mp-pl-avatar">
                                             @if(!empty($pl['photo']))
-                                                <img src="{{ $pl['photo'] }}" alt="{{ $localizedName($pl) ?: 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
+                                                <img src="{{ $pl['photo'] }}" alt="{{ $englishName($pl) ?: 'Player' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
                                             @endif
-                                            <i>{{ mb_substr(trim((string) ($localizedName($pl) ?: 'لاعب')), 0, 1) }}</i>
+                                            <i>{{ mb_substr(trim((string) ($englishName($pl) ?: 'Player')), 0, 1) }}</i>
                                         </span>
                                         <span class="nm">{{ $lineupSurname($pl) ?: 'Player' }}
-                                            @if(!empty($pl['pos']))<span class="pos">({{ $localizedPosition($pl['pos']) }})</span>@endif
                                             @php $playerGoalCount = $playerGoals($lineupSide, $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
-                                            @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل كبديل">↻</span>@endif
-                                            @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">بدل {{ $pl['_replaced_player_name'] }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
+                                            @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="Substituted on">↻</span>@endif
+                                            @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">for {{ $englishRaw($pl['_replaced_player_name']) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
                                         </span>
                                     </div>
                                 @empty
-                                    <p class="mp-empty">التشكيلة الأساسية غير متوفرة</p>
+                                    <p class="mp-empty">Starting lineup unavailable</p>
                                 @endforelse
                             @endunless
 
-                            <h4>اللاعبون الاحتياطيون</h4>
+                            <h4>Substitutes</h4>
                             <div class="mp-subs">
                                 @forelse($lineup['substitutes'] ?? [] as $p)
                                     @php $pl = $p['player'] ?? []; @endphp
@@ -1478,29 +1476,28 @@
                                         <span class="mp-num">{{ $pl['number'] ?? '-' }}</span>
                                         <span class="mp-pl-avatar">
                                             @if(!empty($pl['photo']))
-                                                <img src="{{ $pl['photo'] }}" alt="{{ $localizedName($pl) ?: 'لاعب' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
+                                                <img src="{{ $pl['photo'] }}" alt="{{ $englishName($pl) ?: 'Player' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
                                             @endif
-                                            <i>{{ mb_substr(trim((string) ($localizedName($pl) ?: 'لاعب')), 0, 1) }}</i>
+                                            <i>{{ mb_substr(trim((string) ($englishName($pl) ?: 'Player')), 0, 1) }}</i>
                                         </span>
-                                        <span class="nm">{{ $localizedName($pl) ?: 'لاعب' }}
-                                            @if(!empty($pl['pos']))<span class="pos">({{ $localizedPosition($pl['pos']) }})</span>@endif
+                                        <span class="nm">{{ $englishName($pl) ?: 'Player' }}
                                             @php $playerGoalCount = $playerGoals($lineupSide, $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
-                                            @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل كبديل">↻</span>@endif
-                                            @if(!empty($pl['_substituted_out']))<span class="pm-sub-mark" title="خرج بالتبديل">↗</span>@endif
-                                            @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">بدل {{ $pl['_replaced_player_name'] }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
-                                            @if(!empty($pl['_substituted_by']))<small class="pm-replaced">replaced by {{ $lineupSurnameFromText($pl['_substituted_by']) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
+                                            @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="Substituted on">↻</span>@endif
+                                            @if(!empty($pl['_substituted_out']))<span class="pm-sub-mark" title="Substituted off">↗</span>@endif
+                                            @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">for {{ $englishRaw($pl['_replaced_player_name']) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
+                                            @if(!empty($pl['_substituted_by']))<small class="pm-replaced">replaced by {{ $lineupSurnameFromText($englishRaw($pl['_substituted_by'])) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
                                         </span>
                                     </div>
                                 @empty
-                                    <p class="mp-empty">لائحة الاحتياط غير متوفرة</p>
+                                    <p class="mp-empty">Substitutes unavailable</p>
                                 @endforelse
                             </div>
                         </div>
                     @endforeach
                 </div>
             @else
-                <p class="mp-empty">التشكيلة: غير متوفر</p>
+                <p class="mp-empty">Lineup: N/A</p>
             @endif
         </section>
 
