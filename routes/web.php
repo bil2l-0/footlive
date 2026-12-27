@@ -62,8 +62,32 @@ Route::get('/', function (Request $request) {
         ->orderBy('starts_at')
         ->get();
 
-    // Read already-cached match events only; the homepage must not spend API requests.
+    // KoraFor is authoritative for the score. Reconcile the denormalized score
+    // columns from the stored KoraFor payload before rendering homepage cards.
+    // This prevents an old 0-0 written when the stream was first attached from
+    // hiding the final/live score that is already visible on the match page.
     foreach ($matches as $match) {
+        $koraGame = data_get($match->korafor_data, 'game', []);
+        $koraHomeScore = data_get($koraGame, 'homeCompetitor.score');
+        $koraAwayScore = data_get($koraGame, 'awayCompetitor.score');
+        $matchStarted = $match->starts_at && $match->starts_at->lte(now());
+
+        if (
+            $matchStarted
+            && is_numeric($koraHomeScore) && (int) $koraHomeScore >= 0
+            && is_numeric($koraAwayScore) && (int) $koraAwayScore >= 0
+        ) {
+            $homeScore = (int) $koraHomeScore;
+            $awayScore = (int) $koraAwayScore;
+
+            if ((int) $match->home_score !== $homeScore || (int) $match->away_score !== $awayScore) {
+                $match->home_score = $homeScore;
+                $match->away_score = $awayScore;
+                $match->save();
+            }
+        }
+
+        // Read already-cached match events only; the homepage must not spend API requests.
         $cachedEvents = (int) $match->sportapi_fixture_id > 0
             ? Cache::get('sportapi_events_' . (int) $match->sportapi_fixture_id, [])
             : [];
