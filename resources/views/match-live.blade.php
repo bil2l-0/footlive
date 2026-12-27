@@ -1114,7 +1114,7 @@
             $initialStreamIsHttp = (bool) filter_var($initialStreamUrl, FILTER_VALIDATE_URL)
                 && in_array(parse_url($initialStreamUrl, PHP_URL_SCHEME), ['http', 'https'], true);
         @endphp
-        @if($initialStreamIsHttp && !$initialStreamIsFile)
+        @if($initialStreamIsHttp)
             @push('head')
                 <link rel="preconnect" href="{{ parse_url($initialStreamUrl, PHP_URL_SCHEME) . '://' . parse_url($initialStreamUrl, PHP_URL_HOST) }}" crossorigin>
                 <link rel="dns-prefetch" href="{{ parse_url($initialStreamUrl, PHP_URL_SCHEME) . '://' . parse_url($initialStreamUrl, PHP_URL_HOST) }}">
@@ -1878,6 +1878,7 @@ document.addEventListener('DOMContentLoaded', function () {
             video.setAttribute('controlsList', 'nodownload');
             activeMedia = video;
             mountPlayer(video);
+            reveal();
 
             video.addEventListener('loadedmetadata', reveal, { once: true });
             video.addEventListener('error', function () {
@@ -1927,6 +1928,7 @@ document.addEventListener('DOMContentLoaded', function () {
         player.classList.add('is-embed');
         activeMedia = frame;
         mountPlayer(frame);
+        reveal();
         frame.addEventListener('load', reveal, { once: true });
         revealTimer = setTimeout(function () {
             if (player.hidden) {
