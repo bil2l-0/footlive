@@ -19,10 +19,15 @@ class UpdateKoraForMatches extends Command
             ->where('starts_at', '<=', now()->addMinutes(20))
             ->where('starts_at', '>=', now()->subHours(48))
             // Live-data polling must not depend on a video stream URL.
-            // Link every recently started, unfinished fixture to KoraFor first.
-            ->where(function ($notFinished) {
-                $notFinished->whereNull('status')
-                    ->orWhere('status', '!=', 'finished');
+            // Keep refreshing recently finished matches for six hours so KoraFor
+            // can publish late final events, statistics or lineup corrections.
+            ->where(function ($activeOrRecentlyFinished) {
+                $activeOrRecentlyFinished->whereNull('status')
+                    ->orWhere('status', '!=', 'finished')
+                    ->orWhere(function ($finished) {
+                        $finished->where('status', 'finished')
+                            ->where('starts_at', '>=', now()->subHours(6));
+                    });
             });
 
         // Check every recently started match with a SirTV/KoraFor link,
@@ -119,6 +124,40 @@ class UpdateKoraForMatches extends Command
                 }
 
                 $match->save();
+
+                // Record what the primary provider actually supplied. These counts
+                // make it possible to distinguish a provider-data gap from a page-rendering issue.
+                $homeLineupMembers = data_get($game, 'homeCompetitor.lineups.members', []);
+                $awayLineupMembers = data_get($game, 'awayCompetitor.lineups.members', []);
+                $matchEvents = data_get($game, 'events', []);
+                $matchStats = data_get($payload, 'stats.statistics', data_get($payload, 'statistics', []));
+                $snapshot = [
+                    'match_id' => $match->id,
+                    'korafor_match_id' => $gameId,
+                    'home' => $match->homeTeam?->name,
+                    'away' => $match->awayTeam?->name,
+                    'home_score' => $match->home_score,
+                    'away_score' => $match->away_score,
+                    'status' => $match->status,
+                    'home_lineup_members' => is_countable($homeLineupMembers) ? count($homeLineupMembers) : 0,
+                    'away_lineup_members' => is_countable($awayLineupMembers) ? count($awayLineupMembers) : 0,
+                    'events' => is_countable($matchEvents) ? count($matchEvents) : 0,
+                    'statistics_rows' => is_countable($matchStats) ? count($matchStats) : 0,
+                    'updated_at' => $match->korafor_updated_at?->toIso8601String(),
+                ];
+                Log::info('KoraFor match data snapshot stored', $snapshot);
+                $this->line(sprintf(
+                    'KoraFor data: %s vs %s | score %s-%s | lineups %d/%d | events %d | statistics rows %d',
+                    $snapshot['home'] ?? 'Home',
+                    $snapshot['away'] ?? 'Away',
+                    (string) ($snapshot['home_score'] ?? '-'),
+                    (string) ($snapshot['away_score'] ?? '-'),
+                    $snapshot['home_lineup_members'],
+                    $snapshot['away_lineup_members'],
+                    $snapshot['events'],
+                    $snapshot['statistics_rows']
+                ));
+
                 $updated++;
                 $this->info("KoraFor updated MatchGame #{$match->id} from game #{$gameId}.");
             } catch (\Throwable $e) {
