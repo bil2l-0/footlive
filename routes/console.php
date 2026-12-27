@@ -8,6 +8,14 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+// Fetch starting lineups before kickoff and match statistics/events once matches start.
+// The command retries unpublished lineups every five minutes and uses SportAPI first,
+// with API-Football as a fallback when a linked fixture is available.
+Schedule::command('footlive:update-statistics')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10)
+    ->appendOutputTo(storage_path('logs/footlive-statistics-scheduler.log'));
+
 // KoraFor is the active live-match data provider during the integration test.
 Schedule::command('footlive:update-korafor')
     ->everyFiveMinutes()
