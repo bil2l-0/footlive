@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/stream-bot.yml'
       - 'app/Console/Commands/UpdateKoraForMatches.php'
+      - 'app/Console/Commands/UpdateMatchStatistics.php'
       - 'app/Services/KoraForService.php'
       - 'routes/console.php'
       - 'routes/api.php'
