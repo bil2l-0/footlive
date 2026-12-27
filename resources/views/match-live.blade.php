@@ -1110,7 +1110,7 @@
         @php
             $initialStreamUrl = trim((string) ($match->stream_url ?? ''));
             $initialStreamIsFile = (bool) preg_match('/\\.(m3u8|mp4|webm|ogg)(?:$|[?#])/i', $initialStreamUrl);
-            $initialStreamIsHls = (bool) preg_match('/\\\\.m3u8(?:$|[?#])/i', $initialStreamUrl);
+            $initialStreamIsHls = (bool) preg_match('/\\.m3u8(?:$|[?#])/i', $initialStreamUrl);
             $initialStreamIsHttp = (bool) filter_var($initialStreamUrl, FILTER_VALIDATE_URL)
                 && in_array(parse_url($initialStreamUrl, PHP_URL_SCHEME), ['http', 'https'], true);
         @endphp
