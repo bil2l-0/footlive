@@ -31,7 +31,7 @@ class TvsiirRemovedMatchMonitor
         // contain unrelated IDs (team/player links), so do not let them
         // create a false conflict with the fixture identifier.
         $cardId = trim($card->getAttribute('id'));
-        if (preg_match('/^m-(\\d+)$/i', $cardId, $matches)) {
+        if (preg_match('/^m-([0-9]+)$/i', $cardId, $matches)) {
             return 'm-' . $matches[1];
         }
 
