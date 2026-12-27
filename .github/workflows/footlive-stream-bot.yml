@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/run-stream-bot.cjs'
+      - 'scripts/link-korafor-matches.cjs'
       - 'package.json'
       - '.github/workflows/footlive-stream-bot.yml'
       - 'app/Services/KoraForService.php'
