@@ -58,6 +58,22 @@ const MOROCCAN_TEAM_ALIASES = {
     'moghrebtetouan': ['moghrebathleticdetetouan','moghrebtetouan','mat','المغربالتطواني','المغربالتطواني'],
     'widadtemara': ['widadtemara','wst','ودادتمارة','الودادالتماري'],
     'amal tiznit': ['amaltiznit','أملتيزنيت','املتيزنيت'],
+    'olympic safi': ['olympicsafi','ocs','olympiqueclubdesafi','أولمبيكآسفي','اولمبيكاسفي'],
+    'chababmohammedia': ['chababmohammedia','sccm','شبابالمحمدية'],
+    'mouloudiaoujda': ['mouloudiaoujda','mco','مولوديةوجدة'],
+    'youssoufiaberrechid': ['youssoufiaberrechid','cayb','يوسفيةبرشيد'],
+    'jeunessesportivesoualem': ['jeunessesportivesoualem','jss','شبابالسوالم','الشبابالرياضيالسوالم'],
+    'olympic dcheira': ['olympicdcheira','od','أولمبيكالدشيرة','اولمبيكالدشيرة'],
+    'kac kenitra': ['kac kenitra','kac','الناديالقنيطري','القنيطري'],
+    'chabab atlas khénifra': ['chababatlaskhenifra','caz','شبابأطلسخنيفرة','شباباطلسخنيفرة'],
+    'racing casablanca': ['racingcasablanca','racingac','الراسينغ'],
+    'union sportive musulmane oujda': ['usmo','unionsportivemusulmaneoujda','الاتحادالاسلاميلوجدة'],
+    'raja beni mellal': ['rajabenimellal','rbm','رجاءبنيملال'],
+    'ittihad khemisset': ['ittihadzemourikhemisset','izk','اتحادالخميسات'],
+    'chabab ben guerir': ['chabab benguerir','cby','شباببنجرير'],
+    'rapide oued zem': ['rapideouedzem','rcoz','سريعوادزم'],
+    'olympique khouribga': ['olympiqueclubdekhouribga','ock','أولمبيكخريبكة','اولمبيكخريبكة'],
+    'stad marocain': ['stademarocain','سم','سطادالمغربي','ستادالمغربي'],
 };
 const MOROCCAN_ALIAS_LOOKUP = new Map();
 for (const [canonical, variants] of Object.entries(MOROCCAN_TEAM_ALIASES)) {
