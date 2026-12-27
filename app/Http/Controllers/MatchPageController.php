@@ -707,8 +707,27 @@ class MatchPageController extends Controller
         // Once a KoraFor ID is known, it remains authoritative on this page.
         if (is_array($koraForData) && !empty($koraForData['game'])) {
             $game = $koraForData['game'];
-            if (is_numeric(data_get($game, 'homeCompetitor.score'))) $match->home_score = (int) data_get($game, 'homeCompetitor.score');
-            if (is_numeric(data_get($game, 'awayCompetitor.score'))) $match->away_score = (int) data_get($game, 'awayCompetitor.score');
+            $homeScore = data_get($game, 'homeCompetitor.score');
+            $awayScore = data_get($game, 'awayCompetitor.score');
+
+            // Match details and homepage cards must use the same persisted score.
+            // Previously the match page only changed its in-memory model, so Home
+            // continued showing the stale 0-0 written when the stream was attached.
+            if (
+                $match->starts_at && $match->starts_at->lte(now())
+                && is_numeric($homeScore) && (int) $homeScore >= 0
+                && is_numeric($awayScore) && (int) $awayScore >= 0
+            ) {
+                $homeScore = (int) $homeScore;
+                $awayScore = (int) $awayScore;
+
+                if ((int) $match->home_score !== $homeScore || (int) $match->away_score !== $awayScore) {
+                    $match->home_score = $homeScore;
+                    $match->away_score = $awayScore;
+                    $match->save();
+                }
+            }
+
             if (is_numeric(data_get($game, 'gameTime'))) $match->live_minute = (int) data_get($game, 'gameTime');
 
             return view('match-live', [
