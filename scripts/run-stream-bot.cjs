@@ -215,6 +215,10 @@ async function main() {
             }
 
             console.log('Matched ' + label + ' with Clean Player fixture ' + found.cleanMatch.id);
+            if (match.stream_url === found.embedUrl) {
+                console.log('Clean Player embed URL is already current: ' + label);
+                continue;
+            }
             const saved = await api(FOOTLIVE_URL, '/api/bot/save-stream', FOOTLIVE_TOKEN, {
                 method: 'POST',
                 body: JSON.stringify({
