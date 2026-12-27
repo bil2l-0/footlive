@@ -18,7 +18,7 @@ on:
       - 'config/services.php'
       - '.github/workflows/footlive-korafor-bot.yml'
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '* * * * *'
   workflow_dispatch:
 
 concurrency:
