@@ -230,8 +230,13 @@ class TvsiirMatchImporter
                             $candidatePath = strtolower($candidateParts['path'] ?? '');
                             $candidateQuery = $candidateParts['query'] ?? '';
 
+                            // Current SirTV cards often link directly to a team-vs-team
+                            // slug (for example /home-team-vs-away-team/) instead of
+                            // /match/... or a ?match=123 query. The card's m-<id>
+                            // attribute is already the stable fixture identity.
                             $candidateIsMatch =
                                 preg_match('~/(?:matches?|game|fixture)(?:/|$)~', $candidatePath)
+                                || preg_match('~[^/]+-vs-[^/]+~i', $candidatePath)
                                 || preg_match('/(?:^|&)(?:m|match|fixture)=\\d+(?:&|$)/', $candidateQuery);
 
                             if (
