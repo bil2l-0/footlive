@@ -83,8 +83,10 @@ class UpdateKoraForMatches extends Command
                 if ($matchStarted) {
                     $home = data_get($game, 'homeCompetitor.score');
                     $away = data_get($game, 'awayCompetitor.score');
-                    if (is_numeric($home)) $match->home_score = (int) $home;
-                    if (is_numeric($away)) $match->away_score = (int) $away;
+                    // KoraFor uses -1 as a pre-kickoff / unavailable score sentinel.
+                    // Match score columns are unsigned, so never persist negative values.
+                    if (is_numeric($home) && (int) $home >= 0) $match->home_score = (int) $home;
+                    if (is_numeric($away) && (int) $away >= 0) $match->away_score = (int) $away;
                 }
 
                 $statusId = (int) data_get($game, 'statusId', 0);
