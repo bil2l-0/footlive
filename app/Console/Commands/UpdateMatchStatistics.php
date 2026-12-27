@@ -315,7 +315,7 @@ class UpdateMatchStatistics extends Command
             // Keep checking recent finished matches too: SportAPI may publish
             // historical lineups up to about an hour after the final whistle.
             $lineupWindowStart = now('UTC')->copy()->subHours(24);
-            $lineupWindowEnd = now('UTC')->copy()->addHours(12);
+            $lineupWindowEnd = now('UTC')->copy()->addMinutes(20);
             $lineupMatches = MatchGame::where(function ($query) {
                 $query->where(function ($ids) {
                     $ids->whereNotNull('sportapi_fixture_id')->where('sportapi_fixture_id', '>', 0);
