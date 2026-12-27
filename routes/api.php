@@ -90,12 +90,9 @@ Route::get('/bot/stream-candidates', function (
 
     $matches = MatchGame::query()
         ->with(['homeTeam', 'awayTeam'])
-        ->where(function ($query) {
-            // Include matches without a player, plus any legacy/direct source URL.
-            // The stream bot now replaces these with a Clean Player embed URL.
-            $query->whereNull('stream_url')
-                ->orWhere('stream_url', 'not like', '%clean-player.enzonic.dev/embed/m-%');
-        })
+        // Re-check every active fixture, including matches that already have a
+        // Clean Player URL. Existing embed links can point to an old fixture ID
+        // or an obsolete route, so the bot must refresh them from ready-streams.
         ->whereNotNull('starts_at')
         ->whereBetween('starts_at', [
             now()->subHours(4),
