@@ -1025,10 +1025,19 @@
 /* Bigger pitch so player names stay readable. */
 .mp-pitch { aspect-ratio: 16 / 10; }
 @media (max-width:650px) {
-    .mp-pitch { aspect-ratio: 1 / 2.3; width: calc(100vw - 8px); margin-left: calc(50% - 50vw + 4px); }
+    .mp-pitch { aspect-ratio: 1 / 2.3; width: calc(100vw - 8px); margin-inline: calc(50% - 50vw + 4px); }
     .pm { width: 88px; }
     .pm-n { font-size: 11px; }
 }
+
+/* Team crest at the outer edge, name beside it (home left, away right). */
+.mp-lineups .mp-lu.away .mp-lu-head { flex-direction: row-reverse; }
+/* Substitute cards: equal width, everything centred. */
+.mp-lineups .mp-subs { grid-template-columns: minmax(0, 1fr); }
+.mp-lineups .mp-subs .mp-pl { flex-direction: column; justify-content: center; text-align: center; gap: 6px; min-width: 0; padding: 10px 4px; }
+.mp-lineups .mp-subs .mp-pl .nm { flex: none; width: 100%; justify-content: center; text-align: center; }
+.mp-lineups .mp-subs .pm-replaced { width: auto; max-width: 100%; margin: 0; }
+@media (min-width:651px) { .mp-lineups .mp-subs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 @endpush
 
@@ -1435,7 +1444,8 @@
                         @continue(!$lineup)
                         <div class="mp-lu {{ $lineupSide }}">
                             <div class="mp-lu-head">
-                                @if(!empty($lineup['team']['logo']))<img src="{{ $lineup['team']['logo'] }}" alt="" onerror="this.style.display='none'">@endif
+                                @php $benchLogo = ($lineupIndex === 0 ? $homeLogo : $awayLogo) ?: ($lineup['team']['logo'] ?? null); @endphp
+                                @if($benchLogo)<img src="{{ $benchLogo }}" alt="" onerror="this.style.display='none'">@endif
                                 <div>
                                     <h3>{{ $teamEnglish($lineup, $lineupIndex === 0 ? $h : $a) }}</h3>
                                     @if(!$singlePitch && !empty($lineup['formation']))
