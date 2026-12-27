@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\MatchGame;
 use App\Services\ApiFootballService;
 use App\Services\SportApiService;
-use App\Services\KoraForService;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -631,80 +630,15 @@ class MatchPageController extends Controller
     public function show(
         MatchGame $match,
         ApiFootballService $apiFootball,
-        SportApiService $sportApi,
-        KoraForService $koraFor
+        SportApiService $sportApi
     ) {
         $match->load(['competition', 'homeTeam', 'awayTeam']);
 
-        // KoraFor is the primary source for every match-data field. If the bot
-        // has not stored a payload yet, or its snapshot is older than eight
-        // minutes, refresh it here once rather than rendering four empty tabs.
-        $koraForId = (int) $match->korafor_match_id;
-        if ($koraForId <= 0) {
-            $koraForId = $koraFor->gameIdFromSirTvUrl($match->stream_url) ?? 0;
-        }
-
+        // Never wait for external KoraFor requests during a page view.
+        // The five-minute scheduler refreshes this stored snapshot separately,
+        // so the match page and stream can render without API timeouts.
         $koraForData = is_array($match->korafor_data) ? $match->korafor_data : [];
-        $koraForDataIsStale = empty($koraForData['game'])
-            || !$match->korafor_updated_at
-            || $match->korafor_updated_at->lt(now()->subMinutes(8));
 
-        if ($koraForId > 0 && $koraForDataIsStale) {
-            try {
-                $freshPayload = $koraFor->fetchGame($koraForId);
-
-                // Statistics are a separate KoraFor endpoint. A temporary
-                // statistics failure must not discard the game, lineups or events.
-                try {
-                    $freshPayload['stats'] = $koraFor->fetchStatistics($koraForId);
-                } catch (\Throwable $statsError) {
-                    $freshPayload['stats'] = $koraForData['stats'] ?? [];
-                    Log::notice('KoraFor match-page statistics refresh failed', [
-                        'match_id' => $match->id,
-                        'korafor_match_id' => $koraForId,
-                        'error' => $statsError->getMessage(),
-                    ]);
-                }
-
-                $match->korafor_match_id = $koraForId;
-                $match->korafor_data = $freshPayload;
-                $match->korafor_updated_at = now();
-
-                $game = $freshPayload['game'] ?? [];
-                if ($match->starts_at && $match->starts_at->lte(now())) {
-                    $homeScore = data_get($game, 'homeCompetitor.score');
-                    $awayScore = data_get($game, 'awayCompetitor.score');
-
-                    if (is_numeric($homeScore) && (int) $homeScore >= 0) {
-                        $match->home_score = (int) $homeScore;
-                    }
-                    if (is_numeric($awayScore) && (int) $awayScore >= 0) {
-                        $match->away_score = (int) $awayScore;
-                    }
-                }
-
-                $match->save();
-                $koraForData = $freshPayload;
-
-                Log::info('KoraFor match page refreshed missing/stale data', [
-                    'match_id' => $match->id,
-                    'korafor_match_id' => $koraForId,
-                    'events' => count((array) data_get($game, 'events', [])),
-                    'home_lineup_members' => count((array) data_get($game, 'homeCompetitor.lineups.members', [])),
-                    'away_lineup_members' => count((array) data_get($game, 'awayCompetitor.lineups.members', [])),
-                    'statistics_rows' => count((array) data_get($freshPayload, 'stats.statistics', data_get($freshPayload, 'statistics', []))),
-                ]);
-            } catch (\Throwable $e) {
-                // Use the last stored snapshot when KoraFor is temporarily unavailable.
-                Log::warning('KoraFor match-page refresh failed; using stored snapshot', [
-                    'match_id' => $match->id,
-                    'korafor_match_id' => $koraForId,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
-
-        // Once a KoraFor ID is known, it remains authoritative on this page.
         if (is_array($koraForData) && !empty($koraForData['game'])) {
             $game = $koraForData['game'];
             $homeScore = data_get($game, 'homeCompetitor.score');
