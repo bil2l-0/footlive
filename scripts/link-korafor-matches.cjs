@@ -42,9 +42,9 @@ async function fetchCardsDirectly() {
 // Stable aliases for Moroccan Botola clubs. Sources often mix Arabic,
  // French transliteration, English names and short club abbreviations.
 const MOROCCAN_TEAM_ALIASES = {
-    'rsberkane': ['renaissancesportivedeberkane','renaissanceberkane','berkane','نهضةبركان','النهضةالرياضيةلبركان','rsb'],
+    'rsberkane': ['renaissancesportivedeberkane','renaissancesportivedeberkane','renaissanceberkane','renaissancesportiveberkane','rsbberkane','berkane','نهضةبركان','النهضةالرياضيةلبركان','rsb'],
     'hassaniaagadir': ['hassaniaunionssportdagadir','hassaniaagadir','husa','husagadir','agadir','حسنيةاكادير','حسنيةأكادير'],
-    'difaaeljadida': ['difaaeljadidi','difaaeljadida','difaahassani','dhj','eljadida','الدفاعالحسنيالجديدي','الدفاعالجديدي'],
+    'difaaeljadida': ['difaaeljadidi','difaaeljadida','difaahassani','difaahassanieljadidi','difaahassanieljadida','dhj','eljadida','الدفاعالحسنيالجديدي','الدفاعالجديدي'],
     'wydadcasablanca': ['wydadathleticclub','wydadcasablanca','wac','الودادالرياضي','الوداد'],
     'raja casablanca': ['rajaclubathletic','rajacasablanca','rca','الرجاءالرياضي','الرجاء'],
     'far rabat': ['asfar','far rabat','association sportiveroyaledesforcesarmees','الجيشالملكي','الجيش'],
@@ -149,6 +149,10 @@ async function api(path, options = {}) {
     try {
         const page = await browser.newPage();
         page.setDefaultNavigationTimeout(60000);
+        // Collect cards from both browser-rendered pages and direct HTML fallback.
+        // This must be initialized before the loop; otherwise the linker crashes
+        // at cards.push() and never reaches the KoraFor refresh step.
+        let cards = [];
 
         for (const listUrl of LIST_URLS) {
             try {
@@ -182,13 +186,17 @@ async function api(path, options = {}) {
             }
         }
         cards = [...new Map(cards.map(card => [card.id, card])).values()];
-        if (!cards.length) {
-            try {
-                cards = await fetchCardsDirectly();
-                console.log('SirTV cards loaded through direct HTML fallback:', cards.length);
-            } catch (error) {
-                console.warn('Direct SirTV HTML fallback failed:', error.message);
-            }
+        // Always merge direct HTML results, not only when the browser found zero
+        // cards. SirTV sometimes renders most fixtures but omits individual Botola
+        // cards/IDs from the browser DOM; merging recovers those missing fixtures.
+        try {
+            const directCards = await fetchCardsDirectly();
+            const before = cards.length;
+            cards = [...new Map([...cards, ...directCards].map(card => [card.id, card])).values()];
+            console.log('SirTV direct HTML fallback merged:', directCards.length,
+                'additional cards:', cards.length - before);
+        } catch (error) {
+            console.warn('Direct SirTV HTML fallback failed:', error.message);
         }
         console.log('SirTV cards with direct KoraFor IDs:', cards.length);
 
