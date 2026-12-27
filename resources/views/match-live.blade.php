@@ -240,6 +240,20 @@
             : ($english !== '' ? $english : $arabic);
     };
 
+    // Lineup labels intentionally use the English surname only (Flashscore style).
+    $lineupSurname = static function ($person) {
+        $name = trim((string) (data_get($person, 'name_en') ?: data_get($person, 'name') ?: ''));
+        if ($name === '') return '';
+        $parts = preg_split('/\\s+/u', $name, -1, PREG_SPLIT_NO_EMPTY);
+        return $parts ? (string) end($parts) : $name;
+    };
+    $lineupSurnameFromText = static function ($name) {
+        $name = trim((string) $name);
+        if ($name === '') return '';
+        $parts = preg_split('/\\s+/u', $name, -1, PREG_SPLIT_NO_EMPTY);
+        return $parts ? (string) end($parts) : $name;
+    };
+
     // ترجم المراكز المعروفة للعربية، مع إبقاء أي مسمى غير معروف كما أرسله المصدر.
     $localizedPosition = static function ($position) {
         $position = trim((string) $position);
@@ -768,7 +782,7 @@
     .pm-ph { width: 36px; height: 36px; }
     .pm-n { font-size: 9.5px; }
     .pl-logo { width: 28px; height: 28px; }
-    .mp-pitch { aspect-ratio: 5 / 9; max-width: 620px; background: repeating-linear-gradient(180deg, #1a7a3c 0 56px, #17703a 56px 112px); }
+    .mp-pitch { aspect-ratio: 1 / 2; max-width: 680px; width: calc(100% + 8px); margin-left: -4px; background: repeating-linear-gradient(180deg, #1a7a3c 0 56px, #17703a 56px 112px); }
     .pm { left: var(--vx); top: var(--vy); }
     .pl-box { left: 24%; right: 24%; top: auto; bottom: auto; width: auto; height: 14%; }
     .pl-box.h { top: 0; right: 24%; border-right: 2px solid rgba(255,255,255,.35); border-top: 0; }
@@ -1386,11 +1400,11 @@
                                             @endif
                                         </span>
                                         <span class="pm-n">
-                                            <b>{{ $pl['number'] ?? '' }}</b> {{ $localizedName($pl) }}
+                                            <b>{{ $pl['number'] ?? '' }}</b> {{ $lineupSurname($pl) }}
                                             @if(!empty($pl['_substituted_out']))<small class="pm-sub-detail">خرج {{ $pl['_substitution_minute'] ?? '' }}' · دخل {{ $pl['_substituted_by'] ?? '' }}</small>@elseif(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل بديلاً">↻</span>@endif
                                             @php $playerGoalCount = $playerGoals($team['side'], $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
-                                            @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">بدل {{ $pl['_replaced_player_name'] }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
+                                            @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">for {{ $lineupSurnameFromText($pl['_replaced_player_name']) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
                                         </span>
                                     </div>
                                 @endforeach
@@ -1426,7 +1440,7 @@
                                             @endif
                                             <i>{{ mb_substr(trim((string) ($localizedName($pl) ?: 'لاعب')), 0, 1) }}</i>
                                         </span>
-                                        <span class="nm">{{ $localizedName($pl) ?: 'لاعب' }}
+                                        <span class="nm">{{ $lineupSurname($pl) ?: 'Player' }}
                                             @if(!empty($pl['pos']))<span class="pos">({{ $localizedPosition($pl['pos']) }})</span>@endif
                                             @php $playerGoalCount = $playerGoals($lineupSide, $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
@@ -1458,7 +1472,7 @@
                                             @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="دخل كبديل">↻</span>@endif
                                             @if(!empty($pl['_substituted_out']))<span class="pm-sub-mark" title="خرج بالتبديل">↗</span>@endif
                                             @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">بدل {{ $pl['_replaced_player_name'] }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
-                                            @if(!empty($pl['_substituted_by']))<small class="pm-replaced">دخل {{ $pl['_substituted_by'] }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
+                                            @if(!empty($pl['_substituted_by']))<small class="pm-replaced">replaced by {{ $lineupSurnameFromText($pl['_substituted_by']) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
                                         </span>
                                     </div>
                                 @empty
