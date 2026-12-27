@@ -157,7 +157,7 @@ async function matchCleanPlayerFixture(footliveMatch, cleanMatches) {
         if (!direct && !reverse) continue;
 
         const distance = kickoffDistanceMs(footliveMatch, cleanMatch);
-        if (distance > 6 * 60 * 60 * 1000) continue;
+        if (distance > 24 * 60 * 60 * 1000) continue;
 
         const expectedUrl = CLEAN_PLAYER_URL + '/embed/' + cleanMatch.id;
         const suppliedUrl = cleanMatch.embedUrl || expectedUrl;
