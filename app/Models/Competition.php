@@ -63,14 +63,20 @@ class Competition extends Model
             return 'https://media.api-sports.io/football/leagues/307.png';
         }
 
+        if (mb_stripos($name, 'الدوري المصري') !== false) {
+            return 'https://media.api-sports.io/football/leagues/233.png';
+        }
+
+        // Ignore stage suffixes such as " - Group Stage".
         $normalized = Str::lower(
-            preg_replace('/[^a-z0-9]/i', '', Str::ascii($name))
+            preg_replace('/[^a-z0-9]/i', '', Str::ascii(Str::before($name, ' - ')))
         );
 
         $officialLogos = [
             'premierleague' => 'https://media.api-sports.io/football/leagues/39.png',
             'englishpremierleague' => 'https://media.api-sports.io/football/leagues/39.png',
             'epl' => 'https://media.api-sports.io/football/leagues/39.png',
+            'egyptianpremierleague' => 'https://media.api-sports.io/football/leagues/233.png',
             'laliga' => 'https://media.api-sports.io/football/leagues/140.png',
             'laligaprofessionalfootballleague' => 'https://media.api-sports.io/football/leagues/140.png',
             'seriea' => 'https://media.api-sports.io/football/leagues/135.png',
@@ -100,10 +106,9 @@ class Competition extends Model
             'supercupsaudiarabia' => 'https://media.api-sports.io/football/leagues/536.png',
         ];
 
-        foreach ($officialLogos as $alias => $logo) {
-            if ($normalized === $alias || str_contains($normalized, $alias)) {
-                return $logo;
-            }
+        // Exact names only: "Egyptian Premier League" must not match "Premier League".
+        if (isset($officialLogos[$normalized])) {
+            return $officialLogos[$normalized];
         }
 
         return $value;
