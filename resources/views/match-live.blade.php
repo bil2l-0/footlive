@@ -1036,12 +1036,20 @@
 
 /* Team crest at the outer edge, name beside it (home left, away right). */
 .mp-lineups .mp-lu.away .mp-lu-head { flex-direction: row-reverse; }
-/* Substitute cards: equal width, everything centred. */
+/* Substitutes as a plain list: number, photo, name on one line. */
 .mp-lineups .mp-subs { grid-template-columns: minmax(0, 1fr); }
-.mp-lineups .mp-subs .mp-pl { flex-direction: column; justify-content: center; text-align: center; gap: 6px; min-width: 0; padding: 10px 4px; }
-.mp-lineups .mp-subs .mp-pl .nm { flex: none; width: 100%; justify-content: center; text-align: center; }
-.mp-lineups .mp-subs .pm-replaced { width: auto; max-width: 100%; margin: 0; }
-@media (min-width:651px) { .mp-lineups .mp-subs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mp-lineups .mp-subs .mp-pl { flex-direction: row; justify-content: flex-start; text-align: left; gap: 8px; min-width: 0; margin: 0; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--mp-line); border-radius: 0; background: none; }
+.mp-lineups .mp-subs .mp-pl:last-child { border-bottom: 0; }
+.mp-lineups .mp-subs .mp-num { flex: none; background: none; border: 0; color: var(--mp-mute); }
+.mp-lineups .mp-subs .mp-pl .nm { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; }
+.mp-lineups .mp-subs .pm-replaced { width: auto; max-width: 100%; margin: 0; flex-basis: auto; }
+/* Desktop pitch is horizontal with home on the right: put each team on its own side, crest at the outer edge. */
+@media (min-width:651px) {
+    .mp-pitch-heads .mp-pitch-head:first-child { order: 2; flex-direction: row-reverse; text-align: right; }
+    .mp-lineups.subs-only .mp-lu.home { order: 2; }
+    .mp-lineups.subs-only .mp-lu.home .mp-lu-head { flex-direction: row-reverse; }
+    .mp-lineups.subs-only .mp-lu.away .mp-lu-head { flex-direction: row; }
+}
 </style>
 @endpush
 
