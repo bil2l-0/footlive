@@ -16,7 +16,7 @@ class UpdateKoraForMatches extends Command
     {
         $query = MatchGame::query()
             ->whereNotNull('starts_at')
-            ->where('starts_at', '<=', now())
+            ->where('starts_at', '<=', now()->addMinutes(20))
             ->where('starts_at', '>=', now()->subHours(48))
             // Live-data polling must not depend on a video stream URL.
             // Link every recently started, unfinished fixture to KoraFor first.
@@ -77,10 +77,15 @@ class UpdateKoraForMatches extends Command
                     if (!preg_match('/[\x{0600}-\x{06FF}]/u', $referee)) $match->referee_en = trim($referee);
                 }
 
-                $home = data_get($game, 'homeCompetitor.score');
-                $away = data_get($game, 'awayCompetitor.score');
-                if (is_numeric($home)) $match->home_score = (int) $home;
-                if (is_numeric($away)) $match->away_score = (int) $away;
+                // Pre-fetch the full match payload 20 minutes before kickoff,
+                // but never publish a provider score or initialize the live score early.
+                $matchStarted = $match->starts_at && $match->starts_at->lte(now());
+                if ($matchStarted) {
+                    $home = data_get($game, 'homeCompetitor.score');
+                    $away = data_get($game, 'awayCompetitor.score');
+                    if (is_numeric($home)) $match->home_score = (int) $home;
+                    if (is_numeric($away)) $match->away_score = (int) $away;
+                }
 
                 $statusId = (int) data_get($game, 'statusId', 0);
                 $justEnded = data_get($game, 'justEnded', false);
