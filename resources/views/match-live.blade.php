@@ -1110,6 +1110,7 @@
         @php
             $initialStreamUrl = trim((string) ($match->stream_url ?? ''));
             $initialStreamIsFile = (bool) preg_match('/\\.(m3u8|mp4|webm|ogg)(?:$|[?#])/i', $initialStreamUrl);
+            $initialStreamIsHls = (bool) preg_match('/\\\\.m3u8(?:$|[?#])/i', $initialStreamUrl);
             $initialStreamIsHttp = (bool) filter_var($initialStreamUrl, FILTER_VALIDATE_URL)
                 && in_array(parse_url($initialStreamUrl, PHP_URL_SCHEME), ['http', 'https'], true);
         @endphp
@@ -1129,6 +1130,7 @@
                     <div class="player-fit">
                         <div class="player-stage">
                             <iframe src="{{ $initialStreamUrl }}"
+                                    loading="eager"
                                     title="مشغل المباراة"
                                     allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
                                     allowfullscreen
@@ -1774,7 +1776,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
 {{-- PLAYER JAVASCRIPT: يتعامل مع الرابط الحالي والجديد بعد التحديث --}}
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+@if($showPlayer && ($initialStreamIsHls ?? false))
+<script defer src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+@endif
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const player = document.getElementById('match-player');
@@ -1914,6 +1918,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // ملاحظة: تحميل iframe لا يثبت أن الفيديو داخله يعمل؛ المتصفح يمنع فحص محتواه عبر نطاق آخر.
         const frame = document.createElement('iframe');
+        frame.loading = 'eager';
         frame.src = url;
         frame.title = 'مشغل المباراة';
         frame.allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture';
