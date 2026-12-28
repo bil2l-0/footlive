@@ -30,7 +30,7 @@
 @section('content')
     @forelse($competitions as $competition)
         @php
-            $logo = $competition->logo;
+            $logo = $competition->emblem;
             $countryFlag = $competition->country_flag;
 
             if ($logo && !\Illuminate\Support\Str::startsWith($logo, ['http://', 'https://', '//', 'data:'])) {

@@ -22,7 +22,7 @@
     $homeLogo = $logoUrl($h->logo);
     $awayLogo = $logoUrl($a->logo);
 
-    $competitionLogo = $c ? $logoUrl($c->logo) : null;
+    $competitionLogo = $c ? $logoUrl($c->emblem) : null;
     $competitionFlag = $c?->country_flag;
     $competitionLabel = $c?->name ?? 'مباراة كرة القدم';
 

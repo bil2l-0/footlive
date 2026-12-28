@@ -19,7 +19,7 @@
         : null;
 
     $cLogo = $c
-        ? ($c->logo ?: (file_exists(public_path($cLocal)) ? asset($cLocal) : null))
+        ? ($c->emblem ?: (file_exists(public_path($cLocal)) ? asset($cLocal) : null))
         : null;
 
     if ($cLogo && !\Illuminate\Support\Str::startsWith($cLogo, ['http://', 'https://', '//', 'data:'])) {

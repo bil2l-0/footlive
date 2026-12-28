@@ -5,7 +5,7 @@
     $c = $match->competition;
 
     $cLocal = $c ? 'images/competitions/' . \Illuminate\Support\Str::slug($c->name) . '.png' : null;
-    $cLogo = $c ? ($c->logo ?: (file_exists(public_path($cLocal)) ? asset($cLocal) : null)) : null;
+    $cLogo = $c ? ($c->emblem ?: (file_exists(public_path($cLocal)) ? asset($cLocal) : null)) : null;
 
     if ($cLogo && !\Illuminate\Support\Str::startsWith($cLogo, ['http://', 'https://', '//', 'data:'])) {
         $cLogo = asset(ltrim($cLogo, '/'));

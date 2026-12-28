@@ -114,6 +114,57 @@ class Competition extends Model
         return $value;
     }
 
+    /**
+     * الشعار المعروض: علم الدولة للبطولات المحلية، وشعار البطولة للخارجية.
+     * لا يغيّر اسم البطولة ولا الشعار المخزن.
+     */
+    public function getEmblemAttribute(): ?string
+    {
+        $name = trim((string) ($this->attributes['name'] ?? ''));
+        $key = Str::lower(preg_replace('/[^a-z0-9]/i', '', Str::ascii(Str::before($name, ' - '))));
+        $country = Str::lower(trim((string) ($this->attributes['country'] ?? '')));
+
+        $international = ($this->attributes['competition_type'] ?? null) === 'international'
+            || in_array($country, ['world', 'europe', 'africa', 'asia', 'international', 'south america'], true)
+            || preg_match('/^(uefa|fifa|caf|afc|concacaf|conmebol|totalenergiescaf)|championsleague|europaleague|conferenceleague|worldcup|clubworld|intercontinental|europeanchampionship|^euro\d*$|copaamerica|cupofnations|nationsleague|asiancup|libertadores|sudamericana|confederationcup|friendl|goldcup|olympic|arabcup/', $key)
+            || preg_match('/دوري (أبطال|ابطال)|كأس العالم|كاس العالم|أمم|امم|السوبر (الأوروبي|الأفريقي|الإفريقي)/u', $name);
+
+        if ($international) {
+            return $this->logo;
+        }
+
+        if (!empty($this->attributes['country_flag'])) {
+            return $this->attributes['country_flag'];
+        }
+
+        $byName = [
+            'es' => ['laliga', 'laligaprofessionalfootballleague', 'laliga2', 'segundadivision', 'copadelrey', 'supercopa', 'supercopadeespana', 'spanishsupercup'],
+            'gb-eng' => ['premierleague', 'englishpremierleague', 'epl', 'championship', 'facup', 'eflcup', 'carabaocup', 'communityshield'],
+            'it' => ['seriea', 'italianseriea', 'coppaitalia', 'supercoppaitaliana'],
+            'de' => ['bundesliga', 'germanbundesliga', 'dfbpokal'],
+            'fr' => ['ligue1', 'frenchligue1', 'coupedefrance', 'frenchcup', 'tropheedeschampions'],
+            'ma' => ['botolapro', 'botolapro1', 'botola', 'coupedutrone', 'thronecup'],
+            'sa' => ['saudiproleague', 'saudiroshnleague', 'saudileague', 'saudisupercup', 'saudisupercupsemifinals', 'kingscup'],
+            'eg' => ['egyptianpremierleague', 'egyptcup', 'egyptiansupercup'],
+            'pt' => ['primeiraliga', 'ligaportugal', 'tacadeportugal'],
+            'nl' => ['eredivisie', 'dutcheredivisie'],
+        ];
+        $byCountry = [
+            'spain' => 'es', 'england' => 'gb-eng', 'italy' => 'it', 'germany' => 'de', 'france' => 'fr',
+            'morocco' => 'ma', 'saudi arabia' => 'sa', 'saudi-arabia' => 'sa', 'egypt' => 'eg',
+            'portugal' => 'pt', 'netherlands' => 'nl', 'algeria' => 'dz', 'tunisia' => 'tn',
+        ];
+
+        $code = $byCountry[$country] ?? null;
+        foreach ($byName as $iso => $names) {
+            if (!$code && in_array($key, $names, true)) {
+                $code = $iso;
+            }
+        }
+
+        return $code ? "https://flagcdn.com/w80/{$code}.png" : $this->logo;
+    }
+
     public function matches(): HasMany
     {
         return $this->hasMany(MatchGame::class);
