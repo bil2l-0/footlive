@@ -1,31 +1,23 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\\Http\\Controllers;
 
-use App\Models\Competition;
-use Carbon\Carbon;
+use App\\Models\\Competition;
+use Carbon\\Carbon;
 
 class CompetitionPageController extends Controller
 {
     public function show(Competition $competition)
     {
-        // Match dates are stored in UTC, while the site's calendar day follows Morocco time.
-        $now = Carbon::now('UTC');
+        // Match dates are stored in UTC; the competition page follows Morocco's calendar day.
         $dayStart = Carbon::now('Africa/Casablanca')->startOfDay()->utc();
         $dayEnd = Carbon::now('Africa/Casablanca')->endOfDay()->utc();
 
-        $matchesQuery = $competition->matches()
-            ->with(['homeTeam', 'awayTeam']);
-
-        // First show every match scheduled for the current Morocco calendar day.
-        $matches = (clone $matchesQuery)
+        // Show every match belonging to this competition today, including finished matches.
+        // Do not apply the 15-minute player grace period to the competition match list.
+        $matches = $competition->matches()
+            ->with(['homeTeam', 'awayTeam'])
             ->whereBetween('starts_at', [$dayStart, $dayEnd])
-            ->where(function ($query) {
-                $query->whereNull('status')
-                    ->orWhere('status', '!=', 'finished')
-                    ->orWhereNull('finished_at')
-                    ->orWhere('finished_at', '>=', now()->subMinutes(15));
-            })
             ->orderByRaw("
                 CASE
                     WHEN status = 'live' THEN 1
@@ -36,20 +28,6 @@ class CompetitionPageController extends Controller
             ")
             ->orderBy('starts_at')
             ->get();
-
-        // If there are no matches today, show the nearest upcoming fixtures
-        // instead of an empty competition page.
-        if ($matches->isEmpty()) {
-            $matches = (clone $matchesQuery)
-                ->where('starts_at', '>', $now)
-                ->where(function ($query) {
-                    $query->whereNull('status')
-                        ->orWhere('status', '!=', 'finished');
-                })
-                ->orderBy('starts_at')
-                ->limit(30)
-                ->get();
-        }
 
         return view('competition-matches', compact(
             'competition',
