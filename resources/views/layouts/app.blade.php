@@ -120,6 +120,14 @@ document.addEventListener('click', function(e) {
     window.location.replace(link.href);
 });
 </script>
+{{-- Smooth page-to-page navigation; keep native form submissions unchanged. --}}
+<script src="https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-umd.js"></script>
+<script>
+if (window.Turbo) {
+    Turbo.config.forms.mode = 'off';
+    Turbo.session.drive = true;
+}
+</script>
 @stack('scripts')
 </body>
 </html>
