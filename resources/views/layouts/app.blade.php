@@ -151,6 +151,90 @@ document.addEventListener('click', function(e) {
     window.location.replace(link.href);
 });
 </script>
+<script>
+// التنقل بين "جميع المباريات" و"البطولات" وأيام المباريات بلا إعادة تحميل الصفحة
+(function () {
+    var isList = function (u) { return u.origin === location.origin && (u.pathname === '/' || u.pathname === '/competitions'); };
+    if (!isList(location)) return;
+    var cache = {}, latest = 0;
+
+    function load(url) {
+        var hit = cache[url];
+        if (hit && Date.now() - hit.at < 15000) return hit.page;
+        var page = fetch(url, { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+            .then(function (html) { return new DOMParser().parseFromString(html, 'text/html'); });
+        cache[url] = { at: Date.now(), page: page };
+        page.catch(function () { delete cache[url]; });
+        return page;
+    }
+
+    function show(url, push) {
+        var id = ++latest;
+        load(url).then(function (doc) {
+            if (id !== latest) return;
+            var swap = function () {
+                // تنسيقات خاصة بالصفحة الجديدة (مثلاً صفحة البطولات)
+                var have = Array.from(document.querySelectorAll('style'), function (s) { return s.textContent; });
+                doc.querySelectorAll('head style').forEach(function (s) {
+                    if (have.indexOf(s.textContent) === -1) document.head.appendChild(s.cloneNode(true));
+                });
+                ['.hero', 'main'].forEach(function (sel) {
+                    document.querySelector(sel).replaceWith(document.importNode(doc.querySelector(sel), true));
+                });
+                document.title = doc.title;
+                var path = new URL(url).pathname;
+                var section = path === '/' ? 'matches' : 'competitions';
+                document.querySelectorAll('.links a').forEach(function (a) {
+                    a.classList.toggle('on', a.dataset.section === section);
+                });
+                try { sessionStorage.setItem('footlive-section', section); } catch (e) {}
+                if (push) {
+                    if (path !== location.pathname) window.scrollTo(0, 0);
+                    history.pushState(null, '', url);
+                }
+            };
+            if (document.startViewTransition) document.startViewTransition(swap);
+            else swap();
+        }).catch(function () { location.assign(url); });
+    }
+
+    function target(e) {
+        var a = e.target.closest && e.target.closest('a[href]');
+        if (!a || a.target || a.classList.contains('lang-switch')) return null;
+        var u = new URL(a.href);
+        return isList(u) ? u.href : null;
+    }
+
+    document.addEventListener('click', function (e) {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var url = target(e);
+        if (!url) return;
+        e.preventDefault();
+        if (url !== location.href) show(url, true);
+    });
+    // نحمّل الصفحة مسبقاً عند المرور أو اللمس حتى تظهر فوراً
+    ['pointerover', 'touchstart'].forEach(function (type) {
+        document.addEventListener(type, function (e) {
+            var url = target(e);
+            if (url && url !== location.href) load(url);
+        }, { passive: true });
+    });
+    window.addEventListener('popstate', function () { show(location.href, false); });
+
+    // تحديث بطاقات المباريات كل دقيقة
+    setInterval(function () {
+        var current = document.getElementById('matches-list');
+        if (document.hidden || !current || location.pathname !== '/') return;
+        var url = location.href;
+        delete cache[url];
+        load(url).then(function (doc) {
+            var fresh = doc.getElementById('matches-list');
+            if (fresh && url === location.href && current.isConnected) current.innerHTML = fresh.innerHTML;
+        }).catch(function () {});
+    }, 60000);
+})();
+</script>
 @stack('scripts')
 </body>
 </html>

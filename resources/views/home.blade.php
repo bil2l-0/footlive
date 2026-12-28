@@ -59,30 +59,3 @@
         @endforelse
     </div>
 @endsection
-
-@push('scripts')
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    // نحدّث بطاقات المباريات كل دقيقة حتى تتبدل الحالة واللون عند موعد البداية.
-    setInterval(function () {
-        if (document.hidden) return;
-
-        fetch(window.location.href, {
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'same-origin'
-        })
-        .then(function (response) {
-            if (!response.ok) throw new Error('Refresh failed');
-            return response.text();
-        })
-        .then(function (html) {
-            const doc = new DOMParser().parseFromString(html, 'text/html');
-            const fresh = doc.getElementById('matches-list');
-            const current = document.getElementById('matches-list');
-            if (fresh && current) current.innerHTML = fresh.innerHTML;
-        })
-        .catch(function () {});
-    }, 60 * 1000);
-});
-</script>
-@endpush
