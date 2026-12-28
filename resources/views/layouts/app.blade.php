@@ -80,7 +80,25 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
  .mc-head>.badge{font-size:14px;padding:6px 13px;min-height:32px}
 }
 
+/* انتقال سلس بين الصفحات (بدون مكتبات) */
+@view-transition{navigation:auto}
+html{scrollbar-gutter:stable}
+.nav{view-transition-name:site-nav}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
+::view-transition-group(tab-pill){animation-duration:.3s;animation-timing-function:cubic-bezier(.3,.7,.2,1)}
+::view-transition-old(tab-pill),::view-transition-new(tab-pill){height:100%}
+@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}}
+/* إطار حول الصفحة المختارة */
+.links{display:flex;width:max-content;max-width:100%;margin:10px auto;padding:4px;gap:4px;border:1px solid var(--border);border-radius:40px;background:var(--card)}
+.links a{position:relative;padding:6px 22px;border:0;border-radius:30px;white-space:nowrap}
+.links a.on{color:var(--green)}
+.links a.on::after{content:none}
+.links .pill{display:none;position:absolute;inset:0;border:2px solid var(--green);border-radius:30px;background:rgba(0,230,118,.12);box-shadow:0 0 14px rgba(0,230,118,.35);pointer-events:none}
+.links a.on .pill{display:block;view-transition-name:tab-pill}
+@media(max-width:650px){.links{gap:4px}.links a{padding:6px 16px}}
 </style>
+<link rel="preload" as="image" href="{{ asset('images/hero-home.jpg') }}">
+<link rel="preload" as="image" href="{{ asset('images/hero-competitions.jpg') }}">
 
 
 @stack('head')
@@ -91,10 +109,23 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
   <a class="lang-switch" href="{{ route('language.switch', app()->getLocale() === 'ar' ? 'en' : 'ar') }}">@if(app()->getLocale() === 'ar')<img src="https://flagcdn.com/w40/gb.png" width="20" height="15" alt="UK"> EN @else <img src="https://flagcdn.com/w40/sa.png" width="20" height="15" alt="Saudi Arabia"> العربية @endif</a>
   <button class="sw" onclick="toggleTheme()" aria-label="تبديل المظهر"><span>☀️</span><i></i><span>🌙</span></button>
   <nav class="links">
-    <a href="{{ url('/') }}" class="{{ request()->is('/') ? 'on' : '' }}">{{ app()->getLocale() === 'ar' ? 'جميع المباريات' : 'All Matches' }}</a>
-    <a href="{{ route('competitions.index') }}" class="{{ request()->routeIs('competitions.index') ? 'on' : '' }}">{{ app()->getLocale() === 'ar' ? 'البطولات' : 'Competitions' }}</a>
+    <a href="{{ url('/') }}" data-section="matches" class="{{ request()->is('/') ? 'on' : '' }}"><i class="pill"></i>{{ app()->getLocale() === 'ar' ? 'جميع المباريات' : 'All Matches' }}</a>
+    <a href="{{ route('competitions.index') }}" data-section="competitions" class="{{ request()->routeIs('competitions.index', 'competition.show') ? 'on' : '' }}"><i class="pill"></i>{{ app()->getLocale() === 'ar' ? 'البطولات' : 'Competitions' }}</a>
   </nav>
 </header>
+<script>
+// صفحة المباراة تحتفظ بإشارة القسم الذي جئت منه
+(function () {
+    var isMatch = @json(request()->routeIs('match.show', 'match.watch'));
+    var active = document.querySelector('.links a.on');
+    var section = 'matches';
+    try {
+        if (isMatch) section = sessionStorage.getItem('footlive-section') || section;
+        else if (active) sessionStorage.setItem('footlive-section', active.dataset.section);
+    } catch (e) {}
+    if (isMatch) document.querySelector('.links a[data-section="' + section + '"]')?.classList.add('on');
+})();
+</script>
 
 @hasSection('hero')
 <section class="hero" style="--hero:url('{{ asset('images/' . (trim($__env->yieldContent('hero_img')) ?: 'hero-home.jpg')) }}')"><div>@yield('hero')</div></section>
@@ -119,14 +150,6 @@ document.addEventListener('click', function(e) {
     e.preventDefault();
     window.location.replace(link.href);
 });
-</script>
-{{-- Smooth page-to-page navigation; keep native form submissions unchanged. --}}
-<script src="https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-umd.js"></script>
-<script>
-if (window.Turbo) {
-    Turbo.config.forms.mode = 'off';
-    Turbo.session.drive = true;
-}
 </script>
 @stack('scripts')
 </body>
