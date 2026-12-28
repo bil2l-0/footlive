@@ -1788,7 +1788,7 @@ document.addEventListener('DOMContentLoaded', function () {
 {{-- PLAYER JAVASCRIPT: يتعامل مع الرابط الحالي والجديد بعد التحديث --}}
 @push('scripts')
 @if($showPlayer && ($initialStreamIsHls ?? false))
-<script defer src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.7.5"></script>
 @endif
 <script>
 document.addEventListener('DOMContentLoaded', function () {
