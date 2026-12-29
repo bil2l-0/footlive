@@ -1050,6 +1050,12 @@
     justify-content: flex-start !important;
     text-align: right;
 }
+.mp-event-team.away .mp-ev {
+    direction: rtl !important;
+    text-align: right;
+}
+.mp-event-team.away .mp-ev * { unicode-bidi: plaintext; }
+.mp-event-team.away .mp-ev .min { direction: ltr; }
 
 @media (min-width:651px) {
     .mp-pitch, .mp-pitch-heads { max-width: 850px; margin-inline: auto; }
