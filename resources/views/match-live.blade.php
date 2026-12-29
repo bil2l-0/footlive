@@ -519,6 +519,23 @@
 .player[hidden] { display: none; }
 .player-fit { position: absolute; inset: 0; display: grid; place-items: center; background: #000; }
 .player-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+/* Cross-origin iframe scroll bridge: default mode forwards wheel to the FootLive page. */
+.player-scroll-layer {
+    position: absolute; inset: 0; z-index: 30; display: grid; place-items: center;
+    padding: 18px; background: rgba(0,0,0,.12); color: #fff; text-align: center;
+    font-weight: 800; cursor: ns-resize; user-select: none;
+}
+.player-scroll-layer span {
+    padding: 9px 14px; border: 1px solid rgba(255,255,255,.3); border-radius: 10px;
+    background: rgba(5,12,24,.82); text-shadow: 0 1px 3px #000; pointer-events: none;
+}
+.player-scroll-toggle {
+    position: absolute; top: 10px; right: 10px; z-index: 35; padding: 7px 11px;
+    border: 1px solid var(--mp-green); border-radius: 9px; background: rgba(5,12,24,.9);
+    color: #fff; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer;
+}
+.player-scroll-toggle:hover { background: var(--mp-green); color: #052012; }
+.player.is-player-interactive .player-scroll-layer { display: none; }
 .player-stage iframe, .player-stage video { display: block; width: 100%; height: 100%; border: 0; background: #000; }
 .player-stage video { object-fit: contain; }
 .player-live {
@@ -1848,6 +1865,43 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    function setupEmbedScrollMode() {
+        if (!player.classList.contains('is-embed')) return;
+        const stage = player.querySelector('.player-stage');
+        if (!stage || stage.querySelector('.player-scroll-layer')) return;
+
+        const layer = document.createElement('div');
+        layer.className = 'player-scroll-layer';
+        const hint = document.createElement('span');
+        hint.textContent = 'مرّر عجلة الفأرة لتحريك الصفحة — انقر هنا للتفاعل مع المشغّل';
+        layer.appendChild(hint);
+        layer.addEventListener('wheel', function (event) {
+            event.preventDefault();
+            window.scrollBy({ top: event.deltaY, left: event.deltaX, behavior: 'auto' });
+        }, { passive: false });
+        layer.addEventListener('click', function () {
+            player.classList.add('is-player-interactive');
+            const toggle = player.querySelector('.player-scroll-toggle');
+            if (toggle) toggle.textContent = 'تمرير الصفحة';
+        });
+        stage.appendChild(layer);
+
+        let toggle = player.querySelector('.player-scroll-toggle');
+        if (!toggle) {
+            toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'player-scroll-toggle';
+            toggle.addEventListener('click', function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                const interactive = player.classList.toggle('is-player-interactive');
+                toggle.textContent = interactive ? 'تمرير الصفحة' : 'تفعيل التحكم';
+            });
+            player.appendChild(toggle);
+        }
+        toggle.textContent = player.classList.contains('is-player-interactive') ? 'تمرير الصفحة' : 'تفعيل التحكم';
+    }
+
     function mountPlayer(media) {
         const fit = document.createElement('div');
         fit.className = 'player-fit';
@@ -1880,6 +1934,7 @@ document.addEventListener('DOMContentLoaded', function () {
             } catch (e) { console.error(e); }
         });
         player.replaceChildren(fit, fs);
+        if (media.tagName === 'IFRAME') setupEmbedScrollMode();
     }
 
     function startStream(rawUrl) {
@@ -1969,6 +2024,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (player.querySelector('iframe') && player.dataset.streamUrl) {
         activeUrl = String(player.dataset.streamUrl).trim();
         player.hidden = false;
+        player.classList.add('is-embed');
+        setupEmbedScrollMode();
     }
 
     window.footLiveSyncPlayer = function () {
