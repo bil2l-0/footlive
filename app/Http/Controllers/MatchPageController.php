@@ -656,9 +656,9 @@ class MatchPageController extends Controller
                 $awayScore = (int) $awayScore;
 
                 if ((int) $match->home_score !== $homeScore || (int) $match->away_score !== $awayScore) {
-                    $match->home_score = $homeScore;
-                    $match->away_score = $awayScore;
-                    $match->save();
+                    // Keep match page requests read-only; the scheduled updater persists scores.
+                    $match->setAttribute('home_score', $homeScore);
+                    $match->setAttribute('away_score', $awayScore);
                 }
             }
 
