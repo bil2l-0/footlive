@@ -31,6 +31,8 @@ jobs:
           php -l app/Console/Commands/UpdateMatchStatistics.php
           php -l app/Http/Controllers/MatchPageController.php
           php -l app/Models/MatchGame.php
+          php -l app/Http/Controllers/Auth/LoginController.php
+          php -l routes/web.php
           php -l config/services.php
           php -l database/migrations/2026_12_18_180000_add_sportapi_match_data.php
           php -l database/migrations/2026_12_20_190000_add_korafor_data_to_match_games.php
