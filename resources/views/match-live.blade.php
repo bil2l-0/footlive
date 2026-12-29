@@ -525,10 +525,6 @@
     padding: 18px; background: rgba(0,0,0,.12); color: #fff; text-align: center;
     font-weight: 800; cursor: ns-resize; user-select: none;
 }
-.player-scroll-layer span {
-    padding: 9px 14px; border: 1px solid rgba(255,255,255,.3); border-radius: 10px;
-    background: rgba(5,12,24,.82); text-shadow: 0 1px 3px #000; pointer-events: none;
-}
 .player-scroll-toggle {
     position: absolute; top: 10px; right: 10px; z-index: 35; padding: 7px 11px;
     border: 1px solid var(--mp-green); border-radius: 9px; background: rgba(5,12,24,.9);
@@ -1872,9 +1868,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const layer = document.createElement('div');
         layer.className = 'player-scroll-layer';
-        const hint = document.createElement('span');
-        hint.textContent = 'مرّر عجلة الفأرة لتحريك الصفحة — انقر هنا للتفاعل مع المشغّل';
-        layer.appendChild(hint);
         layer.addEventListener('wheel', function (event) {
             event.preventDefault();
             window.scrollBy({ top: event.deltaY, left: event.deltaX, behavior: 'auto' });
