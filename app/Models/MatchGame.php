@@ -133,7 +133,7 @@ class MatchGame extends Model
     public function getIsFinishedAttribute(): bool
     {
         return in_array(strtolower(trim((string) $this->status)), [
-            'finished', 'ft', 'aet', 'pen', 'pens', 'after extra time', 'after penalties',
+            'finished', 'ft', 'aet', 'pens', 'after extra time', 'after penalties',
         ], true);
     }
 
