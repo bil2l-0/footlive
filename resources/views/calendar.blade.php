@@ -33,7 +33,7 @@
           <div class="cal-team">@if($match->homeTeam?->logo)<img src="{{ $match->homeTeam->logo }}" alt="">@endif<span>{{ $match->homeTeam?->name ?? 'Home' }}</span><span class="cal-score">{{ $match->home_score ?? '-' }}</span></div>
           <div class="cal-team">@if($match->awayTeam?->logo)<img src="{{ $match->awayTeam->logo }}" alt="">@endif<span>{{ $match->awayTeam?->name ?? 'Away' }}</span><span class="cal-score">{{ $match->away_score ?? '-' }}</span></div>
         </div>
-        <div class="cal-state {{ $match->status === 'live' ? 'live' : '' }}">{{ $match->is_finished ? 'منتهية' : $match->display_status }}</div>
+        <div class="cal-state {{ $match->status === 'live' ? 'live' : '' }}">{{ $match->display_status }}</div>
       </a>
     </div>
   @empty
