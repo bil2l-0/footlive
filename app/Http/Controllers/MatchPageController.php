@@ -635,7 +635,7 @@ class MatchPageController extends Controller
         $match->load(['competition', 'homeTeam', 'awayTeam']);
 
         // Never wait for external KoraFor requests during a page view.
-        // The five-minute scheduler refreshes this stored snapshot separately,
+        // The every-minute scheduler refreshes this stored snapshot separately,
         // so the match page and stream can render without API timeouts.
         $koraForData = is_array($match->korafor_data) ? $match->korafor_data : [];
 
