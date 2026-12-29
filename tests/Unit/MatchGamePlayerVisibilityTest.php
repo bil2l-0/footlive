@@ -4,7 +4,7 @@ namespace Tests\Unit;
 
 use App\Models\MatchGame;
 use Carbon\Carbon;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class MatchGamePlayerVisibilityTest extends TestCase
 {
