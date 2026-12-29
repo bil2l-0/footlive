@@ -197,9 +197,9 @@
     $hasStream = !empty($match->stream_url);
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isScheduled = in_array($status, $scheduledStatuses, true);
-    // The database status includes the 15-minute full-time grace period; do not bypass it with raw KoraFor status.
+    // The database status includes the 5-minute full-time grace period; do not bypass it with raw KoraFor status.
     $isFinished = in_array($status, $finishedStatuses, true);
-    // Keep a finished match's player for 15 minutes after ended_at; legacy finished rows hide it immediately.
+    // Keep a finished match's player for 5 minutes after ended_at; legacy finished rows hide it immediately.
     $playerSecondsLeft = $match->ended_at ? $match->player_seconds_left : 0;
     $showPlayer = !$isFinished || $playerSecondsLeft > 0;
     $isLive = $hasStream && $kickoffReached && !$isFinished;
