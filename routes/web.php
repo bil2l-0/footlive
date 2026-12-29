@@ -81,9 +81,9 @@ Route::get('/', function (Request $request) {
             $awayScore = (int) $koraAwayScore;
 
             if ((int) $match->home_score !== $homeScore || (int) $match->away_score !== $awayScore) {
-                $match->home_score = $homeScore;
-                $match->away_score = $awayScore;
-                $match->save();
+                // Keep the homepage read-only; render the stored provider score without a write.
+                $match->setAttribute('home_score', $homeScore);
+                $match->setAttribute('away_score', $awayScore);
             }
         }
 
