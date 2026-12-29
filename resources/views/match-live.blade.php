@@ -525,12 +525,6 @@
     padding: 18px; background: rgba(0,0,0,.12); color: #fff; text-align: center;
     font-weight: 800; cursor: ns-resize; user-select: none;
 }
-.player-scroll-toggle {
-    position: absolute; top: 10px; right: 10px; z-index: 35; padding: 7px 11px;
-    border: 1px solid var(--mp-green); border-radius: 9px; background: rgba(5,12,24,.9);
-    color: #fff; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer;
-}
-.player-scroll-toggle:hover { background: var(--mp-green); color: #052012; }
 .player.is-player-interactive .player-scroll-layer { display: none; }
 .player-stage iframe, .player-stage video { display: block; width: 100%; height: 100%; border: 0; background: #000; }
 .player-stage video { object-fit: contain; }
@@ -1874,25 +1868,17 @@ document.addEventListener('DOMContentLoaded', function () {
         }, { passive: false });
         layer.addEventListener('click', function () {
             player.classList.add('is-player-interactive');
-            const toggle = player.querySelector('.player-scroll-toggle');
-            if (toggle) toggle.textContent = 'تمرير الصفحة';
         });
         stage.appendChild(layer);
 
-        let toggle = player.querySelector('.player-scroll-toggle');
-        if (!toggle) {
-            toggle = document.createElement('button');
-            toggle.type = 'button';
-            toggle.className = 'player-scroll-toggle';
-            toggle.addEventListener('click', function (event) {
-                event.preventDefault();
-                event.stopPropagation();
-                const interactive = player.classList.toggle('is-player-interactive');
-                toggle.textContent = interactive ? 'تمرير الصفحة' : 'تفعيل التحكم';
+        if (!player.dataset.scrollEscapeBound) {
+            player.dataset.scrollEscapeBound = '1';
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && player.classList.contains('is-player-interactive')) {
+                    player.classList.remove('is-player-interactive');
+                }
             });
-            player.appendChild(toggle);
         }
-        toggle.textContent = player.classList.contains('is-player-interactive') ? 'تمرير الصفحة' : 'تفعيل التحكم';
     }
 
     function mountPlayer(media) {
