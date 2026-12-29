@@ -1185,11 +1185,6 @@
     {{-- DATA: تبويبات الإحصائيات / التشكيلة / الأحداث + معلومات المباراة --}}
     <div id="mp-data" class="{{ $isFinished ? 'is-finished' : '' }}">
 
-        <div style="display:flex;justify-content:flex-end;margin:0 0 10px">
-            <a href="{{ route('match.center', $match) }}" style="display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border:1px solid var(--mp-green);border-radius:10px;color:var(--mp-green);font-weight:800;font-size:13px">
-                مركز المباراة المتقدم
-            </a>
-        </div>
         <div class="mp-tabs" role="tablist">
             <button type="button" class="mp-tab active" data-tab="stats" role="tab">
                 <svg viewBox="0 0 24 24"><path d="M4 20V10h4v10H4zm6 0V4h4v16h-4zm6 0v-7h4v7h-4z"/></svg>
