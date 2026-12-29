@@ -1045,6 +1045,12 @@
 .mp-lineups .mp-subs .mp-pl .nm { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; }
 .mp-lineups .mp-subs .pm-replaced { width: auto; max-width: 100%; margin: 0; flex-basis: auto; }
 /* Desktop pitch is horizontal with home on the right: put each team on its own side, crest at the outer edge. */
+.mp-event-team.away .mp-event-team-head {
+    flex-direction: row-reverse !important;
+    justify-content: flex-start !important;
+    text-align: right;
+}
+
 @media (min-width:651px) {
     .mp-pitch, .mp-pitch-heads { max-width: 850px; margin-inline: auto; }
 }
