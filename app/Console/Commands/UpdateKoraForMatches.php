@@ -109,7 +109,7 @@ class UpdateKoraForMatches extends Command
                     || str_contains($statusText, 'match ended')
                     || str_contains($statusText, 'انتهت')
                     || str_contains($statusText, 'نهاية المباراة')
-                    || in_array($statusShort, ['finished', 'ended', 'ft', 'aet', 'pen', 'after extra time', 'after penalties', 'انتهت'], true)
+                    || in_array($statusShort, ['finished', 'ended', 'ft', 'aet', 'after extra time', 'after penalties', 'انتهت'], true)
                     || $justEnded === true
                     || $justEnded === 1
                     || $justEnded === '1'
