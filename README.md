@@ -1,66 +1,42 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# FootLive
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+FootLive is an Arabic-first, right-to-left football fixtures and live-match website built with Laravel 12.
 
-## About Laravel
+## Main features
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- Daily fixtures grouped by competition, with team crests, kickoff times and match status.
+- Match pages with scores, events, lineups, statistics and an embedded match player.
+- Admin tools for managing competitions, teams, matches and pending imports.
+- SirTV fixture import and removal monitoring.
+- KoraFor match-data synchronization through the scheduled Laravel command.
+- Clean Player embed URLs are stored by FootLive's stream synchronization bot. The Clean Player application is maintained separately.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Match-data update flow
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- `footlive:update-korafor` runs every minute through the Laravel scheduler.
+- Scores and match status are refreshed on each successful KoraFor update.
+- Match-level statistics are cached for 15 minutes to reduce repeated provider requests.
+- Match pages and the homepage render the stored provider score without writing to the database during visitor requests.
+- A match is marked finished after KoraFor confirms full-time and the three-minute player grace period expires. Extra-time and penalty status values are treated as active match states until the provider confirms completion.
 
-## Learning Laravel
+## Admin security
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+The admin login is limited to five failed attempts per email/IP pair per 60-second window. Successful authentication clears the rate-limit counter. Admin routes remain protected by the admin middleware.
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+## Development
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Requirements: PHP 8.2+, Composer, Node.js and npm.
 
-## Laravel Sponsors
+```powershell
+composer install
+npm ci
+php artisan key:generate
+php artisan migrate
+php artisan test --testsuite=Unit
+```
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+Copy `.env.example` to `.env` and configure the database and provider credentials locally. Never commit `.env`, API keys, bot tokens or production credentials.
 
-### Premium Partners
+## Deployment
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+The production website is deployed separately from Clean Player. FootLive code changes must not be used to replace or modify the Clean Player application. Confirm the deployment workflow and live-site behavior after pushing changes.
