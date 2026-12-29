@@ -27,6 +27,15 @@ class MatchGamePlayerVisibilityTest extends TestCase
         $this->assertSame(0, $match->player_seconds_left);
     }
 
+    public function test_penalty_shootout_status_keeps_match_and_player_active(): void
+    {
+        $match = new MatchGame();
+        $match->status = 'pen';
+
+        $this->assertFalse($match->is_finished);
+        $this->assertTrue($match->show_player);
+    }
+
     public function test_old_finished_match_without_end_timestamp_hides_player(): void
     {
         $match = new MatchGame();
