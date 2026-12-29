@@ -96,6 +96,9 @@ html{scrollbar-gutter:stable}
 .links .pill{display:none;position:absolute;inset:0;border:2px solid var(--green);border-radius:30px;background:rgba(0,230,118,.12);box-shadow:0 0 14px rgba(0,230,118,.35);pointer-events:none}
 .links a.on .pill{display:block;view-transition-name:tab-pill}
 @media(max-width:650px){.links{gap:4px}.links a{padding:6px 16px}}
+@media(max-width:650px){
+  .hero:has(.tabs){min-height:0;padding:14px 12px 16px}
+}
 </style>
 <link rel="preload" as="image" href="{{ asset('images/hero-home.jpg') }}">
 <link rel="preload" as="image" href="{{ asset('images/hero-competitions.jpg') }}">
