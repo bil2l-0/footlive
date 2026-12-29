@@ -78,7 +78,7 @@ class MatchGame extends Model
                 if ($match->isDirty('status') || !$match->finished_at) {
                     $match->finished_at = now();
                 }
-                // Start the 15-minute player grace period once, at first confirmed full-time.
+                // Start the 5-minute player grace period once, at first confirmed full-time.
                 if (!$match->ended_at) {
                     $match->ended_at = now();
                 }
@@ -143,7 +143,7 @@ class MatchGame extends Model
             return 0;
         }
 
-        $deadline = $this->ended_at->copy()->addMinutes(15)->getTimestamp();
+        $deadline = $this->ended_at->copy()->addMinutes(5)->getTimestamp();
 
         return max(0, $deadline - now()->getTimestamp());
     }
