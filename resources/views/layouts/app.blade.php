@@ -114,8 +114,6 @@ html{scrollbar-gutter:stable}
   <nav class="links">
     <a href="{{ url('/') }}" data-section="matches" class="{{ request()->is('/') ? 'on' : '' }}"><i class="pill"></i>{{ app()->getLocale() === 'ar' ? 'جميع المباريات' : 'All Matches' }}</a>
     <a href="{{ route('competitions.index') }}" data-section="competitions" class="{{ request()->routeIs('competitions.index', 'competition.show') ? 'on' : '' }}"><i class="pill"></i>{{ app()->getLocale() === 'ar' ? 'البطولات' : 'Competitions' }}</a>
-    <a href="{{ route('calendar') }}" class="{{ request()->routeIs('calendar') ? 'on' : '' }}"><i class="pill"></i>{{ app()->getLocale() === 'ar' ? 'التقويم' : 'Calendar' }}</a>
-    @auth @if(auth()->user()->is_admin)<a href="{{ route('admin.monitor') }}" class="{{ request()->routeIs('admin.monitor') ? 'on' : '' }}"><i class="pill"></i>{{ app()->getLocale() === 'ar' ? 'مراقبة النظام' : 'Monitor' }}</a>@endif @endauth
   </nav>
 </header>
 <script>
