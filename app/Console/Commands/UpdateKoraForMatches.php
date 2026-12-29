@@ -6,6 +6,7 @@ use App\Models\MatchGame;
 use App\Services\KoraForService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Cache;
 
 class UpdateKoraForMatches extends Command
 {
@@ -50,7 +51,12 @@ class UpdateKoraForMatches extends Command
                 // Match-level statistics are provided by KoraFor's separate /stats/{id} endpoint,
                 // not by /game/{id} (which contains player-level stats only).
                 try {
-                    $payload['stats'] = $koraFor->fetchStatistics($gameId);
+                    // Match-level statistics change less often than score/status; cache for 15 minutes.
+                    $payload['stats'] = Cache::remember(
+                        'korafor_match_stats_' . $gameId,
+                        now()->addMinutes(15),
+                        fn () => $koraFor->fetchStatistics($gameId)
+                    );
                 } catch (\Throwable $statsError) {
                     Log::notice('KoraFor match statistics fetch failed', [
                         'match_id' => $match->id,
