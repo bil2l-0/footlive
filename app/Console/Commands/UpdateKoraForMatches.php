@@ -115,6 +115,19 @@ class UpdateKoraForMatches extends Command
                     || $justEnded === '1'
                     || $justEnded === 'true';
 
+                // A short "pen" status or explicit penalty-shootout text means play is
+                // still active, not full-time. Clear any stale end marker created by
+                // earlier status parsing so the match cannot expire during the shootout.
+                $penaltyShootoutInProgress = $statusShort === 'pen'
+                    || str_contains($statusText, 'penalty shootout')
+                    || str_contains($statusText, 'ركلات الترجيح');
+
+                if (!$isFinished && $penaltyShootoutInProgress) {
+                    $match->ended_at = null;
+                    $match->finished_at = null;
+                    $match->status = 'live';
+                }
+
                 // Start a 3-minute grace period the first time KoraFor confirms full-time.
                 // Keep the match live (and its player visible) during this period.
                 if ($isFinished && !$match->ended_at) {
