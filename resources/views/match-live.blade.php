@@ -1046,6 +1046,10 @@
 .mp-lineups .mp-subs .pm-replaced { width: auto; max-width: 100%; margin: 0; flex-basis: auto; }
 /* Desktop pitch is horizontal with home on the right: put each team on its own side, crest at the outer edge. */
 @media (min-width:651px) {
+    .mp-pitch, .mp-pitch-heads { max-width: 850px; margin-inline: auto; }
+}
+
+@media (min-width:651px) {
     .mp-pitch-heads .mp-pitch-head:first-child { order: 2; flex-direction: row-reverse; text-align: right; }
     .mp-lineups.subs-only .mp-lu.home { order: 2; }
     .mp-lineups.subs-only .mp-lu.home .mp-lu-head { flex-direction: row-reverse; }
