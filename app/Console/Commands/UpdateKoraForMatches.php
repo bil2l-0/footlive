@@ -109,17 +109,19 @@ class UpdateKoraForMatches extends Command
                     || $justEnded === '1'
                     || $justEnded === 'true';
 
-                // Start a 8-minute grace period the first time KoraFor confirms full-time.
+                // Start a 5-minute grace period the first time KoraFor confirms full-time.
                 // Keep the match live (and its player visible) during this period.
                 if ($isFinished && !$match->ended_at) {
                     $match->ended_at = now();
                 }
 
                 $gracePeriodPassed = $match->ended_at
-                    && $match->ended_at->copy()->addMinutes(8)->lte(now());
+                    && $match->ended_at->copy()->addMinutes(5)->lte(now());
 
                 if ($match->ended_at && $gracePeriodPassed) {
                     $match->status = 'finished';
+                    // Remove the embedded player as soon as the five-minute grace period ends.
+                    $match->stream_url = null;
                 } elseif ($isFinished || $match->ended_at) {
                     $match->status = 'live';
                 } elseif (
