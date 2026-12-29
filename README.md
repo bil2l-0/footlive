@@ -17,7 +17,7 @@ FootLive is an Arabic-first, right-to-left football fixtures and live-match webs
 - Scores and match status are refreshed on each successful KoraFor update.
 - Match-level statistics are cached for 15 minutes to reduce repeated provider requests.
 - Match pages and the homepage render the stored provider score without writing to the database during visitor requests.
-- A match is marked finished after KoraFor confirms full-time and the three-minute player grace period expires. Extra-time and penalty status values are treated as active match states until the provider confirms completion.
+- A match is marked finished after KoraFor confirms full-time and the three-minute player grace period expires. Extra-time and an ongoing penalty shootout are treated as active match states; final after-extra-time/after-penalties statuses can finish normally.
 
 ## Admin security
 
