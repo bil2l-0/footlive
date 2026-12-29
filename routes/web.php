@@ -12,6 +12,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Admin\MatchGameController;
 use App\Http\Controllers\Admin\PendingMatchController;
 use App\Http\Controllers\CompetitionListController;
+use App\Http\Controllers\SystemPagesController;
 
 
 // Serve uploaded public files even when the hosting platform has not created
@@ -113,6 +114,9 @@ Route::get('/', function (Request $request) {
     return view('home', compact('matches', 'day'));
 })->name('home');
 
+// تقويم المباريات
+Route::get('/calendar', [SystemPagesController::class, 'calendar'])->name('calendar');
+
 // صفحة البطولات
 Route::get('/competitions', [CompetitionListController::class, 'index'])
     ->name('competitions.index');
@@ -125,6 +129,9 @@ Route::get('/competition/{competition}', [CompetitionPageController::class, 'sho
 Route::get('/match/{match}', [MatchPageController::class, 'show'])
     ->name('match.show');
 
+// مركز المباراة المتقدم (يعيد استخدام صفحة المباراة وبياناتها الحالية)
+Route::get('/match/{match}/center', [MatchPageController::class, 'show'])->name('match.center');
+
 // رابط المشاهدة الخاص بـ FootLive
 Route::get('/watch/{match}', [MatchPageController::class, 'show'])
     ->name('match.watch');
@@ -134,6 +141,9 @@ Route::prefix('admin')
     ->name('admin.')
     ->middleware('admin')
     ->group(function () {
+
+        // لوحة مراقبة النظام
+        Route::get('/monitor', [SystemPagesController::class, 'monitor'])->name('monitor');
 
         // إدارة المباريات العادية
         Route::resource('matches', MatchGameController::class);
