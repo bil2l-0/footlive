@@ -1104,7 +1104,22 @@
 .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .mp-pl-avatar { grid-column: 1; }
 .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .mp-num { grid-column: 2; }
 .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .nm { grid-column: 3; text-align: left; justify-content: flex-start; }
-.mp-lineups .mp-subs .pm-replaced { width: auto; max-width: 100%; margin: 0; }
+.mp-lineups .mp-subs .pm-replaced {
+    display: inline-flex;
+    flex: 0 1 auto;
+    flex-basis: auto;
+    width: fit-content;
+    max-width: min(100%, 220px);
+    align-self: flex-start;
+    white-space: normal;
+    margin: 3px 0 0;
+    box-sizing: border-box;
+}
+/* Keep the red "replaced player / minute" label compact under the player's name. */
+.mp-lineups .mp-subs .mp-pl .nm .pm-replaced {
+    flex: 0 1 auto !important;
+    flex-basis: auto !important;
+}
 /* Desktop pitch is horizontal with home on the right: put each team on its own side, crest at the outer edge. */
 .mp-event-team.away .mp-event-team-head {
     flex-direction: row-reverse !important;
