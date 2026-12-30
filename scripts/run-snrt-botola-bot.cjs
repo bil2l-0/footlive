@@ -115,12 +115,6 @@ async function collectSnrtArticles(page) {
             found.set(u.href, {url:u.href, text:(a.innerText || '').trim() + ' ' + context});
         }
         // Some SNRT live pages expose the current live article in a direct watch link.
-        for (const a of document.querySelectorAll('a[href*="/ar/live/"]')) {
-            try {
-                const u = new URL(a.href, location.href);
-                if (u.hostname === 'snrtnews.com') found.set(u.href, {url:u.href, text:(document.body?.innerText || '').slice(0,2500)});
-            } catch {}
-        }
         return [...found.values()];
     });
 }
@@ -158,7 +152,7 @@ async function extractOfficialPlayer(page, articleUrl) {
                 const u = new URL(value, articleUrl);
                 if (u.protocol !== 'https:') continue;
                 if (/\.m3u8(?:$|[?#])/i.test(u.href) && isOfficialHost(u.hostname)) addHls(u.href);
-                const youtube = canonicalYoutube(u.href);
+                const youtube = canonicalYoutubeEmbed(u.href, articleUrl);
                 if (youtube) return youtube;
                 if (isOfficialHost(u.hostname) && (
                     u.hostname.endsWith('snrtnews.com') || u.hostname.endsWith('snrt.ma') || u.hostname.endsWith('snrtlive.ma')
