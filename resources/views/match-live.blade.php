@@ -199,24 +199,19 @@
         || str_contains($competitionName, 'الدوري الوطني الاحترافي')
         || str_contains($competitionName, 'البطولة الاحترافية');
 
-    $initialSavedStreamUrl = $isBotolaPro
-        ? 'https://www.youtube.com/embed/live_stream?channel=UCRN5ho3UGhUi7ZCBe2G2f2w'
-        : trim((string) ($match->stream_url ?? ''));
+    // Botola Pro uses only the EasyBroadcast event embedded by SNRT Live Arryadia.
+    // No YouTube or Clean Player fallback is permitted for Moroccan league fixtures.
+    $initialSavedStreamUrl = trim((string) ($match->stream_url ?? ''));
     $savedStreamHost = strtolower((string) parse_url($initialSavedStreamUrl, PHP_URL_HOST));
-    $isOfficialSnrtStream = $savedStreamHost === 'snrtnews.com'
-        || str_ends_with($savedStreamHost, '.snrtnews.com')
-        || $savedStreamHost === 'snrt.ma'
-        || str_ends_with($savedStreamHost, '.snrt.ma')
-        || $savedStreamHost === 'snrtlive.ma'
-        || str_ends_with($savedStreamHost, '.snrtlive.ma')
-        || $savedStreamHost === 'youtube.com'
-        || str_ends_with($savedStreamHost, '.youtube.com')
-        || $savedStreamHost === 'youtube-nocookie.com'
-        || str_ends_with($savedStreamHost, '.youtube-nocookie.com');
+    $savedStreamPath = (string) parse_url($initialSavedStreamUrl, PHP_URL_PATH);
+    $isOfficialSnrtStream = $savedStreamHost === 'snrt.player.easybroadcast.io'
+        && preg_match('#^/events/[A-Za-z0-9_-]+/?$#', $savedStreamPath);
 
-    // Botola Pro must use an official Arryadia/SNRT player, never a legacy Clean Player URL.
+    $botolaStreamWindow = $match->starts_at
+        && $match->starts_at->gte(now()->subHours(4))
+        && $match->starts_at->lte(now()->addMinutes(20));
     $hasStream = $isBotolaPro
-        ? ($isOfficialSnrtStream && !empty($initialSavedStreamUrl))
+        ? ($isOfficialSnrtStream && $botolaStreamWindow)
         : !empty($match->stream_url);
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isScheduled = in_array($status, $scheduledStatuses, true);
@@ -1163,7 +1158,7 @@
     {{-- PLAYER: embed streams are present in the initial HTML; HLS/media use the player script. --}}
     @if($showPlayer)
         @php
-            $initialStreamUrl = $isBotolaPro && !$isOfficialSnrtStream
+            $initialStreamUrl = $isBotolaPro && (!$isOfficialSnrtStream || !$botolaStreamWindow)
                 ? ''
                 : $initialSavedStreamUrl;
             $initialStreamIsFile = (bool) preg_match('/\\.(m3u8|mp4|webm|ogg)(?:$|[?#])/i', $initialStreamUrl);
