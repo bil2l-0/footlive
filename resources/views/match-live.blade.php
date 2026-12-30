@@ -199,7 +199,9 @@
         || str_contains($competitionName, 'الدوري الوطني الاحترافي')
         || str_contains($competitionName, 'البطولة الاحترافية');
 
-    $initialSavedStreamUrl = trim((string) ($match->stream_url ?? ''));
+    $initialSavedStreamUrl = $isBotolaPro
+        ? 'https://www.youtube.com/embed/live_stream?channel=UCRN5ho3UGhUi7ZCBe2G2f2w'
+        : trim((string) ($match->stream_url ?? ''));
     $savedStreamHost = strtolower((string) parse_url($initialSavedStreamUrl, PHP_URL_HOST));
     $isOfficialSnrtStream = $savedStreamHost === 'snrtnews.com'
         || str_ends_with($savedStreamHost, '.snrtnews.com')
