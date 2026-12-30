@@ -1,0 +1,261 @@
+'use strict';
+
+const BASE_URL = 'https://footlive.ethiodeploy.xyz';
+const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
+const LIVE_URL = 'https://snrtnews.com/ar/live';
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function normalize(value) {
+    return String(value || '').toLowerCase().normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+        .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ـ/g, '')
+        .replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+const ALIASES = {
+    'wydadcasablanca': ['wac', 'wydad', 'الوداد', 'الودادالرياضي'],
+    'rajacasablanca': ['rca', 'raja', 'الرجاء', 'الرجاءالرياضي'],
+    'asfar': ['far', 'far rabat', 'الجيش', 'الجيشالملكي'],
+    'renaissancesportivedeberkane': ['rsb', 'berkane', 'نهضةبركان'],
+    'hassaniaagadir': ['husa', 'agadir', 'حسنيةاكادير'],
+    'difaaeljadida': ['dhj', 'eljadida', 'الدفاعالحسنيالجديدي'],
+    'maghrebfes': ['mas', 'المغربالفاسي'],
+    'codmeknes': ['codm', 'المكناسي', 'الناديالمكناسي'],
+    'ittihadtanger': ['irt', 'tanger', 'اتحادطنجة'],
+    'fus rabat': ['fus', 'الفتح', 'الفتحالرباطي'],
+    'kawkabmarrakech': ['kacm', 'الكوكبالمراكشي'],
+    'uniontouarga': ['uts', 'الاتحادالتواركي', 'الاتحادالتوركي'],
+    'renaissancezemamra': ['rcaz', 'نهضةالزمامرة'],
+    'moghrebtetouan': ['mat', 'المغربالتطواني'],
+    'widadtemara': ['wst', 'ودادتمارة'],
+    'amaltiznit': ['usatz', 'us at', 'أملتيزنيت', 'اتحاداملتيزنيت'],
+    'olympicsafi': ['ocs', 'اولمبيكاسفي', 'أولمبيكآسفي'],
+    'chababmohammedia': ['sccm', 'شبابالمحمدية'],
+    'mouloudiaoujda': ['mco', 'مولوديةوجدة'],
+    'olympicdcheira': ['od', 'أولمبيكالدشيرة'],
+    'kac kenitra': ['kac', 'الناديالقنيطري']
+};
+
+const aliasGroups = Object.entries(ALIASES).map(([key, values]) =>
+    [normalize(key), ...values.map(normalize)].filter(Boolean)
+);
+
+function teamVariants(name) {
+    const n = normalize(name);
+    const group = aliasGroups.find(items => items.includes(n) || items.some(x => x.length >= 5 && (x.includes(n) || n.includes(x))));
+    return [...new Set([n, ...(group || [])].filter(x => x.length >= 3))];
+}
+
+function teamMatches(name, text) {
+    const variants = teamVariants(name);
+    const target = normalize(text);
+    return variants.some(v => v.length >= 4 ? target.includes(v) : new RegExp('(^|[^\\p{L}\\p{N}])' + v + '([^\\p{L}\\p{N}]|$)', 'u').test(String(text || '').toLowerCase()));
+}
+
+function isOfficialHost(host) {
+    host = String(host || '').toLowerCase();
+    return host === 'snrtnews.com' || host.endsWith('.snrtnews.com')
+        || host === 'snrt.ma' || host.endsWith('.snrt.ma')
+        || host === 'snrtlive.ma' || host.endsWith('.snrtlive.ma')
+        || host === 'youtube.com' || host.endsWith('.youtube.com')
+        || host === 'youtube-nocookie.com' || host.endsWith('.youtube-nocookie.com');
+}
+
+function canonicalYoutubeEmbed(raw, base) {
+    try {
+        const u = new URL(raw, base);
+        const host = u.hostname.toLowerCase();
+        if (host === 'youtu.be') return 'https://www.youtube.com/embed/' + u.pathname.split('/').filter(Boolean)[0];
+        if (host.endsWith('youtube.com') || host.endsWith('youtube-nocookie.com')) {
+            if (u.pathname.startsWith('/embed/')) return u.href;
+            const id = u.searchParams.get('v');
+            if (id) return 'https://www.youtube.com/embed/' + id;
+            const liveId = u.pathname.match(/^\/live\/([^/]+)/)?.[1];
+            if (liveId) return 'https://www.youtube.com/embed/' + liveId;
+        }
+    } catch {}
+    return null;
+}
+
+async function api(path, options = {}) {
+    const response = await fetch(BASE_URL + path, {
+        ...options,
+        headers: {
+            Authorization: 'Bearer ' + TOKEN,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            ...(options.headers || {})
+        },
+        signal: AbortSignal.timeout(45000)
+    });
+    const raw = await response.text();
+    let data;
+    try { data = JSON.parse(raw); }
+    catch { throw new Error(path + ' returned invalid JSON (HTTP ' + response.status + '): ' + raw.slice(0, 250)); }
+    if (!response.ok) throw new Error(path + ' returned HTTP ' + response.status + ': ' + (data.message || 'unknown error'));
+    return data;
+}
+
+async function collectSnrtArticles(page) {
+    await page.goto(LIVE_URL, {waitUntil:'domcontentloaded', timeout:60000});
+    await sleep(2500);
+    return page.evaluate(() => {
+        const found = new Map();
+        for (const a of document.querySelectorAll('a[href]')) {
+            let u;
+            try { u = new URL(a.href, location.href); } catch { continue; }
+            if (u.hostname !== 'snrtnews.com' || !/^\/ar\/live\/[^/]+/.test(u.pathname)) continue;
+            let node = a;
+            let context = '';
+            for (let i = 0; i < 5 && node; i++, node = node.parentElement) {
+                const value = (node.innerText || '').trim();
+                if (value.length > context.length && value.length < 1600) context = value;
+            }
+            found.set(u.href, {url:u.href, text:(a.innerText || '').trim() + ' ' + context});
+        }
+        // Some SNRT live pages expose the current live article in a direct watch link.
+        for (const a of document.querySelectorAll('a[href*="/ar/live/"]')) {
+            try {
+                const u = new URL(a.href, location.href);
+                if (u.hostname === 'snrtnews.com') found.set(u.href, {url:u.href, text:(document.body?.innerText || '').slice(0,2500)});
+            } catch {}
+        }
+        return [...found.values()];
+    });
+}
+
+async function extractOfficialPlayer(page, articleUrl) {
+    const hls = new Set();
+    const addHls = raw => {
+        try {
+            const u = new URL(raw);
+            if (u.protocol === 'https:' && isOfficialHost(u.hostname) && /\.m3u8(?:$|[?#])/i.test(u.href)) hls.add(u.href);
+        } catch {}
+    };
+    const onRequest = request => addHls(request.url());
+    page.on('request', onRequest);
+    try {
+        await page.goto(articleUrl, {waitUntil:'domcontentloaded', timeout:60000});
+        await sleep(3500);
+        const media = await page.evaluate(() => {
+            const values = [];
+            for (const el of document.querySelectorAll('iframe, video, source')) {
+                for (const attr of ['src','data-src','data-url','data-href']) {
+                    const value = el.getAttribute(attr);
+                    if (value) values.push(value);
+                }
+            }
+            for (const script of document.querySelectorAll('script')) {
+                const body = script.textContent || '';
+                const matches = body.match(/https?:[^"'\\s<>]+(?:m3u8|youtube\.com\/embed\/[^"'\\s<>]+)/gi) || [];
+                values.push(...matches);
+            }
+            return values;
+        });
+        for (const value of media) {
+            try {
+                const u = new URL(value, articleUrl);
+                if (u.protocol !== 'https:') continue;
+                if (/\.m3u8(?:$|[?#])/i.test(u.href) && isOfficialHost(u.hostname)) addHls(u.href);
+                const youtube = canonicalYoutube(u.href);
+                if (youtube) return youtube;
+                if (isOfficialHost(u.hostname) && (
+                    u.hostname.endsWith('snrtnews.com') || u.hostname.endsWith('snrt.ma') || u.hostname.endsWith('snrtlive.ma')
+                )) {
+                    if (u.pathname.includes('/embed/') || u.pathname.includes('/player/')) return u.href;
+                }
+            } catch {}
+        }
+        if (hls.size) return [...hls][0];
+        return null;
+    } finally {
+        page.off('request', onRequest);
+    }
+}
+
+function canonicalYoutube(raw) {
+    try {
+        const u = new URL(raw);
+        const host = u.hostname.toLowerCase();
+        if (host === 'youtu.be') return 'https://www.youtube.com/embed/' + u.pathname.split('/').filter(Boolean)[0];
+        if (host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtube-nocookie.com' || host.endsWith('.youtube-nocookie.com')) {
+            if (u.pathname.startsWith('/embed/')) return u.href;
+            const id = u.searchParams.get('v') || u.pathname.match(/^\/live\/([^/]+)/)?.[1];
+            if (id) return 'https://www.youtube.com/embed/' + id;
+        }
+    } catch {}
+    return null;
+}
+
+async function main() {
+    if (!TOKEN) throw new Error('Missing FOOTLIVE_BOT_TOKEN.');
+    console.log('SNRT Botola Pro stream bot started. Official SNRTnews only.');
+
+    const {matches = []} = await api('/api/bot/botola-stream-candidates');
+    console.log('Botola Pro FootLive matches in search window: ' + matches.length);
+    if (!matches.length) return;
+
+    const browser = await require('puppeteer').launch({
+        headless:true,
+        args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage']
+    });
+    try {
+        const page = await browser.newPage();
+        page.setDefaultNavigationTimeout(60000);
+        const articles = await collectSnrtArticles(page);
+        console.log('Official SNRT live article links found: ' + articles.length);
+        let saved = 0;
+
+        for (const match of matches) {
+            const label = match.home_team_name + ' vs ' + match.away_team_name;
+            const kickoff = Date.parse(match.starts_at || '');
+            if (!Number.isFinite(kickoff)) continue;
+            const age = Date.now() - kickoff;
+            if (age < -90*60*1000 || age > 4*60*60*1000) continue;
+
+            const possible = articles
+                .filter(article => teamMatches(match.home_team_name, article.text) && teamMatches(match.away_team_name, article.text))
+                .sort((a,b) => a.url.length - b.url.length);
+            if (!possible.length) {
+                console.log('No matching SNRT live article: ' + label);
+                continue;
+            }
+
+            let streamUrl = null;
+            let sourcePage = null;
+            for (const article of possible.slice(0,3)) {
+                streamUrl = await extractOfficialPlayer(page, article.url);
+                if (streamUrl) { sourcePage = article.url; break; }
+            }
+            if (!streamUrl) {
+                console.log('SNRT article found, but no public official embed/HLS URL is exposed yet: ' + label);
+                continue;
+            }
+
+            if (match.stream_url === streamUrl) {
+                console.log('Official SNRT stream already saved: ' + label);
+                continue;
+            }
+
+            const result = await api('/api/bot/save-botola-snrt-stream', {
+                method:'POST',
+                body:JSON.stringify({
+                    match_game_id:match.match_game_id,
+                    stream_url:streamUrl,
+                    source_page_url:sourcePage
+                })
+            });
+            saved++;
+            console.log('SAVED OFFICIAL SNRT STREAM: ' + label + ' -> MatchGame #' + result.match_game_id);
+        }
+        console.log('SNRT Botola cycle complete. Official streams saved: ' + saved);
+    } finally {
+        await browser.close();
+    }
+}
+
+main().catch(error => {
+    console.error(error.stack || error.message);
+    process.exit(1);
+});
