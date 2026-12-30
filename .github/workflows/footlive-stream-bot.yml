@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/run-stream-bot.cjs'
+      - 'scripts/run-snrt-botola-bot.cjs'
       - 'scripts/link-korafor-matches.cjs'
       - 'package.json'
       - '.github/workflows/footlive-stream-bot.yml'
@@ -111,9 +112,14 @@ jobs:
             --header "Accept: application/json" \
             https://footlive.ethiodeploy.xyz/api/bot/run-scheduler
 
-      - name: Sync Clean Player embed links to FootLive
+      - name: Sync Clean Player embed links to FootLive (non-Botola matches only)
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
           CLEAN_PLAYER_BOT_TOKEN: ${{ secrets.CLEAN_PLAYER_BOT_TOKEN }}
           CLEAN_PLAYER_URL: https://clean-player.enzonic.dev
         run: node scripts/run-stream-bot.cjs
+
+      - name: Discover official Arryadia/SNRT streams for Botola Pro
+        env:
+          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+        run: node scripts/run-snrt-botola-bot.cjs
