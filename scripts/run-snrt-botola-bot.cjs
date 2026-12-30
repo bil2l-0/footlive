@@ -14,12 +14,12 @@ function normalize(value) {
 }
 
 const ALIASES = {
-    'wydadcasablanca': ['wac', 'wydad', 'الوداد', 'الودادالرياضي'],
-    'rajacasablanca': ['rca', 'raja', 'الرجاء', 'الرجاءالرياضي'],
-    'asfar': ['far', 'far rabat', 'الجيش', 'الجيشالملكي'],
+    'wydadcasablanca': ['wydadathleticclub', 'wac', 'wydad', 'الوداد', 'الودادالرياضي'],
+    'rajacasablanca': ['rajaclubathletic', 'rca', 'raja', 'الرجاء', 'الرجاءالرياضي'],
+    'asfar': ['association sportiveroyaledesforcesarmees', 'association sportiveroyaledesforcesarmeesroyales', 'far', 'far rabat', 'الجيش', 'الجيشالملكي'],
     'renaissancesportivedeberkane': ['rsb', 'berkane', 'نهضةبركان'],
-    'hassaniaagadir': ['husa', 'agadir', 'حسنيةاكادير'],
-    'difaaeljadida': ['dhj', 'eljadida', 'الدفاعالحسنيالجديدي'],
+    'hassaniaagadir': ['hassaniaunionsportdagadir', 'husa', 'agadir', 'حسنيةاكادير'],
+    'difaaeljadida': ['difaahassanieljadidi', 'dhj', 'eljadida', 'الدفاعالحسنيالجديدي'],
     'maghrebfes': ['mas', 'المغربالفاسي'],
     'codmeknes': ['codm', 'المكناسي', 'الناديالمكناسي'],
     'ittihadtanger': ['irt', 'tanger', 'اتحادطنجة'],
@@ -28,7 +28,7 @@ const ALIASES = {
     'uniontouarga': ['uts', 'الاتحادالتواركي', 'الاتحادالتوركي'],
     'renaissancezemamra': ['rcaz', 'نهضةالزمامرة'],
     'moghrebtetouan': ['mat', 'المغربالتطواني'],
-    'widadtemara': ['wst', 'ودادتمارة'],
+    'widadtemara': ['widadathleticclubtemara', 'wst', 'ودادتمارة'],
     'amaltiznit': ['usatz', 'us at', 'أملتيزنيت', 'اتحاداملتيزنيت'],
     'olympicsafi': ['ocs', 'اولمبيكاسفي', 'أولمبيكآسفي'],
     'chababmohammedia': ['sccm', 'شبابالمحمدية'],
@@ -110,7 +110,10 @@ async function collectSnrtArticles(page) {
             let context = '';
             for (let i = 0; i < 5 && node; i++, node = node.parentElement) {
                 const value = (node.innerText || '').trim();
-                if (value.length > context.length && value.length < 1600) context = value;
+                if (value.length >= 20 && value.length <= 500) {
+                    context = value;
+                    break;
+                }
             }
             found.set(u.href, {url:u.href, text:(a.innerText || '').trim() + ' ' + context});
         }
