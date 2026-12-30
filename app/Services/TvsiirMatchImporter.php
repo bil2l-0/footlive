@@ -214,12 +214,40 @@ class TvsiirMatchImporter
                         ];
 
                         $cardLinksDebug = [];
+                        $candidateValues = [];
+
+                        // Some SirTV pages put the match URL on the card itself
+                        // (data-href/data-url) instead of rendering an <a href>.
+                        foreach (['data-href', 'data-url', 'href'] as $attribute) {
+                            $value = trim($card->getAttribute($attribute));
+                            if ($value !== '') {
+                                $candidateValues[] = ['url' => $value, 'source' => 'card-' . $attribute];
+                            }
+                        }
 
                         foreach ($xpath->query(".//a[@href]", $card) as $candidateLink) {
-                            $candidateUrl = trim($candidateLink->getAttribute('href'));
-                            $cardLinksDebug[] = $candidateUrl;
+                            $value = trim($candidateLink->getAttribute('href'));
+                            if ($value !== '') {
+                                $candidateValues[] = ['url' => $value, 'source' => 'anchor'];
+                            }
+                        }
 
-                            if ($candidateUrl === '') {
+                        // Older SirTV cards sometimes navigate through an onclick handler.
+                        $onclick = trim($card->getAttribute('onclick'));
+                        if ($onclick !== '' && preg_match_all("~['\"]([^'\"]+)['\"]~", $onclick, $onclickMatches)) {
+                            foreach ($onclickMatches[1] as $value) {
+                                if (preg_match('~^(?:https?:)?//|^/~i', $value)) {
+                                    $candidateValues[] = ['url' => $value, 'source' => 'card-onclick'];
+                                }
+                            }
+                        }
+
+                        foreach ($candidateValues as $candidate) {
+                            $candidateUrl = trim($candidate['url']);
+                            $candidateSource = $candidate['source'];
+                            $cardLinksDebug[] = $candidateSource . ':' . $candidateUrl;
+
+                            if ($candidateUrl === '' || str_starts_with($candidateUrl, '#')) {
                                 continue;
                             }
 
@@ -235,14 +263,20 @@ class TvsiirMatchImporter
                             $candidatePath = strtolower($candidateParts['path'] ?? '');
                             $candidateQuery = $candidateParts['query'] ?? '';
 
-                            // Current SirTV cards often link directly to a team-vs-team
-                            // slug (for example /home-team-vs-away-team/) instead of
-                            // /match/... or a ?match=123 query. The card's m-<id>
-                            // attribute is already the stable fixture identity.
                             $candidateIsMatch =
                                 preg_match('~/(?:matches?|game|fixture)(?:/|$)~', $candidatePath)
                                 || preg_match('~[^/]+-vs-[^/]+~i', $candidatePath)
                                 || preg_match('/(?:^|&)(?:m|match|fixture)=\\d+(?:&|$)/', $candidateQuery);
+
+                            // Explicit card-level navigation is authoritative for this
+                            // fixture even when SirTV uses an opaque slug without "-vs-".
+                            if (
+                                str_starts_with($candidateSource, 'card-')
+                                && $candidatePath !== ''
+                                && $candidatePath !== '/'
+                            ) {
+                                $candidateIsMatch = true;
+                            }
 
                             if (
                                 (
@@ -252,10 +286,27 @@ class TvsiirMatchImporter
                                 && $candidateScheme === 'https'
                                 && $candidateIsMatch
                             ) {
-                                $link = $candidateLink;
+                                $link = $candidateSource === 'anchor'
+                                    ? ($candidateLink ?? null)
+                                    : null;
                                 $sourceUrl = $candidateUrl;
+
+                                // The importer only needs the href/title interface below.
+                                if (!$link) {
+                                    $link = new \stdClass();
+                                    $link->title = '';
+                                    $link->getAttribute = null;
+                                }
                                 break;
                             }
+                        }
+
+                        if ($sourceUrl && !$link) {
+                            // Use a lightweight DOM element so downstream title handling
+                            // remains compatible with the normal anchor path.
+                            $link = $dom->createElement('a');
+                            $link->setAttribute('href', $sourceUrl);
+                            $link->setAttribute('title', '');
                         }
 
                         if (!$link || !$sourceUrl) {
