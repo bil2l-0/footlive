@@ -34,6 +34,11 @@ class Competition extends Model
             return 'Coupe de France';
         }
 
+        // Same for the Egypt Cup, saved earlier as "كأس مصر – دور الـ".
+        if (mb_stripos($sourceName, 'كأس مصر') !== false || mb_stripos($sourceName, 'كاس مصر') !== false) {
+            return 'Egypt Cup';
+        }
+
         return $sourceName;
     }
 
@@ -120,6 +125,11 @@ class Competition extends Model
      */
     public function getEmblemAttribute(): ?string
     {
+        // Domestic cup: show the flag, even on old rows saved as "international" with no country.
+        if ($this->name === 'Egypt Cup') {
+            return ($this->attributes['country_flag'] ?? null) ?: 'https://flagcdn.com/w80/eg.png';
+        }
+
         $name = trim((string) ($this->attributes['name'] ?? ''));
         $key = Str::lower(preg_replace('/[^a-z0-9]/i', '', Str::ascii(Str::before($name, ' - '))));
         $country = Str::lower(trim((string) ($this->attributes['country'] ?? '')));

@@ -62,21 +62,21 @@ html.light .sw i{background:#94a3b8}html.light .sw i::after{inset-inline-end:aut
 .mc-head{gap:8px;padding:9px 12px;min-width:0}
 .mc-comp{flex:1;min-width:0;gap:7px;font-size:13px;line-height:1.25}
 .mc-comp>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mc-comp>span:first-child{width:30px!important;height:30px!important;padding:4px!important}
+.mc-comp>span:first-child:not(:only-child){width:30px!important;height:30px!important;padding:4px!important}
 .mc-comp>span:first-child img{width:100%;height:100%}
 .mc-head>.badge{flex:0 0 auto;max-width:48%;padding:3px 8px;font-size:10px;line-height:1.3;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mc-head>.badge.live::before{width:6px;height:6px;flex:0 0 6px}
 @media(max-width:650px){
  .mc-head{padding:7px 9px;gap:6px}
  .mc-comp{font-size:11px;gap:5px}
- .mc-comp>span:first-child{width:25px!important;height:25px!important;padding:3px!important}
+ .mc-comp>span:first-child:not(:only-child){width:25px!important;height:25px!important;padding:3px!important}
  .mc-head>.badge{font-size:9px;padding:3px 6px;max-width:52%}
 }
 /* تكبير خفيف لإطار البطولة والحالة على الحاسوب فقط */
 @media(min-width:651px){
  .mc-head{padding:11px 16px}
  .mc-comp{font-size:15px;gap:8px}
- .mc-comp>span:first-child{width:34px!important;height:34px!important;padding:4px!important}
+ .mc-comp>span:first-child:not(:only-child){width:34px!important;height:34px!important;padding:4px!important}
  .mc-head>.badge{font-size:14px;padding:6px 13px;min-height:32px}
 }
 
