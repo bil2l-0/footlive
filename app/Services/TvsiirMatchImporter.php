@@ -208,6 +208,8 @@ class TvsiirMatchImporter
                         $link = null;
                         $sourceUrl = null;
                         $allowedHosts = [
+                            'tv-siir.live',
+                            'www.tv-siir.live',
                             'tvsiir.co',
                             'www.tvsiir.co',
                             'tvsiir.live',
