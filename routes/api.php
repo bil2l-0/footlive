@@ -89,7 +89,7 @@ Route::get('/bot/stream-candidates', function (
     }
 
     $matches = MatchGame::query()
-        ->with(['homeTeam', 'awayTeam'])
+        ->with(['competition', 'homeTeam', 'awayTeam'])
         // Re-check every active fixture, including matches that already have a
         // Clean Player URL. Existing embed links can point to an old fixture ID
         // or an obsolete route, so the bot must refresh them from ready-streams.
@@ -119,6 +119,7 @@ Route::get('/bot/stream-candidates', function (
         'matches' => $matches->map(function ($match) {
             return [
                 'match_game_id' => $match->id,
+                'competition_name' => $match->competition?->name,
                 'home_team_name' => $match->homeTeam?->name,
                 'away_team_name' => $match->awayTeam?->name,
                 'home_team_logo' => $match->homeTeam?->logo,
@@ -321,6 +322,36 @@ Route::get('/bot/korafor-candidates', function (Request $request) use ($authenti
             'korafor_match_id' => $match->korafor_match_id,
         ])->values(),
     ]);
+});
+
+// Remove legacy Clean Player URLs from Botola Pro fixtures before official SNRT lookup.
+Route::post('/bot/clear-botola-clean-player-streams', function (Request $request) use ($authenticateBot) {
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $matches = MatchGame::query()
+        ->whereHas('competition', function ($competition) {
+            $competition->where(function ($names) {
+                $names->where('name', 'like', '%Botola Pro%')
+                    ->orWhere('name', 'like', '%الدوري الوطني الاحترافي%')
+                    ->orWhere('name', 'like', '%البطولة الاحترافية%');
+            });
+        })
+        ->whereNotNull('stream_url')
+        ->get();
+
+    $cleared = 0;
+    foreach ($matches as $match) {
+        $host = strtolower((string) parse_url($match->stream_url, PHP_URL_HOST));
+        if ($host === 'clean-player.enzonic.dev' || str_ends_with($host, '.clean-player.enzonic.dev')) {
+            $match->stream_url = null;
+            $match->save();
+            $cleared++;
+        }
+    }
+
+    return response()->json(['status' => 'success', 'cleared' => $cleared]);
 });
 
 // Official SNRT/Arryadia stream candidates: Botola Pro only.
