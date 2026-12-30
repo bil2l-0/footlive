@@ -68,6 +68,7 @@ class TvsiirMatchImporter
             'fallback_team_names' => 0,
             'deleted' => 0,
             'errors' => [],
+            'link_diagnostics' => [],
             'competition_diagnostics' => [],
         ];
 
@@ -305,6 +306,16 @@ class TvsiirMatchImporter
                             $cleanupSafe = false;
                             $result['skipped']++;
                             $result['errors'][] = "{$day} {$externalId}: no valid SirTV match link found.";
+                            $result['link_diagnostics'][] = [
+                                'day' => $day,
+                                'external_id' => $externalId,
+                                'candidate_links' => $cardLinksDebug,
+                                'card_data_href' => $card->getAttribute('data-href'),
+                                'card_data_url' => $card->getAttribute('data-url'),
+                                'card_onclick' => $card->getAttribute('onclick'),
+                                'card_html' => substr($dom->saveHTML($card) ?: '', 0, 3500),
+                            ];
+
                             Log::warning('Tvsiir match link not found in card', [
                                 'day' => $day,
                                 'external_id' => $externalId,
