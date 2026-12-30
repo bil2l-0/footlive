@@ -128,18 +128,25 @@ class UpdateKoraForMatches extends Command
                     $match->status = 'live';
                 }
 
-                // Start a 3-minute grace period the first time KoraFor confirms full-time.
-                // Keep the match live (and its player visible) during this period.
+                // Botola Pro keeps its YouTube player and LIVE status for five minutes
+                // after KoraFor confirms full-time. Other competitions retain the existing 3 minutes.
+                $isBotolaPro = $match->competition && (
+                    str_contains(mb_strtolower((string) $match->competition->name), 'botola pro')
+                    || str_contains((string) $match->competition->name, 'الدوري الوطني الاحترافي')
+                    || str_contains((string) $match->competition->name, 'البطولة الاحترافية')
+                );
+                $finishGraceMinutes = $isBotolaPro ? 5 : 3;
+
                 if ($isFinished && !$match->ended_at) {
                     $match->ended_at = now();
                 }
 
                 $gracePeriodPassed = $match->ended_at
-                    && $match->ended_at->copy()->addMinutes(3)->lte(now());
+                    && $match->ended_at->copy()->addMinutes($finishGraceMinutes)->lte(now());
 
                 if ($match->ended_at && $gracePeriodPassed) {
                     $match->status = 'finished';
-                    // Remove the embedded player as soon as the three-minute grace period ends.
+                    // Remove the embedded player when its competition-specific grace period ends.
                     $match->stream_url = null;
                 } elseif ($isFinished || $match->ended_at) {
                     $match->status = 'live';
