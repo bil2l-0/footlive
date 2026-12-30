@@ -28,7 +28,7 @@ const ALIASES = {
     'uniontouarga': ['uts', 'الاتحادالتواركي', 'الاتحادالتوركي'],
     'renaissancezemamra': ['rcaz', 'نهضةالزمامرة'],
     'moghrebtetouan': ['mat', 'المغربالتطواني'],
-    'widadtemara': ['widadathleticclubtemara', 'wst', 'ودادتمارة'],
+    'widadtemara': ['wydadtemara', 'widadathleticclubtemara', 'wst', 'ودادتمارة'],
     'amaltiznit': ['usatz', 'us at', 'أملتيزنيت', 'اتحاداملتيزنيت'],
     'olympicsafi': ['ocs', 'اولمبيكاسفي', 'أولمبيكآسفي'],
     'chababmohammedia': ['sccm', 'شبابالمحمدية'],
@@ -124,13 +124,19 @@ async function collectSnrtArticles(page) {
 
 async function extractOfficialPlayer(page, articleUrl) {
     const hls = new Set();
+    const youtubeEmbeds = new Set();
     const addHls = raw => {
         try {
             const u = new URL(raw);
             if (u.protocol === 'https:' && isOfficialHost(u.hostname) && /\.m3u8(?:$|[?#])/i.test(u.href)) hls.add(u.href);
         } catch {}
     };
-    const onRequest = request => addHls(request.url());
+    const onRequest = request => {
+        const raw = request.url();
+        addHls(raw);
+        const youtube = canonicalYoutubeEmbed(raw, articleUrl);
+        if (youtube) youtubeEmbeds.add(youtube);
+    };
     page.on('request', onRequest);
     try {
         await page.goto(articleUrl, {waitUntil:'domcontentloaded', timeout:60000});
@@ -164,6 +170,12 @@ async function extractOfficialPlayer(page, articleUrl) {
                 }
             } catch {}
         }
+        // Some SNRT players create the YouTube iframe dynamically; inspect child frames too.
+        for (const frame of page.frames()) {
+            const youtube = canonicalYoutubeEmbed(frame.url(), articleUrl);
+            if (youtube) youtubeEmbeds.add(youtube);
+        }
+        if (youtubeEmbeds.size) return [...youtubeEmbeds][0];
         if (hls.size) return [...hls][0];
         return null;
     } finally {
@@ -187,7 +199,10 @@ function canonicalYoutube(raw) {
 
 async function main() {
     if (!TOKEN) throw new Error('Missing FOOTLIVE_BOT_TOKEN.');
-    console.log('SNRT Botola Pro stream bot started. Official SNRTnews only.');
+    console.log('SNRT Botola Pro stream bot started. Official SNRTnews/Arryadia player only.');
+
+    const cleanup = await api('/api/bot/clear-botola-clean-player-streams', {method:'POST', body:'{}'});
+    console.log('Legacy Clean Player URLs cleared from Botola Pro fixtures: ' + (cleanup.cleared || 0));
 
     const {matches = []} = await api('/api/bot/botola-stream-candidates');
     console.log('Botola Pro FootLive matches in search window: ' + matches.length);
