@@ -354,7 +354,7 @@ Route::post('/bot/clear-botola-clean-player-streams', function (Request $request
     return response()->json(['status' => 'success', 'cleared' => $cleared]);
 });
 
-// Official SNRT/Arryadia EasyBroadcast candidates: Botola Pro only.
+// Official SNRT/Arryadia stream candidates: Botola Pro only.
 Route::get('/bot/botola-stream-candidates', function (Request $request) use ($authenticateBot) {
     if (!$authenticateBot($request)) {
         return response()->json(['message' => 'Unauthorized'], 401);
@@ -392,7 +392,7 @@ Route::get('/bot/botola-stream-candidates', function (Request $request) use ($au
     ]);
 });
 
-// Save only the official Arryadia EasyBroadcast event player for Botola Pro.
+// Save only a stream embedded or published by SNRT/Arryadia for a Botola Pro fixture.
 Route::post('/bot/save-botola-snrt-stream', function (Request $request) use ($authenticateBot) {
     if (!$authenticateBot($request)) {
         return response()->json(['message' => 'Unauthorized'], 401);
@@ -404,15 +404,41 @@ Route::post('/bot/save-botola-snrt-stream', function (Request $request) use ($au
         'source_page_url' => ['required', 'url', 'max:2000'],
     ]);
 
-    $approvedPlayerUrl = 'https://snrt.player.easybroadcast.io/events/73_arryadia_k2tgcj0';
-    if (
-        $data['stream_url'] !== $approvedPlayerUrl
-        || $data['source_page_url'] !== $approvedPlayerUrl
-    ) {
-        return response()->json([
-            'status' => 'error',
-            'message' => 'Only the official SNRT Arryadia EasyBroadcast event player is accepted.',
-        ], 422);
+    $source = parse_url($data['source_page_url']);
+    $sourceHost = strtolower($source['host'] ?? '');
+    $isSnrtArticle = $sourceHost === 'snrtnews.com' || str_ends_with($sourceHost, '.snrtnews.com');
+    if (!$isSnrtArticle || ($source['scheme'] ?? '') !== 'https') {
+        return response()->json(['status' => 'error', 'message' => 'Source page must be an official SNRTnews HTTPS page.'], 422);
+    }
+
+    $stream = parse_url($data['stream_url']);
+    $streamHost = strtolower($stream['host'] ?? '');
+    $streamPath = $stream['path'] ?? '';
+    $officialHost = $streamHost === 'snrtnews.com'
+        || str_ends_with($streamHost, '.snrtnews.com')
+        || $streamHost === 'snrt.ma'
+        || str_ends_with($streamHost, '.snrt.ma')
+        || $streamHost === 'snrtlive.ma'
+        || str_ends_with($streamHost, '.snrtlive.ma')
+        || $streamHost === 'youtube.com'
+        || str_ends_with($streamHost, '.youtube.com')
+        || $streamHost === 'youtube-nocookie.com'
+        || str_ends_with($streamHost, '.youtube-nocookie.com');
+    $isSnrtHost = $streamHost === 'snrtnews.com'
+        || str_ends_with($streamHost, '.snrtnews.com')
+        || $streamHost === 'snrt.ma'
+        || str_ends_with($streamHost, '.snrt.ma')
+        || $streamHost === 'snrtlive.ma'
+        || str_ends_with($streamHost, '.snrtlive.ma');
+    $isOfficialHls = preg_match('/\\.(m3u8|mp4)$/i', $streamPath) && $isSnrtHost;
+    $isOfficialEmbed = $officialHost && (
+        str_contains($streamPath, '/embed/')
+        || str_contains($streamPath, '/player/')
+        || $isOfficialHls
+    );
+
+    if (($stream['scheme'] ?? '') !== 'https' || !$isOfficialEmbed) {
+        return response()->json(['status' => 'error', 'message' => 'Stream URL is not an approved official SNRT/YouTube embed or HLS URL.'], 422);
     }
 
     $match = MatchGame::query()
@@ -427,32 +453,18 @@ Route::post('/bot/save-botola-snrt-stream', function (Request $request) use ($au
         })
         ->firstOrFail();
 
-    if (
-        $match->status === 'finished'
-        || !$match->starts_at
+    if ($match->status === 'finished' || !$match->starts_at
         || $match->starts_at->lt(now()->subHours(4))
-        || $match->starts_at->gt(now()->addHours(36))
-    ) {
-        return response()->json([
-            'status' => 'skipped',
-            'message' => 'Botola fixture is finished or outside the active search window.',
-        ], 409);
+        || $match->starts_at->gt(now()->addHours(36))) {
+        return response()->json(['status' => 'skipped', 'message' => 'Botola fixture is finished or outside the active search window.'], 409);
     }
 
-    $match->stream_url = $approvedPlayerUrl;
-
-    // Mark live only after kickoff; preserve any score already received from KoraFor.
-    if ($match->starts_at->lte(now())) {
-        $match->status = 'live';
-        $match->home_score ??= 0;
-        $match->away_score ??= 0;
-    }
-
+    $match->stream_url = $data['stream_url'];
     $match->save();
 
     return response()->json([
         'status' => 'success',
-        'message' => 'Official Arryadia EasyBroadcast player saved for Botola Pro.',
+        'message' => 'Official SNRT/Arryadia stream saved for Botola Pro.',
         'match_game_id' => $match->id,
         'match_status' => $match->status,
         'stream_saved' => true,
