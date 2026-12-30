@@ -1056,17 +1056,55 @@
 
 /* Team crest at the outer edge, name beside it (home left, away right). */
 .mp-lineups .mp-lu.away .mp-lu-head { flex-direction: row-reverse; }
-/* Substitutes as a plain list: number, photo, name on one line. */
+/* Substitutes: portraits sit at the OUTER edge of each team column,
+   with the player name immediately beside each portrait. */
 .mp-lineups .mp-subs { grid-template-columns: minmax(0, 1fr); }
-.mp-lineups .mp-subs .mp-pl { flex-direction: row; justify-content: flex-start; text-align: left; gap: 8px; min-width: 0; margin: 0; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--mp-line); border-radius: 0; background: none; }
+.mp-lineups .mp-subs .mp-pl {
+    display: grid;
+    grid-template-columns: 38px 28px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    padding: 10px 2px;
+    border: 0;
+    border-bottom: 1px solid var(--mp-line);
+    border-radius: 0;
+    background: none;
+}
 .mp-lineups .mp-subs .mp-pl:last-child { border-bottom: 0; }
-.mp-lineups .mp-subs .mp-num { flex: none; background: none; border: 0; color: var(--mp-mute); }
-.mp-lineups .mp-subs .mp-pl .nm { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; }
-/* Away-team bench mirrors the home team: portrait at the outer right edge, name beside it. */
-.mp-lineups .mp-lu.away .mp-subs .mp-pl { flex-direction: row-reverse; text-align: right; }
-.mp-lineups .mp-lu.away .mp-subs .mp-pl .nm { justify-content: flex-end; text-align: right; }
-
-.mp-lineups .mp-subs .pm-replaced { width: auto; max-width: 100%; margin: 0; flex-basis: auto; }
+.mp-lineups .mp-subs .mp-pl .mp-pl-avatar { grid-column: 1; grid-row: 1; }
+.mp-lineups .mp-subs .mp-pl .mp-num {
+    grid-column: 2; grid-row: 1;
+    min-width: 0; background: none; border: 0; color: var(--mp-mute);
+}
+.mp-lineups .mp-subs .mp-pl .nm {
+    grid-column: 3; grid-row: 1;
+    min-width: 0; justify-content: flex-start; text-align: left;
+}
+/* Away column: name first, then number, portrait at the far-right edge. */
+.mp-lineups .mp-lu.away .mp-subs .mp-pl {
+    grid-template-columns: minmax(0, 1fr) 28px 38px;
+}
+.mp-lineups .mp-lu.away .mp-subs .mp-pl .nm {
+    grid-column: 1; text-align: right; justify-content: flex-end;
+}
+.mp-lineups .mp-lu.away .mp-subs .mp-pl .mp-num { grid-column: 2; }
+.mp-lineups .mp-lu.away .mp-subs .mp-pl .mp-pl-avatar { grid-column: 3; }
+/* In the single-pitch layout the home and away columns are visually swapped. */
+.mp-lineups.subs-only .mp-lu.home .mp-subs .mp-pl {
+    grid-template-columns: minmax(0, 1fr) 28px 38px;
+}
+.mp-lineups.subs-only .mp-lu.home .mp-subs .mp-pl .nm { grid-column: 1; text-align: right; justify-content: flex-end; }
+.mp-lineups.subs-only .mp-lu.home .mp-subs .mp-pl .mp-num { grid-column: 2; }
+.mp-lineups.subs-only .mp-lu.home .mp-subs .mp-pl .mp-pl-avatar { grid-column: 3; }
+.mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl {
+    grid-template-columns: 38px 28px minmax(0, 1fr);
+}
+.mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .mp-pl-avatar { grid-column: 1; }
+.mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .mp-num { grid-column: 2; }
+.mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .nm { grid-column: 3; text-align: left; justify-content: flex-start; }
+.mp-lineups .mp-subs .pm-replaced { width: auto; max-width: 100%; margin: 0; }
 /* Desktop pitch is horizontal with home on the right: put each team on its own side, crest at the outer edge. */
 .mp-event-team.away .mp-event-team-head {
     flex-direction: row-reverse !important;
