@@ -184,6 +184,74 @@ async function matchCleanPlayerFixture(footliveMatch, cleanMatches) {
     return possible[0];
 }
 
+
+async function discoverCleanPlayerMatches() {
+    const discovered = [];
+    const seen = new Set();
+    const now = Date.now();
+
+    for (const day of ['today', 'tomorrow']) {
+        let schedule;
+        try {
+            const response = await fetch(CLEAN_PLAYER_URL + '/api/matches?day=' + day, {
+                headers: { Accept: 'application/json' },
+                signal: AbortSignal.timeout(30000)
+            });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            schedule = await response.json();
+        } catch (error) {
+            console.warn('Could not read Clean Player ' + day + ' schedule: ' + error.message);
+            continue;
+        }
+
+        for (const match of (Array.isArray(schedule.matches) ? schedule.matches : [])) {
+            if (!match || !/^m-\\d+$/i.test(match.id || '') || !match.matchUrl || match.status === 'finished') continue;
+            if (seen.has(match.id.toLowerCase())) continue;
+
+            const kickoff = Date.parse(match.startsAt || '');
+            if (!Number.isFinite(kickoff) || kickoff > now + 30 * 60 * 1000 || kickoff < now - 4 * 60 * 60 * 1000) continue;
+            seen.add(match.id.toLowerCase());
+
+            // The public schedule can contain fixtures whose stream has not yet
+            // been discovered. Ask Clean Player to inspect the SirTV player page
+            // instead of waiting for its ready-streams list to populate.
+            if (!match.streamUrl) {
+                try {
+                    const url = CLEAN_PLAYER_URL + '/api/stream?url=' + encodeURIComponent(match.matchUrl);
+                    const response = await fetch(url, {
+                        headers: { Accept: 'application/json' },
+                        signal: AbortSignal.timeout(45000)
+                    });
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    const result = await response.json();
+                    match.streamUrl = result.streamUrl || null;
+                    if (match.streamUrl) {
+                        console.log('Clean Player discovered a stream for ' + match.home + ' vs ' + match.away + ' (' + match.id + ').');
+                    } else {
+                        console.log('Clean Player has no extractable stream yet for ' + match.home + ' vs ' + match.away + ' (' + match.id + ').');
+                    }
+                } catch (error) {
+                    console.warn('Clean Player stream discovery failed for ' + match.home + ' vs ' + match.away + ': ' + error.message);
+                }
+            }
+
+            if (match.streamUrl) {
+                discovered.push({
+                    id: match.id,
+                    home: match.home,
+                    away: match.away,
+                    startsAt: match.startsAt,
+                    status: match.status,
+                    streamUrl: match.streamUrl,
+                    embedUrl: CLEAN_PLAYER_URL + '/embed/' + match.id
+                });
+            }
+        }
+    }
+
+    return discovered;
+}
+
 async function main() {
     if (!FOOTLIVE_TOKEN) throw new Error('Missing FOOTLIVE_BOT_TOKEN secret.');
     if (!CLEAN_PLAYER_TOKEN) throw new Error('Missing CLEAN_PLAYER_BOT_TOKEN secret.');
@@ -199,10 +267,16 @@ async function main() {
     ]);
 
     const footliveMatches = footliveResult.matches || [];
-    const cleanMatches = cleanResult.matches || [];
+    const readyMatches = cleanResult.matches || [];
+    const discoveredMatches = await discoverCleanPlayerMatches();
+    const cleanById = new Map();
+    for (const match of [...readyMatches, ...discoveredMatches]) {
+        if (match && match.id) cleanById.set(String(match.id).toLowerCase(), match);
+    }
+    const cleanMatches = [...cleanById.values()];
 
     console.log('FootLive matches awaiting Clean Player links: ' + footliveMatches.length);
-    console.log('Clean Player matches with ready players: ' + cleanMatches.length);
+    console.log('Clean Player matches with ready or newly discovered players: ' + cleanMatches.length);
 
     let savedCount = 0;
     for (const match of footliveMatches) {
