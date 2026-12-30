@@ -1,7 +1,7 @@
 const puppeteer = require('puppeteer');
 
 const BASE_URL = 'https://footlive.ethiodeploy.xyz';
-const LIST_URLS = ['https://tvsiiir.co/today-matches/', 'https://tvsiiir.co/tomorrow-matches/'];
+const LIST_URLS = ['https://tv-siir.live/today-matches/', 'https://tv-siir.live/tomorrow-matches/', 'https://tvsiiir.co/today-matches/', 'https://tvsiiir.co/tomorrow-matches/'];
 const LIST_URL = LIST_URLS[0];
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
 
