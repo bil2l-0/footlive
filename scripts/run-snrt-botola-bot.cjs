@@ -1,22 +1,23 @@
 'use strict';
 
-// Botola Pro uses the official SNRT Arryadia EasyBroadcast event player.
-// This is the same player URL that can be embedded directly in FootLive.
-// Other competitions are excluded from this bot and remain on Clean Player.
+// Botola Pro uses the official Arryadia TV live channel directly in the FootLive
+// match page. This task only removes legacy Clean Player URLs from Botola rows;
+// all other competitions continue to use the regular Clean Player linker.
 
 const BASE_URL = 'https://footlive.ethiodeploy.xyz';
 const TOKEN = process.env.FOOTLIVE_BOT_TOKEN;
-const ARRYADIA_PLAYER_URL = 'https://snrt.player.easybroadcast.io/events/73_arryadia_k2tgcj0';
 
-async function api(path, method = 'GET', body) {
-    const response = await fetch(BASE_URL + path, {
-        method,
+async function main() {
+    if (!TOKEN) throw new Error('Missing FOOTLIVE_BOT_TOKEN.');
+
+    const response = await fetch(BASE_URL + '/api/bot/clear-botola-clean-player-streams', {
+        method: 'POST',
         headers: {
             Authorization: 'Bearer ' + TOKEN,
             Accept: 'application/json',
-            ...(body ? { 'Content-Type': 'application/json' } : {})
+            'Content-Type': 'application/json'
         },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        body: '{}',
         signal: AbortSignal.timeout(45000)
     });
 
@@ -25,58 +26,16 @@ async function api(path, method = 'GET', body) {
     try {
         data = JSON.parse(raw);
     } catch {
-        throw new Error(path + ' returned invalid JSON (HTTP ' + response.status + '): ' + raw.slice(0, 250));
+        throw new Error('Botola cleanup returned invalid JSON (HTTP ' + response.status + '): ' + raw.slice(0, 250));
     }
 
     if (!response.ok) {
-        throw new Error(path + ' returned HTTP ' + response.status + ': ' + (data.message || 'unknown error'));
-    }
-    return data;
-}
-
-async function main() {
-    if (!TOKEN) throw new Error('Missing FOOTLIVE_BOT_TOKEN.');
-
-    const cleanup = await api('/api/bot/clear-botola-clean-player-streams', 'POST', {});
-    console.log('Legacy Clean Player URLs cleared from Botola fixtures: ' + (cleanup.cleared || 0));
-
-    const result = await api('/api/bot/botola-stream-candidates');
-    const matches = Array.isArray(result.matches) ? result.matches : [];
-    console.log('Botola Pro candidates: ' + matches.length);
-
-    let saved = 0;
-    let unchanged = 0;
-    let failed = 0;
-
-    for (const match of matches) {
-        if (match.stream_url === ARRYADIA_PLAYER_URL) {
-            unchanged++;
-            continue;
-        }
-
-        try {
-            const response = await api('/api/bot/save-botola-snrt-stream', 'POST', {
-                match_game_id: match.match_game_id,
-                stream_url: ARRYADIA_PLAYER_URL,
-                source_page_url: ARRYADIA_PLAYER_URL
-            });
-            if (response.stream_saved) saved++;
-            console.log(
-                'Saved Arryadia player for match #' + match.match_game_id +
-                ' (' + match.home_team_name + ' vs ' + match.away_team_name +
-                '), status=' + response.match_status
-            );
-        } catch (error) {
-            failed++;
-            console.error('Could not save Arryadia player for match #' + match.match_game_id + ': ' + error.message);
-        }
+        throw new Error('Botola cleanup returned HTTP ' + response.status + ': ' + (data.message || 'unknown error'));
     }
 
-    console.log('Official Arryadia EasyBroadcast player: ' + ARRYADIA_PLAYER_URL);
-    console.log('Saved: ' + saved + ' | Already correct: ' + unchanged + ' | Failed: ' + failed);
+    console.log('Botola Pro player source: official Arryadia TV live channel.');
+    console.log('Legacy Clean Player URLs cleared from Botola Pro fixtures: ' + (data.cleared || 0));
     console.log('Other competitions remain assigned to Clean Player.');
-
-    if (failed > 0) process.exitCode = 1;
 }
 
 main().catch(error => {
