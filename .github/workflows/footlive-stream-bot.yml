@@ -100,7 +100,7 @@ jobs:
       - name: Validate Botola Arryadia source task JavaScript syntax
         run: node --check scripts/run-snrt-botola-bot.cjs
 
-      - name: Save official Arryadia EasyBroadcast player for Botola Pro
+      - name: Set official Arryadia channel source for Botola Pro (clear legacy Clean Player URLs)
         continue-on-error: true
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
