@@ -252,7 +252,7 @@ async function discoverCleanPlayerMatches() {
     return discovered;
 }
 
-async function main() {
+async function runCycle() {
     if (!FOOTLIVE_TOKEN) throw new Error('Missing FOOTLIVE_BOT_TOKEN secret.');
     if (!CLEAN_PLAYER_TOKEN) throw new Error('Missing CLEAN_PLAYER_BOT_TOKEN secret.');
 
@@ -319,6 +319,30 @@ async function main() {
 
     await updateMatchStatuses();
     console.log('Bot cycle completed. Clean Player links saved: ' + savedCount);
+
+    // Return true while a non-Botola fixture is within its final 10 minutes
+    // before kickoff, so this workflow can perform an extra two-minute poll.
+    const now = Date.now();
+    return footliveMatches.some(match => {
+        const name = normalizeText(match.competition_name || '');
+        const isBotola = name.includes('botolapro')
+            || name.includes(normalizeText('الدوري الوطني الاحترافي'))
+            || name.includes(normalizeText('البطولة الاحترافية'));
+        const kickoff = Date.parse(match.starts_at || '');
+        return !isBotola && Number.isFinite(kickoff)
+            && kickoff > now && kickoff - now <= 10 * 60 * 1000;
+    });
+}
+
+async function main() {
+    let cycle = 1;
+    let pollAgain = await runCycle();
+    while (pollAgain && cycle < 5) {
+        console.log('A Clean Player match is within 10 minutes of kickoff. Rechecking in 2 minutes.');
+        await new Promise(resolve => setTimeout(resolve, 2 * 60 * 1000));
+        cycle++;
+        pollAgain = await runCycle();
+    }
 }
 
 main().catch(error => {
