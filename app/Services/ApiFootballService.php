@@ -854,6 +854,13 @@ class ApiFootballService
                 'type' => 'domestic',
             ],
             [
+                // Not "كأس السوبر المصري" or "كأس عاصمة مصر": those are other cups.
+                'contains' => ['كأس مصر', 'كاس مصر'],
+                'name' => 'Egypt Cup',
+                'country' => 'Egypt',
+                'type' => 'domestic',
+            ],
+            [
                 'contains' => ['الدوري الجزائري', 'الرابطة المحترفة الجزائرية'],
                 'name' => 'Algerian Ligue 1',
                 'country' => 'Algeria',
