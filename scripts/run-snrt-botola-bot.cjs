@@ -105,7 +105,7 @@ async function collectSnrtArticles(page) {
         for (const a of document.querySelectorAll('a[href]')) {
             let u;
             try { u = new URL(a.href, location.href); } catch { continue; }
-            if (u.hostname !== 'snrtnews.com' || !/^\/ar\/live\/[^/]+/.test(u.pathname)) continue;
+            if (!(u.hostname === 'snrtnews.com' || u.hostname.endsWith('.snrtnews.com')) || !/^\/ar\/live\/[^/]+/.test(u.pathname)) continue;
             let node = a;
             let context = '';
             for (let i = 0; i < 5 && node; i++, node = node.parentElement) {
