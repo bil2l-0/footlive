@@ -1104,34 +1104,34 @@
 .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .mp-pl-avatar { grid-column: 1; }
 .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .mp-num { grid-column: 2; }
 .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .nm { grid-column: 3; text-align: left; justify-content: flex-start; }
+/* Restore the original full-width red substitution label, while keeping it BELOW the player's name. */
 .mp-lineups .mp-subs .pm-replaced {
-    display: inline-flex;
-    flex: 0 1 auto;
-    flex-basis: auto;
-    width: fit-content;
-    max-width: min(100%, 220px);
-    align-self: flex-start;
+    display: flex;
+    flex: 1 1 100%;
+    flex-basis: 100%;
+    width: 100%;
+    max-width: 100%;
+    align-self: stretch;
     white-space: normal;
     margin: 3px 0 0;
     box-sizing: border-box;
 }
-/* Keep the compact red substitution label on a separate line BELOW the player's name. */
 .mp-lineups .mp-subs .mp-pl .nm {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
     gap: 3px;
 }
 .mp-lineups .mp-lu.away .mp-subs .mp-pl .nm,
 .mp-lineups.subs-only .mp-lu.home .mp-subs .mp-pl .nm {
-    align-items: flex-end;
+    align-items: stretch;
     text-align: right;
 }
 .mp-lineups .mp-subs .mp-pl .nm .pm-replaced {
-    display: inline-flex;
-    flex: 0 0 auto !important;
-    flex-basis: auto !important;
-    width: fit-content;
+    display: flex;
+    flex: 1 1 100% !important;
+    flex-basis: 100% !important;
+    width: 100%;
     max-width: 100%;
     margin: 0;
 }
