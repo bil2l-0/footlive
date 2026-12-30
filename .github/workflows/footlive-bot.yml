@@ -1,4 +1,3 @@
-
 name: FootLive Automatic Bot
 
 on:
@@ -19,14 +18,29 @@ jobs:
     steps:
       - name: Import matches from FootLive
         env:
-          BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+          BOT_TOKEN: \${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: |
-          curl --fail-with-body --silent --show-error \
-            --retry 3 \
-            --retry-all-errors \
-            --retry-delay 10 \
+          set -euo pipefail
+
+          # Do not replay this POST on HTTP 503: the importer may already have
+          # saved fixtures and uses 503 only to report a partial import result.
+          HTTP_CODE=$(curl --silent --show-error \
             --max-time 240 \
+            --output /tmp/import-result.json \
+            --write-out "%{http_code}" \
             -X POST \
-            -H "Authorization: Bearer ${BOT_TOKEN}" \
+            -H "Authorization: Bearer \${BOT_TOKEN}" \
             -H "Accept: application/json" \
-            https://footlive.ethiodeploy.xyz/api/bot/import-matches
+            https://footlive.ethiodeploy.xyz/api/bot/import-matches)
+
+          cat /tmp/import-result.json
+
+          if [[ "$HTTP_CODE" == "503" ]] && grep -q '"status":"partial_failure"' /tmp/import-result.json; then
+            echo "::warning::Importer returned a partial result; it was not replayed."
+            exit 0
+          fi
+
+          if [[ "$HTTP_CODE" -lt 200 || "$HTTP_CODE" -ge 300 ]]; then
+            echo "::error::FootLive import API returned HTTP $HTTP_CODE."
+            exit 1
+          fi
