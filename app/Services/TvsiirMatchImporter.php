@@ -309,9 +309,10 @@ class TvsiirMatchImporter
                         }
 
                         if (!$link || !$sourceUrl) {
+                            // Keep the fixture even when SirTV exposes no individual match URL.
+                            // The stream bot can resolve the URL later; cleanup is disabled
+                            // because this source card was only partially verified.
                             $cleanupSafe = false;
-                            $result['skipped']++;
-                            $result['errors'][] = "{$day} {$externalId}: no valid SirTV match link found.";
                             $result['link_diagnostics'][] = [
                                 'day' => $day,
                                 'external_id' => $externalId,
@@ -322,55 +323,48 @@ class TvsiirMatchImporter
                                 'card_html' => substr($dom->saveHTML($card) ?: '', 0, 3500),
                             ];
 
-                            Log::warning('Tvsiir match link not found in card', [
+                            Log::warning('Tvsiir match card has no valid link; importing without source URL', [
                                 'day' => $day,
                                 'external_id' => $externalId,
                                 'candidate_links' => $cardLinksDebug,
-                                'card_data_href' => $card->getAttribute('data-href'),
-                                'card_data_url' => $card->getAttribute('data-url'),
-                                'card_onclick' => $card->getAttribute('onclick'),
+                                'home' => $homeSourceName,
+                                'away' => $awaySourceName,
                             ]);
-                            continue;
                         }
 
-                        if (!preg_match('/^m-\d+$/', $externalId)) {
-                            // The canonical match URL is stable even when SirTV
-                            // omits or changes the card's HTML id attribute.
-                            $externalId = 'url-' . substr(
-                                hash('sha256', strtolower(rtrim($sourceUrl, '/'))),
-                                0,
-                                40
-                            );
-
-                            Log::warning('Tvsiir card has no legacy match ID; using URL identity', [
-                                'external_id' => $externalId,
-                                'source_url' => $sourceUrl,
-                                'day' => $day,
-                            ]);
+                        if (!preg_match('/^m-\\d+$/', $externalId)) {
+                            // URL identity when available; otherwise stable identity from
+                            // kickoff and source team labels so the fixture is not skipped.
+                            $identity = $sourceUrl
+                                ? strtolower(rtrim($sourceUrl, '/'))
+                                : implode('|', [
+                                    $day,
+                                    $startsAt->toIso8601String(),
+                                    mb_strtolower(trim($homeSourceName)),
+                                    mb_strtolower(trim($awaySourceName)),
+                                ]);
+                            $externalId = 'tvsiir-' . substr(hash('sha256', $identity), 0, 40);
                         }
 
                         $seenExternalIds[] = $externalId;
 
-                        $host = strtolower(parse_url($sourceUrl, PHP_URL_HOST) ?? '');
+                        $host = strtolower(parse_url($sourceUrl ?? '', PHP_URL_HOST) ?? '');
 
                         if ($host === 'siiiir.kora-live.app') {
-                       $slugNames = [
-                           'home' => $this->knownTeamNames[$homeSourceName]
-                               ?? $this->formatEnglishName($homeSourceName)
-                               ?? $homeSourceName,
-                   
-                           'away' => $this->knownTeamNames[$awaySourceName]
-                               ?? $this->formatEnglishName($awaySourceName)
-                               ?? $awaySourceName,
-                       ];
-                   } else {
-                       $slugNames = $this->getEnglishTeamNames(
-                           $sourceUrl,
-                           $homeSourceName,
-                           $awaySourceName
-                       );
-                   }
-                   
+                            $slugNames = [
+                                'home' => $this->knownTeamNames[$homeSourceName]
+                                    ?? $this->formatEnglishName($homeSourceName)
+                                    ?? $homeSourceName,
+                                'away' => $this->knownTeamNames[$awaySourceName]
+                                    ?? $this->formatEnglishName($awaySourceName)
+                                    ?? $awaySourceName,
+                            ];
+                        } else {
+                            $slugNames = $sourceUrl
+                                ? $this->getEnglishTeamNames($sourceUrl, $homeSourceName, $awaySourceName)
+                                : null;
+                        }
+
                    if (!$slugNames) {
                        // Keep the fixture in Pending Matches even when the source
                        // URL no longer contains English team slugs. The source
@@ -404,7 +398,7 @@ class TvsiirMatchImporter
                             $card
                         );
 
-                        $sourceTitle = $link->getAttribute('title');
+                        $sourceTitle = $link ? $link->getAttribute('title') : '';
 
                         $competitionSourceName =
                             $this->getCompetitionSourceName($sourceTitle, $sourceUrl);
