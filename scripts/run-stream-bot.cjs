@@ -206,6 +206,15 @@ async function main() {
 
     let savedCount = 0;
     for (const match of footliveMatches) {
+        const competitionName = normalizeText(match.competition_name || '');
+        if (
+            competitionName.includes('botolapro')
+            || competitionName.includes(normalizeText('الدوري الوطني الاحترافي'))
+            || competitionName.includes(normalizeText('البطولة الاحترافية'))
+        ) {
+            console.log('Skipping Botola Pro fixture; it must use the official Arryadia/SNRT player: ' + (match.home_team_name || '?') + ' vs ' + (match.away_team_name || '?'));
+            continue;
+        }
         const label = (match.home_team_name || '?') + ' vs ' + (match.away_team_name || '?');
         try {
             const found = await matchCleanPlayerFixture(match, cleanMatches);
