@@ -97,6 +97,21 @@ jobs:
       # This was previously only available in a manually-dispatched workflow.
       # Run it in the recurring five-minute bot so KoraFor refreshes scores,
       # match status, lineups, events and statistics automatically.
+      - name: Validate official SNRT bot JavaScript syntax
+        run: node --check scripts/run-snrt-botola-bot.cjs
+
+      - name: Discover official Arryadia/SNRT streams for Botola Pro
+        continue-on-error: true
+        env:
+          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+        run: node scripts/run-snrt-botola-bot.cjs
+      - name: Sync Clean Player embed links to FootLive (non-Botola matches only)
+        env:
+          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
+          CLEAN_PLAYER_BOT_TOKEN: ${{ secrets.CLEAN_PLAYER_BOT_TOKEN }}
+          CLEAN_PLAYER_URL: https://clean-player.enzonic.dev
+        run: node scripts/run-stream-bot.cjs
+
       - name: Refresh KoraFor live match data
         continue-on-error: true
         env:
@@ -112,18 +127,3 @@ jobs:
             --header "Accept: application/json" \
             https://footlive.ethiodeploy.xyz/api/bot/run-scheduler
 
-      - name: Sync Clean Player embed links to FootLive (non-Botola matches only)
-        env:
-          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
-          CLEAN_PLAYER_BOT_TOKEN: ${{ secrets.CLEAN_PLAYER_BOT_TOKEN }}
-          CLEAN_PLAYER_URL: https://clean-player.enzonic.dev
-        run: node scripts/run-stream-bot.cjs
-
-      - name: Validate official SNRT bot JavaScript syntax
-        run: node --check scripts/run-snrt-botola-bot.cjs
-
-      - name: Discover official Arryadia/SNRT streams for Botola Pro
-        continue-on-error: true
-        env:
-          FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
-        run: node scripts/run-snrt-botola-bot.cjs
