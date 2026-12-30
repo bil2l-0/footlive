@@ -209,22 +209,22 @@ Route::post('/bot/save-stream', function (
     // Store only the Clean Player embed URL. The SirTV source stays inside Clean Player.
     $match->stream_url = $url;
 
-    // The user wants the match to become LIVE as soon as Clean Player has a ready player,
-    // even if the scheduled kickoff time has not arrived yet.
-    if ($match->status !== 'live') {
+    // Saving a player before kickoff must never mark the fixture LIVE.
+    // It becomes "starting_soon" during the final 20 minutes, then LIVE at kickoff.
+    $now = now();
+    if ($match->starts_at && $match->starts_at->lte($now)) {
         $match->status = 'live';
-        $match->home_score = 0;
-        $match->away_score = 0;
+    } elseif ($match->starts_at && $match->starts_at->lte($now->copy()->addMinutes(20))) {
+        $match->status = 'starting_soon';
     } else {
-        $match->home_score ??= 0;
-        $match->away_score ??= 0;
+        $match->status = 'scheduled';
     }
 
     $match->save();
 
     return response()->json([
         'status' => 'success',
-        'message' => 'Clean Player embed URL saved and match marked live.',
+        'message' => 'Clean Player embed URL saved; match status follows its scheduled kickoff.',
         'match_game_id' => $match->id,
         'match_status' => $match->status,
         'stream_saved' => true,
@@ -257,6 +257,29 @@ Route::post('/bot/update-match-statuses', function (
         $matchQuery->whereNull('sportapi_fixture_id');
     }
 
+    // A match with a ready stream enters starting_soon only in the final
+    // 20 minutes before kickoff. Earlier matches remain scheduled.
+    $upcomingMatches = MatchGame::query()
+        ->whereNotIn('status', ['finished', 'live'])
+        ->whereNull('api_fixture_id')
+        ->whereNotNull('starts_at')
+        ->whereNotNull('stream_url')
+        ->where('starts_at', '>', $now)
+        ->where('starts_at', '<=', $now->copy()->addMinutes(20));
+
+    if (Schema::hasColumn('match_games', 'sportapi_fixture_id')) {
+        $upcomingMatches->whereNull('sportapi_fixture_id');
+    }
+
+    $startingSoon = 0;
+    foreach ($upcomingMatches->get() as $match) {
+        if ($match->status !== 'starting_soon') {
+            $match->status = 'starting_soon';
+            $match->save();
+            $startingSoon++;
+        }
+    }
+
     $matches = $matchQuery->get();
 
     $updated = 0;
@@ -284,6 +307,7 @@ Route::post('/bot/update-match-statuses', function (
     return response()->json([
         'status' => 'success',
         'updated' => $updated,
+        'starting_soon' => $startingSoon,
         'live_matches_with_stream' => $live,
         'auto_finished' => 0,
         'checked_at' => $now->toIso8601String(),
