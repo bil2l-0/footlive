@@ -378,7 +378,8 @@ Route::post('/bot/clear-botola-clean-player-streams', function (Request $request
     $cleared = 0;
     foreach ($matches as $match) {
         $host = strtolower((string) parse_url($match->stream_url, PHP_URL_HOST));
-        if ($host === 'clean-player.enzonic.dev' || str_ends_with($host, '.clean-player.enzonic.dev')) {
+        // Botola is restricted to the official EasyBroadcast player embedded by SNRT Live.
+        if ($host !== 'snrt.player.easybroadcast.io') {
             $match->stream_url = null;
             $match->save();
             $cleared++;
@@ -440,39 +441,20 @@ Route::post('/bot/save-botola-snrt-stream', function (Request $request) use ($au
 
     $source = parse_url($data['source_page_url']);
     $sourceHost = strtolower($source['host'] ?? '');
-    $isSnrtArticle = $sourceHost === 'snrtnews.com' || str_ends_with($sourceHost, '.snrtnews.com');
-    if (!$isSnrtArticle || ($source['scheme'] ?? '') !== 'https') {
-        return response()->json(['status' => 'error', 'message' => 'Source page must be an official SNRTnews HTTPS page.'], 422);
+    $isOfficialArryadiaPage = $sourceHost === 'snrtlive.ma'
+        && ($source['path'] ?? '') === '/fr/arryadia';
+    if (!$isOfficialArryadiaPage || ($source['scheme'] ?? '') !== 'https') {
+        return response()->json(['status' => 'error', 'message' => 'Source page must be the official SNRT Live Arryadia page.'], 422);
     }
 
     $stream = parse_url($data['stream_url']);
     $streamHost = strtolower($stream['host'] ?? '');
     $streamPath = $stream['path'] ?? '';
-    $officialHost = $streamHost === 'snrtnews.com'
-        || str_ends_with($streamHost, '.snrtnews.com')
-        || $streamHost === 'snrt.ma'
-        || str_ends_with($streamHost, '.snrt.ma')
-        || $streamHost === 'snrtlive.ma'
-        || str_ends_with($streamHost, '.snrtlive.ma')
-        || $streamHost === 'youtube.com'
-        || str_ends_with($streamHost, '.youtube.com')
-        || $streamHost === 'youtube-nocookie.com'
-        || str_ends_with($streamHost, '.youtube-nocookie.com');
-    $isSnrtHost = $streamHost === 'snrtnews.com'
-        || str_ends_with($streamHost, '.snrtnews.com')
-        || $streamHost === 'snrt.ma'
-        || str_ends_with($streamHost, '.snrt.ma')
-        || $streamHost === 'snrtlive.ma'
-        || str_ends_with($streamHost, '.snrtlive.ma');
-    $isOfficialHls = preg_match('/\\.(m3u8|mp4)$/i', $streamPath) && $isSnrtHost;
-    $isOfficialEmbed = $officialHost && (
-        str_contains($streamPath, '/embed/')
-        || str_contains($streamPath, '/player/')
-        || $isOfficialHls
-    );
+    $isOfficialEasyBroadcastEmbed = $streamHost === 'snrt.player.easybroadcast.io'
+        && preg_match('#^/events/[A-Za-z0-9_-]+/?$#', $streamPath);
 
-    if (($stream['scheme'] ?? '') !== 'https' || !$isOfficialEmbed) {
-        return response()->json(['status' => 'error', 'message' => 'Stream URL is not an approved official SNRT/YouTube embed or HLS URL.'], 422);
+    if (($stream['scheme'] ?? '') !== 'https' || !$isOfficialEasyBroadcastEmbed) {
+        return response()->json(['status' => 'error', 'message' => 'Stream URL must be the EasyBroadcast event embedded by official SNRT Live Arryadia.'], 422);
     }
 
     $match = MatchGame::query()
@@ -498,7 +480,7 @@ Route::post('/bot/save-botola-snrt-stream', function (Request $request) use ($au
 
     return response()->json([
         'status' => 'success',
-        'message' => 'Official SNRT/Arryadia stream saved for Botola Pro.',
+        'message' => 'Official SNRT Live Arryadia EasyBroadcast player saved for Botola Pro.',
         'match_game_id' => $match->id,
         'match_status' => $match->status,
         'stream_saved' => true,
