@@ -199,20 +199,12 @@
         || str_contains($competitionName, 'الدوري الوطني الاحترافي')
         || str_contains($competitionName, 'البطولة الاحترافية');
 
-    $initialSavedStreamUrl = $isBotolaPro
-        ? 'https://www.youtube.com/embed/live_stream?channel=UCRN5ho3UGhUi7ZCBe2G2f2w'
-        : trim((string) ($match->stream_url ?? ''));
+    // Botola Pro uses only the saved official SNRT Arryadia EasyBroadcast event player.
+    // Never inject a YouTube channel fallback; the bot must save the player URL first.
+    $initialSavedStreamUrl = trim((string) ($match->stream_url ?? ''));
     $savedStreamHost = strtolower((string) parse_url($initialSavedStreamUrl, PHP_URL_HOST));
-    $isOfficialSnrtStream = $savedStreamHost === 'snrtnews.com'
-        || str_ends_with($savedStreamHost, '.snrtnews.com')
-        || $savedStreamHost === 'snrt.ma'
-        || str_ends_with($savedStreamHost, '.snrt.ma')
-        || $savedStreamHost === 'snrtlive.ma'
-        || str_ends_with($savedStreamHost, '.snrtlive.ma')
-        || $savedStreamHost === 'youtube.com'
-        || str_ends_with($savedStreamHost, '.youtube.com')
-        || $savedStreamHost === 'youtube-nocookie.com'
-        || str_ends_with($savedStreamHost, '.youtube-nocookie.com');
+    $isOfficialSnrtStream = $savedStreamHost === 'snrt.player.easybroadcast.io'
+        && parse_url($initialSavedStreamUrl, PHP_URL_PATH) === '/events/73_arryadia_k2tgcj0';
 
     // Botola Pro must use an official Arryadia/SNRT player, never a legacy Clean Player URL.
     $hasStream = $isBotolaPro
