@@ -194,7 +194,28 @@
         || str_contains($koraStatusText, 'finished')
         || str_contains($koraStatusText, 'full time')
         || in_array($koraShortStatus, ['ft', 'finished', 'ended', 'انتهت'], true);
-    $hasStream = !empty($match->stream_url);
+    $competitionName = mb_strtolower((string) ($match->competition?->name ?? ''));
+    $isBotolaPro = str_contains($competitionName, 'botola pro')
+        || str_contains($competitionName, 'الدوري الوطني الاحترافي')
+        || str_contains($competitionName, 'البطولة الاحترافية');
+
+    $initialSavedStreamUrl = trim((string) ($match->stream_url ?? ''));
+    $savedStreamHost = strtolower((string) parse_url($initialSavedStreamUrl, PHP_URL_HOST));
+    $isOfficialSnrtStream = $savedStreamHost === 'snrtnews.com'
+        || str_ends_with($savedStreamHost, '.snrtnews.com')
+        || $savedStreamHost === 'snrt.ma'
+        || str_ends_with($savedStreamHost, '.snrt.ma')
+        || $savedStreamHost === 'snrtlive.ma'
+        || str_ends_with($savedStreamHost, '.snrtlive.ma')
+        || $savedStreamHost === 'youtube.com'
+        || str_ends_with($savedStreamHost, '.youtube.com')
+        || $savedStreamHost === 'youtube-nocookie.com'
+        || str_ends_with($savedStreamHost, '.youtube-nocookie.com');
+
+    // Botola Pro must use an official Arryadia/SNRT player, never a legacy Clean Player URL.
+    $hasStream = $isBotolaPro
+        ? ($isOfficialSnrtStream && !empty($initialSavedStreamUrl))
+        : !empty($match->stream_url);
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isScheduled = in_array($status, $scheduledStatuses, true);
     // The database status includes the 5-minute full-time grace period; do not bypass it with raw KoraFor status.
@@ -1140,7 +1161,9 @@
     {{-- PLAYER: embed streams are present in the initial HTML; HLS/media use the player script. --}}
     @if($showPlayer)
         @php
-            $initialStreamUrl = trim((string) ($match->stream_url ?? ''));
+            $initialStreamUrl = $isBotolaPro && !$isOfficialSnrtStream
+                ? ''
+                : $initialSavedStreamUrl;
             $initialStreamIsFile = (bool) preg_match('/\\.(m3u8|mp4|webm|ogg)(?:$|[?#])/i', $initialStreamUrl);
             $initialStreamIsHls = (bool) preg_match('/\\.m3u8(?:$|[?#])/i', $initialStreamUrl);
             $initialStreamIsHttp = (bool) filter_var($initialStreamUrl, FILTER_VALIDATE_URL)
