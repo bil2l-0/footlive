@@ -48,7 +48,7 @@ async function findOfficialPlayerUrl() {
         .filter(url => url
             && url.protocol === 'https:'
             && url.hostname.toLowerCase() === EASYBROADCAST_HOST
-            && /^\/events\\/[A-Za-z0-9_-]+\\/?$/.test(url.pathname));
+            && /^\/events\/[A-Za-z0-9_-]+\/?$/.test(url.pathname));
 
     const unique = [...new Map(candidates.map(url => [url.href, url])).values()];
     if (!unique.length) {
