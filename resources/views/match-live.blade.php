@@ -537,13 +537,7 @@
 .player[hidden] { display: none; }
 .player-fit { position: absolute; inset: 0; display: grid; place-items: center; background: #000; }
 .player-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
-/* Cross-origin iframe scroll bridge: default mode forwards wheel to the FootLive page. */
-.player-scroll-layer {
-    position: absolute; inset: 0; z-index: 30; display: grid; place-items: center;
-    padding: 18px; background: rgba(0,0,0,.12); color: #fff; text-align: center;
-    font-weight: 800; cursor: ns-resize; user-select: none;
-}
-.player.is-player-interactive .player-scroll-layer { display: none; }
+/* Keep the embedded player fully interactive: no overlay over video controls. */
 .player-stage iframe, .player-stage video { display: block; width: 100%; height: 100%; border: 0; background: #000; }
 .player-stage video { object-fit: contain; }
 .player-live {
@@ -1068,6 +1062,10 @@
 .mp-lineups .mp-subs .mp-pl:last-child { border-bottom: 0; }
 .mp-lineups .mp-subs .mp-num { flex: none; background: none; border: 0; color: var(--mp-mute); }
 .mp-lineups .mp-subs .mp-pl .nm { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; }
+/* Away-team bench mirrors the home team: portrait at the outer right edge, name beside it. */
+.mp-lineups .mp-lu.away .mp-subs .mp-pl { flex-direction: row-reverse; text-align: right; }
+.mp-lineups .mp-lu.away .mp-subs .mp-pl .nm { justify-content: flex-end; text-align: right; }
+
 .mp-lineups .mp-subs .pm-replaced { width: auto; max-width: 100%; margin: 0; flex-basis: auto; }
 /* Desktop pitch is horizontal with home on the right: put each team on its own side, crest at the outer edge. */
 .mp-event-team.away .mp-event-team-head {
@@ -1183,6 +1181,7 @@
                         <div class="player-stage">
                             <iframe src="{{ $initialStreamUrl }}"
                                     loading="eager"
+                                    fetchpriority="high"
                                     title="مشغل المباراة"
                                     allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
                                     allowfullscreen
@@ -1794,7 +1793,8 @@ document.addEventListener('DOMContentLoaded', function () {
     } catch (err) {}
     applyTab();
 
-    const REFRESH_MS = 5 * 60 * 1000;
+    // Refresh match/player state frequently so a newly saved stream appears quickly.
+    const REFRESH_MS = 20 * 1000;
 
     setInterval(function () {
         if (document.hidden) return;
@@ -1875,31 +1875,6 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    function setupEmbedScrollMode() {
-        if (!player.classList.contains('is-embed')) return;
-        const stage = player.querySelector('.player-stage');
-        if (!stage || stage.querySelector('.player-scroll-layer')) return;
-
-        const layer = document.createElement('div');
-        layer.className = 'player-scroll-layer';
-        layer.addEventListener('wheel', function (event) {
-            event.preventDefault();
-            window.scrollBy({ top: event.deltaY, left: event.deltaX, behavior: 'auto' });
-        }, { passive: false });
-        layer.addEventListener('click', function () {
-            player.classList.add('is-player-interactive');
-        });
-        stage.appendChild(layer);
-
-        if (!player.dataset.scrollEscapeBound) {
-            player.dataset.scrollEscapeBound = '1';
-            document.addEventListener('keydown', function (event) {
-                if (event.key === 'Escape' && player.classList.contains('is-player-interactive')) {
-                    player.classList.remove('is-player-interactive');
-                }
-            });
-        }
-    }
 
     function mountPlayer(media) {
         const fit = document.createElement('div');
@@ -1933,7 +1908,6 @@ document.addEventListener('DOMContentLoaded', function () {
             } catch (e) { console.error(e); }
         });
         player.replaceChildren(fit, fs);
-        if (media.tagName === 'IFRAME') setupEmbedScrollMode();
     }
 
     function startStream(rawUrl) {
@@ -2001,6 +1975,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // ملاحظة: تحميل iframe لا يثبت أن الفيديو داخله يعمل؛ المتصفح يمنع فحص محتواه عبر نطاق آخر.
         const frame = document.createElement('iframe');
         frame.loading = 'eager';
+        frame.fetchPriority = 'high';
         frame.src = url;
         frame.title = 'مشغل المباراة';
         frame.allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture';
@@ -2024,7 +1999,6 @@ document.addEventListener('DOMContentLoaded', function () {
         activeUrl = String(player.dataset.streamUrl).trim();
         player.hidden = false;
         player.classList.add('is-embed');
-        setupEmbedScrollMode();
     }
 
     window.footLiveSyncPlayer = function () {
