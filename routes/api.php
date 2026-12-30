@@ -209,16 +209,11 @@ Route::post('/bot/save-stream', function (
     // Store only the Clean Player embed URL. The SirTV source stays inside Clean Player.
     $match->stream_url = $url;
 
-    // Saving a player before kickoff must never mark the fixture LIVE.
-    // It becomes "starting_soon" during the final 20 minutes, then LIVE at kickoff.
-    $now = now();
-    if ($match->starts_at && $match->starts_at->lte($now)) {
-        $match->status = 'live';
-    } elseif ($match->starts_at && $match->starts_at->lte($now->copy()->addMinutes(20))) {
-        $match->status = 'starting_soon';
-    } else {
-        $match->status = 'scheduled';
-    }
+    // Clean Player competitions keep their previous behavior: a ready player marks the match live.
+    // Botola Pro uses the separate YouTube kickoff-status flow.
+    $match->status = 'live';
+    $match->home_score ??= 0;
+    $match->away_score ??= 0;
 
     $match->save();
 
@@ -260,6 +255,13 @@ Route::post('/bot/update-match-statuses', function (
     // A match with a ready stream enters starting_soon only in the final
     // 20 minutes before kickoff. Earlier matches remain scheduled.
     $upcomingMatches = MatchGame::query()
+        ->whereHas('competition', function ($competition) {
+            $competition->where(function ($names) {
+                $names->where('name', 'like', '%Botola Pro%')
+                    ->orWhere('name', 'like', '%الدوري الوطني الاحترافي%')
+                    ->orWhere('name', 'like', '%البطولة الاحترافية%');
+            });
+        })
         ->whereNotIn('status', ['finished', 'live'])
         ->whereNull('api_fixture_id')
         ->whereNotNull('starts_at')
