@@ -18,7 +18,7 @@ jobs:
     steps:
       - name: Import matches from FootLive
         env:
-          BOT_TOKEN: \${{ secrets.FOOTLIVE_BOT_TOKEN }}
+          BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: |
           set -euo pipefail
 
