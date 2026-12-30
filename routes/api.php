@@ -105,9 +105,9 @@ Route::get('/bot/stream-candidates', function (
         // Botola Pro is handled only by the official SNRT/Arryadia stream bot.
         ->whereDoesntHave('competition', function ($competition) {
             $competition->where(function ($names) {
-                $query->where('name', 'like', '%Botola Pro%')
-                ->orWhere('name', 'like', '%الدوري الوطني الاحترافي%')
-                ->orWhere('name', 'like', '%البطولة الاحترافية%');
+                $names->where('name', 'like', '%Botola Pro%')
+                    ->orWhere('name', 'like', '%الدوري الوطني الاحترافي%')
+                    ->orWhere('name', 'like', '%البطولة الاحترافية%');
             });
         })
         ->orderBy('starts_at')
@@ -393,18 +393,17 @@ Route::post('/bot/save-botola-snrt-stream', function (Request $request) use ($au
         || str_ends_with($streamHost, '.youtube.com')
         || $streamHost === 'youtube-nocookie.com'
         || str_ends_with($streamHost, '.youtube-nocookie.com');
-    $isOfficialHls = preg_match('/\\.m3u8$/i', $streamPath) && (
-        str_ends_with($streamHost, '.snrtnews.com')
+    $isSnrtHost = $streamHost === 'snrtnews.com'
+        || str_ends_with($streamHost, '.snrtnews.com')
+        || $streamHost === 'snrt.ma'
         || str_ends_with($streamHost, '.snrt.ma')
-        || str_ends_with($streamHost, '.snrtlive.ma')
-    );
+        || $streamHost === 'snrtlive.ma'
+        || str_ends_with($streamHost, '.snrtlive.ma');
+    $isOfficialHls = preg_match('/\\.(m3u8|mp4)$/i', $streamPath) && $isSnrtHost;
     $isOfficialEmbed = $officialHost && (
         str_contains($streamPath, '/embed/')
+        || str_contains($streamPath, '/player/')
         || $isOfficialHls
-        || $streamHost === 'snrtnews.com'
-        || str_ends_with($streamHost, '.snrtnews.com')
-        || $streamHost === 'snrtlive.ma'
-        || str_ends_with($streamHost, '.snrtlive.ma')
     );
 
     if (($stream['scheme'] ?? '') !== 'https' || !$isOfficialEmbed) {
