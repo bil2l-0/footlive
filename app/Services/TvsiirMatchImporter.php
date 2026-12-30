@@ -49,10 +49,12 @@ class TvsiirMatchImporter
         // Keep the former domain as a fallback in case the new host is unavailable.
         $pages = [
             'today' => [
+                'https://tvsiir.live/today-matches/',
                 'https://tvsiiir.co/today-matches/',
                 'https://tvsiir.co/today-matches/',
             ],
             'tomorrow' => [
+                'https://tvsiir.live/tomorrow-matches/',
                 'https://tvsiiir.co/tomorrow-matches/',
                 'https://tvsiir.co/tomorrow-matches/',
             ],
@@ -79,6 +81,7 @@ class TvsiirMatchImporter
         foreach ($pages as $day => $urls) {
             try {
                 $response = null;
+                $sourcePageUrl = null;
                 $lastFetchError = null;
 
                 foreach ($urls as $url) {
@@ -94,6 +97,7 @@ class TvsiirMatchImporter
 
                         if ($candidateResponse->successful()) {
                             $response = $candidateResponse;
+                            $sourcePageUrl = $url;
                             break;
                         }
 
@@ -255,7 +259,9 @@ class TvsiirMatchImporter
                             if (str_starts_with($candidateUrl, '//')) {
                                 $candidateUrl = 'https:' . $candidateUrl;
                             } elseif (!preg_match('/^https?:\\/\\//i', $candidateUrl)) {
-                                $candidateUrl = 'https://tvsiiir.co/' . ltrim($candidateUrl, '/');
+                                $baseScheme = parse_url($sourcePageUrl ?? '', PHP_URL_SCHEME) ?: 'https';
+                                $baseHost = parse_url($sourcePageUrl ?? '', PHP_URL_HOST) ?: 'tvsiir.live';
+                                $candidateUrl = $baseScheme . '://' . $baseHost . '/' . ltrim($candidateUrl, '/');
                             }
 
                             $candidateParts = parse_url($candidateUrl);
