@@ -158,7 +158,7 @@ async function api(path, options = {}) {
             try {
                 await page.goto(listUrl, {waitUntil:'domcontentloaded', timeout:60000});
                 await new Promise(resolve => setTimeout(resolve, 2500));
-                const pageCards = await page.evaluate(() => [...document.querySelectorAll('.AY_Match')].map(card => {
+                const pageCardsRaw = await page.evaluate(() => [...document.querySelectorAll('.AY_Match')].map(card => {
                     const teams = [...card.querySelectorAll('.TM_Name')].slice(0,2).map(x => (x.innerText || '').trim());
                     const images = [...card.querySelectorAll('.TM_Logo img')].slice(0,2).map(img => img.currentSrc || img.src || img.getAttribute('data-src') || '');
                     const links = [...card.querySelectorAll('a[href]')].map(a => a.href);
@@ -178,7 +178,8 @@ async function api(path, options = {}) {
                         if (raw) id = Number(String(raw).replace(/^m-/, ''));
                     }
                     return {id, teams, images, text:(card.innerText || '').trim()};
-                })).filter(x => x.id && x.teams.length === 2);
+                }));
+                const pageCards = pageCardsRaw.filter(x => x.id && x.teams.length === 2);
                 cards.push(...pageCards);
                 console.log('SirTV fixture cards:', listUrl, pageCards.length);
             } catch (error) {
