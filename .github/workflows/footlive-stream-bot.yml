@@ -97,10 +97,10 @@ jobs:
       # This was previously only available in a manually-dispatched workflow.
       # Run it in the recurring five-minute bot so KoraFor refreshes scores,
       # match status, lineups, events and statistics automatically.
-      - name: Validate official SNRT bot JavaScript syntax
+      - name: Validate Botola Arryadia source task JavaScript syntax
         run: node --check scripts/run-snrt-botola-bot.cjs
 
-      - name: Discover official Arryadia/SNRT streams for Botola Pro
+      - name: Set official Arryadia channel source for Botola Pro (clear legacy Clean Player URLs)
         continue-on-error: true
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
