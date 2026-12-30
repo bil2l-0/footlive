@@ -167,7 +167,7 @@ async function matchCleanPlayerFixture(footliveMatch, cleanMatches) {
         if (
             parsed.protocol !== 'https:' ||
             parsed.hostname !== 'clean-player.enzonic.dev' ||
-            !new RegExp('^/embed/m-\d+/?$').test(parsed.pathname)
+            !/^\/embed\/m-\d+\/?$/.test(parsed.pathname)
         ) continue;
 
         possible.push({ cleanMatch, embedUrl: parsed.origin + parsed.pathname, distance });
