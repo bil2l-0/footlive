@@ -14,7 +14,7 @@ function normalize(value) {
 }
 
 const ALIASES = {
-    'wydadcasablanca': ['wydadathleticclub', 'wac', 'wydad', 'الوداد', 'الودادالرياضي'],
+    'wydadcasablanca': ['wydadac', 'wydadathletic', 'wydadathleticclub', 'wac', 'wydad', 'الوداد', 'الودادالرياضي'],
     'rajacasablanca': ['rajaclubathletic', 'rca', 'raja', 'الرجاء', 'الرجاءالرياضي'],
     'asfar': ['association sportiveroyaledesforcesarmees', 'association sportiveroyaledesforcesarmeesroyales', 'far', 'far rabat', 'الجيش', 'الجيشالملكي'],
     'renaissancesportivedeberkane': ['rsb', 'berkane', 'نهضةبركان'],
