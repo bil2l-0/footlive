@@ -119,7 +119,11 @@ jobs:
           CLEAN_PLAYER_URL: https://clean-player.enzonic.dev
         run: node scripts/run-stream-bot.cjs
 
+      - name: Validate official SNRT bot JavaScript syntax
+        run: node --check scripts/run-snrt-botola-bot.cjs
+
       - name: Discover official Arryadia/SNRT streams for Botola Pro
+        continue-on-error: true
         env:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: node scripts/run-snrt-botola-bot.cjs
