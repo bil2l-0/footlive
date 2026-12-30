@@ -102,6 +102,14 @@ Route::get('/bot/stream-candidates', function (
             $query->whereNull('status')
                 ->orWhere('status', '!=', 'finished');
         })
+        // Botola Pro is handled only by the official SNRT/Arryadia stream bot.
+        ->whereDoesntHave('competition', function ($competition) {
+            $competition->where(function ($names) {
+                $query->where('name', 'like', '%Botola Pro%')
+                ->orWhere('name', 'like', '%الدوري الوطني الاحترافي%')
+                ->orWhere('name', 'like', '%البطولة الاحترافية%');
+            });
+        })
         ->orderBy('starts_at')
         ->get();
 
@@ -312,6 +320,124 @@ Route::get('/bot/korafor-candidates', function (Request $request) use ($authenti
             'away_team_logo' => $match->awayTeam?->logo,
             'korafor_match_id' => $match->korafor_match_id,
         ])->values(),
+    ]);
+});
+
+// Official SNRT/Arryadia stream candidates: Botola Pro only.
+Route::get('/bot/botola-stream-candidates', function (Request $request) use ($authenticateBot) {
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $matches = MatchGame::query()
+        ->with(['competition', 'homeTeam', 'awayTeam'])
+        ->whereHas('competition', function ($competition) {
+            $competition->where(function ($names) {
+                $names->where('name', 'like', '%Botola Pro%')
+                    ->orWhere('name', 'like', '%الدوري الوطني الاحترافي%')
+                    ->orWhere('name', 'like', '%البطولة الاحترافية%');
+            });
+        })
+        ->whereNotNull('starts_at')
+        ->whereBetween('starts_at', [now()->subHours(4), now()->addHours(36)])
+        ->where(function ($notFinished) {
+            $notFinished->whereNull('status')
+                ->orWhere('status', '!=', 'finished');
+        })
+        ->orderBy('starts_at')
+        ->get();
+
+    return response()->json([
+        'status' => 'success',
+        'count' => $matches->count(),
+        'matches' => $matches->map(fn ($match) => [
+            'match_game_id' => $match->id,
+            'competition_name' => $match->competition?->name,
+            'home_team_name' => $match->homeTeam?->name,
+            'away_team_name' => $match->awayTeam?->name,
+            'starts_at' => $match->starts_at,
+            'stream_url' => $match->stream_url,
+        ])->values(),
+    ]);
+});
+
+// Save only a stream embedded or published by SNRT/Arryadia for a Botola Pro fixture.
+Route::post('/bot/save-botola-snrt-stream', function (Request $request) use ($authenticateBot) {
+    if (!$authenticateBot($request)) {
+        return response()->json(['message' => 'Unauthorized'], 401);
+    }
+
+    $data = $request->validate([
+        'match_game_id' => ['required', 'integer', 'min:1'],
+        'stream_url' => ['required', 'url', 'max:2000'],
+        'source_page_url' => ['required', 'url', 'max:2000'],
+    ]);
+
+    $source = parse_url($data['source_page_url']);
+    $sourceHost = strtolower($source['host'] ?? '');
+    $isSnrtArticle = $sourceHost === 'snrtnews.com' || str_ends_with($sourceHost, '.snrtnews.com');
+    if (!$isSnrtArticle || ($source['scheme'] ?? '') !== 'https') {
+        return response()->json(['status' => 'error', 'message' => 'Source page must be an official SNRTnews HTTPS page.'], 422);
+    }
+
+    $stream = parse_url($data['stream_url']);
+    $streamHost = strtolower($stream['host'] ?? '');
+    $streamPath = $stream['path'] ?? '';
+    $officialHost = $streamHost === 'snrtnews.com'
+        || str_ends_with($streamHost, '.snrtnews.com')
+        || $streamHost === 'snrt.ma'
+        || str_ends_with($streamHost, '.snrt.ma')
+        || $streamHost === 'snrtlive.ma'
+        || str_ends_with($streamHost, '.snrtlive.ma')
+        || $streamHost === 'youtube.com'
+        || str_ends_with($streamHost, '.youtube.com')
+        || $streamHost === 'youtube-nocookie.com'
+        || str_ends_with($streamHost, '.youtube-nocookie.com');
+    $isOfficialHls = preg_match('/\\.m3u8$/i', $streamPath) && (
+        str_ends_with($streamHost, '.snrtnews.com')
+        || str_ends_with($streamHost, '.snrt.ma')
+        || str_ends_with($streamHost, '.snrtlive.ma')
+    );
+    $isOfficialEmbed = $officialHost && (
+        str_contains($streamPath, '/embed/')
+        || $isOfficialHls
+        || $streamHost === 'snrtnews.com'
+        || str_ends_with($streamHost, '.snrtnews.com')
+        || $streamHost === 'snrtlive.ma'
+        || str_ends_with($streamHost, '.snrtlive.ma')
+    );
+
+    if (($stream['scheme'] ?? '') !== 'https' || !$isOfficialEmbed) {
+        return response()->json(['status' => 'error', 'message' => 'Stream URL is not an approved official SNRT/YouTube embed or HLS URL.'], 422);
+    }
+
+    $match = MatchGame::query()
+        ->with('competition')
+        ->whereKey($data['match_game_id'])
+        ->whereHas('competition', function ($competition) {
+            $competition->where(function ($names) {
+                $names->where('name', 'like', '%Botola Pro%')
+                    ->orWhere('name', 'like', '%الدوري الوطني الاحترافي%')
+                    ->orWhere('name', 'like', '%البطولة الاحترافية%');
+            });
+        })
+        ->firstOrFail();
+
+    if ($match->status === 'finished' || !$match->starts_at
+        || $match->starts_at->lt(now()->subHours(4))
+        || $match->starts_at->gt(now()->addHours(36))) {
+        return response()->json(['status' => 'skipped', 'message' => 'Botola fixture is finished or outside the active search window.'], 409);
+    }
+
+    $match->stream_url = $data['stream_url'];
+    $match->save();
+
+    return response()->json([
+        'status' => 'success',
+        'message' => 'Official SNRT/Arryadia stream saved for Botola Pro.',
+        'match_game_id' => $match->id,
+        'match_status' => $match->status,
+        'stream_saved' => true,
     ]);
 });
 
