@@ -213,8 +213,11 @@ class TvsiirMatchImporter
                             'n2.sirtv.info',
                         ];
 
+                        $cardLinksDebug = [];
+
                         foreach ($xpath->query(".//a[@href]", $card) as $candidateLink) {
                             $candidateUrl = trim($candidateLink->getAttribute('href'));
+                            $cardLinksDebug[] = $candidateUrl;
 
                             if ($candidateUrl === '') {
                                 continue;
@@ -258,9 +261,14 @@ class TvsiirMatchImporter
                         if (!$link || !$sourceUrl) {
                             $cleanupSafe = false;
                             $result['skipped']++;
-                            $result['errors'][] = "{$externalId}: no valid SirTV match link found.";
+                            $result['errors'][] = "{$day} {$externalId}: no valid SirTV match link found.";
                             Log::warning('Tvsiir match link not found in card', [
+                                'day' => $day,
                                 'external_id' => $externalId,
+                                'candidate_links' => $cardLinksDebug,
+                                'card_data_href' => $card->getAttribute('data-href'),
+                                'card_data_url' => $card->getAttribute('data-url'),
+                                'card_onclick' => $card->getAttribute('onclick'),
                             ]);
                             continue;
                         }
