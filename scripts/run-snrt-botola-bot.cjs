@@ -98,28 +98,74 @@ async function api(path, options = {}) {
 }
 
 async function collectSnrtArticles(page) {
-    await page.goto(LIVE_URL, {waitUntil:'domcontentloaded', timeout:60000});
-    await sleep(2500);
-    return page.evaluate(() => {
-        const found = new Map();
-        for (const a of document.querySelectorAll('a[href]')) {
-            let u;
-            try { u = new URL(a.href, location.href); } catch { continue; }
-            if (!(u.hostname === 'snrtnews.com' || u.hostname.endsWith('.snrtnews.com')) || !/^\/ar\/live\/[^/]+/.test(u.pathname)) continue;
-            let node = a;
+    const response = await page.goto(LIVE_URL, {waitUntil:'domcontentloaded', timeout:60000});
+    await sleep(3000);
+    const pageInfo = await page.evaluate(() => ({
+        url: location.href,
+        title: document.title,
+        anchorCount: document.querySelectorAll('a[href]').length,
+        bodyText: (document.body?.innerText || '').slice(0, 12000)
+    }));
+    console.log('SNRT live page HTTP: ' + (response?.status() ?? 'unknown')
+        + '; URL: ' + pageInfo.url
+        + '; title: ' + pageInfo.title
+        + '; anchors: ' + pageInfo.anchorCount);
+
+    const found = await page.evaluate(() => {
+        const results = new Map();
+        const add = (raw, text) => {
+            try {
+                const u = new URL(raw, location.href);
+                const host = u.hostname.toLowerCase();
+                if (!(host === 'snrtnews.com' || host.endsWith('.snrtnews.com'))) return;
+                if (!/^\/ar\/live\/[^/]+/.test(u.pathname)) return;
+                results.set(u.href, {url:u.href, text:String(text || '')});
+            } catch {}
+        };
+        for (const node of document.querySelectorAll('a[href], [data-href], [data-url]')) {
+            const raw = node.getAttribute('href') || node.getAttribute('data-href') || node.getAttribute('data-url');
             let context = '';
-            for (let i = 0; i < 5 && node; i++, node = node.parentElement) {
-                const value = (node.innerText || '').trim();
-                if (value.length >= 20 && value.length <= 500) {
-                    context = value;
-                    break;
-                }
+            let parent = node;
+            for (let i = 0; i < 6 && parent; i++, parent = parent.parentElement) {
+                const value = (parent.innerText || '').trim();
+                if (value.length >= 10 && value.length <= 1000) { context = value; break; }
             }
-            found.set(u.href, {url:u.href, text:(a.innerText || '').trim() + ' ' + context});
+            add(raw, (node.innerText || node.getAttribute('aria-label') || '') + ' ' + context);
         }
-        // Some SNRT live pages expose the current live article in a direct watch link.
-        return [...found.values()];
+        return [...results.values()];
     });
+
+    // Fallback for SNRT pages whose cards are present in the HTML but not exposed
+    // as normal anchors by the browser DOM (lazy-loaded/image-linked cards).
+    if (!found.length) {
+        const html = await page.content();
+        const bodyText = pageInfo.bodyText || '';
+        const pattern = /(?:href|data-href|data-url)\\s*=\\s*["']([^"']*\\/ar\\/live\\/[^"']+)["']/gi;
+        let match;
+        while ((match = pattern.exec(html)) !== null) {
+            const raw = match[1].replace(/&amp;/g, '&').replace(/&#x2F;/gi, '/');
+            try {
+                const u = new URL(raw, LIVE_URL);
+                const host = u.hostname.toLowerCase();
+                if ((host === 'snrtnews.com' || host.endsWith('.snrtnews.com')) && /^\\/ar\\/live\\/[^/]+/.test(u.pathname)) {
+                    found.push({url:u.href, text:bodyText});
+                }
+            } catch {}
+        }
+    }
+
+    const unique = [...new Map(found.map(item => [item.url, item])).values()];
+    console.log('Official SNRT live article links found: ' + unique.length);
+    if (!unique.length) {
+        console.log('SNRT live page diagnostic: ' + JSON.stringify({
+            http: response?.status() ?? null,
+            url: pageInfo.url,
+            title: pageInfo.title,
+            anchors: pageInfo.anchorCount,
+            bodyPreview: pageInfo.bodyText.slice(0, 500)
+        }));
+    }
+    return unique;
 }
 
 async function extractOfficialPlayer(page, articleUrl) {
