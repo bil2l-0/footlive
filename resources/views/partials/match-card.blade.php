@@ -17,7 +17,12 @@
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isLive = !$isFinished && $hasStream && $kickoffReached;
     $isReady = $hasStream && !$kickoffReached && !$isFinished;
-    $isLiveOrFinished = $isLive || $isFinished;
+    // A provider score can be available even when no stream URL exists.
+    // The homepage route reconciles KoraFor's confirmed score into these attributes.
+    $hasScore = $kickoffReached
+        && is_numeric($match->home_score)
+        && is_numeric($match->away_score);
+    $isLiveOrFinished = $isLive || $isFinished || $hasScore;
 
     $goalScorers = $match->goal_scorers ?? ['home' => [], 'away' => []];
     $renderGoalBalls = static fn ($count) => str_repeat('⚽', min(5, max(0, (int) $count)));
@@ -54,6 +59,8 @@
             <span class="badge" style="color:#fbbf24;border-color:#f59e0b;background:rgba(245,158,11,.10)">البث جاهز · تبدأ قريباً</span>
         @elseif($isFinished)
             <span class="badge">انتهت</span>
+        @elseif($hasScore)
+            <span class="badge">النتيجة متوفرة</span>
         @else
             <span class="badge">🕘 لم تبدأ بعد</span>
         @endif
