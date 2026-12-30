@@ -167,7 +167,7 @@ async function matchCleanPlayerFixture(footliveMatch, cleanMatches) {
         if (
             parsed.protocol !== 'https:' ||
             parsed.hostname !== 'clean-player.enzonic.dev' ||
-            !new RegExp('^/embed/m-\\d+/?$').test(parsed.pathname)
+            !new RegExp('^/embed/m-\d+/?$').test(parsed.pathname)
         ) continue;
 
         possible.push({ cleanMatch, embedUrl: parsed.origin + parsed.pathname, distance });
@@ -205,7 +205,7 @@ async function discoverCleanPlayerMatches() {
         }
 
         for (const match of (Array.isArray(schedule.matches) ? schedule.matches : [])) {
-            if (!match || !/^m-\\d+$/i.test(match.id || '') || !match.matchUrl || match.status === 'finished') continue;
+            if (!match || !/^m-\d+$/i.test(match.id || '') || !match.matchUrl || match.status === 'finished') continue;
             if (seen.has(match.id.toLowerCase())) continue;
 
             const kickoff = Date.parse(match.startsAt || '');
