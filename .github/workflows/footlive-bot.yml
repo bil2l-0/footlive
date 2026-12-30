@@ -29,7 +29,7 @@ jobs:
             --output /tmp/import-result.json \
             --write-out "%{http_code}" \
             -X POST \
-            -H "Authorization: Bearer \${BOT_TOKEN}" \
+            -H "Authorization: Bearer ${BOT_TOKEN}" \
             -H "Accept: application/json" \
             https://footlive.ethiodeploy.xyz/api/bot/import-matches)
 
