@@ -287,23 +287,15 @@ class TvsiirMatchImporter
                                 && $candidateIsMatch
                             ) {
                                 $link = $candidateSource === 'anchor'
-                                    ? ($candidateLink ?? null)
-                                    : null;
+                                    ? $candidateLink
+                                    : true;
                                 $sourceUrl = $candidateUrl;
-
-                                // The importer only needs the href/title interface below.
-                                if (!$link) {
-                                    $link = new \stdClass();
-                                    $link->title = '';
-                                    $link->getAttribute = null;
-                                }
                                 break;
                             }
                         }
 
-                        if ($sourceUrl && !$link) {
-                            // Use a lightweight DOM element so downstream title handling
-                            // remains compatible with the normal anchor path.
+                        if ($sourceUrl && $link === true) {
+                            // Card-level URLs are valid fixture links even without an anchor.
                             $link = $dom->createElement('a');
                             $link->setAttribute('href', $sourceUrl);
                             $link->setAttribute('title', '');
