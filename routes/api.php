@@ -243,8 +243,17 @@ Route::post('/bot/update-match-statuses', function (
         ->where('status', '!=', 'finished')
         ->whereNull('api_fixture_id')
         ->whereNotNull('starts_at')
-        ->whereNotNull('stream_url')
-        ->where('starts_at', '<=', $now);
+        ->where('starts_at', '<=', $now)
+        ->where(function ($streamOrBotola) {
+            $streamOrBotola->whereNotNull('stream_url')
+                ->orWhereHas('competition', function ($competition) {
+                    $competition->where(function ($names) {
+                        $names->where('name', 'like', '%Botola Pro%')
+                            ->orWhere('name', 'like', '%الدوري الوطني الاحترافي%')
+                            ->orWhere('name', 'like', '%البطولة الاحترافية%');
+                    });
+                });
+        });
 
     // During the first deployment, the migration may not have run yet.
     // Once present, exclude matches already linked to SportAPI from the 0-0 fallback.
@@ -265,7 +274,6 @@ Route::post('/bot/update-match-statuses', function (
         ->whereNotIn('status', ['finished', 'live'])
         ->whereNull('api_fixture_id')
         ->whereNotNull('starts_at')
-        ->whereNotNull('stream_url')
         ->where('starts_at', '>', $now)
         ->where('starts_at', '<=', $now->copy()->addMinutes(20));
 
