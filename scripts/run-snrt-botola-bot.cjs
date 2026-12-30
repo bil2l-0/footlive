@@ -140,14 +140,14 @@ async function collectSnrtArticles(page) {
     if (!found.length) {
         const html = await page.content();
         const bodyText = pageInfo.bodyText || '';
-        const pattern = /(?:href|data-href|data-url)\\s*=\\s*["']([^"']*\\/ar\\/live\\/[^"']+)["']/gi;
+        const pattern = /(?:href|data-href|data-url)\s*=\s*["']([^"']*\/ar\/live\/[^"']+)["']/gi;
         let match;
         while ((match = pattern.exec(html)) !== null) {
             const raw = match[1].replace(/&amp;/g, '&').replace(/&#x2F;/gi, '/');
             try {
                 const u = new URL(raw, LIVE_URL);
                 const host = u.hostname.toLowerCase();
-                if ((host === 'snrtnews.com' || host.endsWith('.snrtnews.com')) && /^\\/ar\\/live\\/[^/]+/.test(u.pathname)) {
+                if ((host === 'snrtnews.com' || host.endsWith('.snrtnews.com')) && /^\/ar\/live\/[^/]+/.test(u.pathname)) {
                     found.push({url:u.href, text:bodyText});
                 }
             } catch {}
@@ -197,7 +197,7 @@ async function extractOfficialPlayer(page, articleUrl) {
             }
             for (const script of document.querySelectorAll('script')) {
                 const body = script.textContent || '';
-                const matches = body.match(/https?:[^"'\\s<>]+(?:m3u8|youtube\.com\/embed\/[^"'\\s<>]+)/gi) || [];
+                const matches = body.match(/https?:[^"'\s<>]+(?:m3u8|youtube\.com\/embed\/[^"'\s<>]+)/gi) || [];
                 values.push(...matches);
             }
             return values;
