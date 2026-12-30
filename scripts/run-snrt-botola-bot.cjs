@@ -40,7 +40,7 @@ async function findOfficialPlayerUrl() {
     const html = await response.text();
 
     // Read only URLs belonging to the exact EasyBroadcast player host.
-    const candidates = [...html.matchAll(/(?:src|href)\\s*=\\s*["']([^"'<>]+)["']/gi)]
+    const candidates = [...html.matchAll(/(?:src|href)\s*=\s*["']([^"'<>]+)["']/gi)]
         .map(match => match[1].replace(/&amp;/g, '&'))
         .map(value => {
             try { return new URL(value, SOURCE_PAGE_URL); } catch { return null; }
@@ -48,7 +48,7 @@ async function findOfficialPlayerUrl() {
         .filter(url => url
             && url.protocol === 'https:'
             && url.hostname.toLowerCase() === EASYBROADCAST_HOST
-            && /^\\/events\\/[A-Za-z0-9_-]+\\/?$/.test(url.pathname));
+            && /^\/events\\/[A-Za-z0-9_-]+\\/?$/.test(url.pathname));
 
     const unique = [...new Map(candidates.map(url => [url.href, url])).values()];
     if (!unique.length) {
