@@ -36,6 +36,7 @@ class UpdateKoraForMatches extends Command
         $matches = $query->orderBy('starts_at')->get();
 
         $updated = 0;
+        $skippedIdentityMismatch = 0;
         $failed = 0;
         foreach ($matches as $match) {
             $gameId = $match->korafor_match_id
@@ -74,12 +75,27 @@ class UpdateKoraForMatches extends Command
                 // the orientation so scores are never assigned to the wrong side.
                 $normalizeTeam = static function ($name): string {
                     $name = mb_strtolower(trim((string) $name));
-                    $name = preg_replace('/[^\\p{L}\\p{N}]/u', '', $name) ?? '';
-                    $name = preg_replace('/^(el|al|the)/u', '', $name) ?? $name;
-                    if (in_array($name, ['nationalbank', 'nationalbankofegypt'], true)) {
-                        return 'nationalbankofegypt';
-                    }
-                    return $name;
+                    $tokens = preg_split('/[^\\p{L}\\p{N}]+/u', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                    $tokens = array_values(array_filter($tokens, static fn ($token) => !in_array(
+                        $token,
+                        ['el', 'al', 'the', 'of', 'fc', 'sc', 'club', 'football', 'sports'],
+                        true
+                    )));
+                    $normalized = implode('', $tokens);
+
+                    // Common Arabic/English provider variants for the affected Egyptian clubs.
+                    $aliases = [
+                        'انبي' => 'enppi',
+                        'إنبي' => 'enppi',
+                        'الزمالك' => 'zamalek',
+                        'بيراميدز' => 'pyramids',
+                        'البنكالاهلي' => 'nationalbankegypt',
+                        'البنكالأهلي' => 'nationalbankegypt',
+                        'nationalbank' => 'nationalbankegypt',
+                        'nationalbankegypt' => 'nationalbankegypt',
+                    ];
+
+                    return $aliases[$normalized] ?? $normalized;
                 };
 
                 $footHome = $normalizeTeam($match->homeTeam?->name);
@@ -102,7 +118,9 @@ class UpdateKoraForMatches extends Command
                         'korafor_home' => data_get($game, 'homeCompetitor.name'),
                         'korafor_away' => data_get($game, 'awayCompetitor.name'),
                     ]);
-                    $failed++;
+                    // A naming mismatch is a safe skip, not a scheduler failure.
+                    // Do not write any score/status until the exact fixture identity is verified.
+                    $skippedIdentityMismatch++;
                     continue;
                 }
 
@@ -264,7 +282,7 @@ class UpdateKoraForMatches extends Command
             }
         }
 
-        $this->info("KoraFor: updated {$updated}/{$matches->count()} matches; confirmed finished by KoraFor; failed: {$failed}.");
+        $this->info("KoraFor: updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
