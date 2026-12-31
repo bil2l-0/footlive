@@ -176,14 +176,27 @@ class UpdateKoraForMatches extends Command
                     && $footHome === $providerAway && $footAway === $providerHome;
 
                 if (!$sameOrder && !$reversedOrder) {
-                    Log::warning('KoraFor fixture identity mismatch; refusing to update match status or score', [
+                    $identityDetails = [
                         'match_id' => $match->id,
                         'korafor_match_id' => $gameId,
                         'footlive_home' => $match->homeTeam?->name,
                         'footlive_away' => $match->awayTeam?->name,
                         'korafor_home' => data_get($game, 'homeCompetitor.name'),
                         'korafor_away' => data_get($game, 'awayCompetitor.name'),
-                    ]);
+                        'normalized' => [
+                            'footlive_home' => $footHome,
+                            'footlive_away' => $footAway,
+                            'korafor_home' => $providerHome,
+                            'korafor_away' => $providerAway,
+                        ],
+                    ];
+                    Log::warning('KoraFor fixture identity mismatch; refusing to update match status or score', $identityDetails);
+                    // Emit exact names into the scheduled workflow output as well, so a
+                    // provider naming variant can be diagnosed without guessing from IDs.
+                    $this->warn('KoraFor identity mismatch details: ' . json_encode(
+                        $identityDetails,
+                        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                    ));
                     // A naming mismatch is a safe skip, not a scheduler failure.
                     // Do not write any score/status until the exact fixture identity is verified.
                     $skippedIdentityMismatch++;
