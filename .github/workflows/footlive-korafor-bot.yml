@@ -56,16 +56,21 @@ jobs:
           FOOTLIVE_BOT_TOKEN: ${{ secrets.FOOTLIVE_BOT_TOKEN }}
         run: |
           test -n "$FOOTLIVE_BOT_TOKEN"
-          response="$(curl --fail-with-body --silent --show-error \
+          http_code="$(curl --silent --show-error \
             --retry 3 \
             --retry-all-errors \
             --retry-delay 10 \
             --max-time 240 \
+            --output "$RUNNER_TEMP/korafor-response.json" \
+            --write-out '%{http_code}' \
             --request POST \
             --header "Authorization: Bearer ${FOOTLIVE_BOT_TOKEN}" \
             --header "Accept: application/json" \
             https://footlive.ethiodeploy.xyz/api/bot/run-scheduler)"
+          response="$(cat "$RUNNER_TEMP/korafor-response.json")"
+          printf 'HTTP status: %s\n' "$http_code"
           printf '%s\n' "$response"
+          test "$http_code" = "200"
 
           output="$(printf '%s' "$response" | jq -r '.jobs["footlive:update-korafor"].output // ""')"
           match_ids="$(printf '%s\n' "$output" | grep -oE 'MatchGame #[0-9]+' | sed 's/.*#//' | sort -u || true)"
