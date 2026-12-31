@@ -198,7 +198,14 @@ Route::post('/bot/save-stream', function (
 
     $match = MatchGame::findOrFail($data['match_game_id']);
 
-    if ($match->status === 'finished') {
+    $nowUtc = now('UTC');
+    $kickoffUtc = $match->starts_at?->copy()->utc();
+
+    // A stale/incorrect FT status must not block a fixture whose kickoff is still in the future.
+    if (
+        $match->status === 'finished'
+        && (!$kickoffUtc || $kickoffUtc->lte($nowUtc))
+    ) {
         return response()->json([
             'status' => 'finished',
             'message' => 'Match has already finished; player URL was not saved.',
@@ -209,11 +216,24 @@ Route::post('/bot/save-stream', function (
     // Store only the Clean Player embed URL. The SirTV source stays inside Clean Player.
     $match->stream_url = $url;
 
-    // Clean Player competitions keep their previous behavior: a ready player marks the match live.
-    // Botola Pro uses the separate YouTube kickoff-status flow.
-    $match->status = 'live';
-    $match->home_score ??= 0;
-    $match->away_score ??= 0;
+    // Finding a stream does NOT mean the match has started.
+    // Keep future fixtures scheduled / starting_soon and never publish a pre-kickoff score.
+    if (!$kickoffUtc || $kickoffUtc->gt($nowUtc)) {
+        $match->status = (
+            $kickoffUtc && $kickoffUtc->lte($nowUtc->copy()->addMinutes(20))
+        ) ? 'starting_soon' : 'scheduled';
+
+        // Clear any false FT/live score previously written before kickoff.
+        $match->home_score = null;
+        $match->away_score = null;
+        $match->live_minute = null;
+        $match->ended_at = null;
+        $match->finished_at = null;
+    } else {
+        $match->status = 'live';
+        $match->home_score ??= 0;
+        $match->away_score ??= 0;
+    }
 
     $match->save();
 
