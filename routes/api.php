@@ -565,18 +565,27 @@ Route::post('/bot/run-scheduler', function (
         // KoraFor is the single source of truth for scores, status, lineups,
         // statistics and events. Do not run the legacy SportAPI/API-Football
         // statistics command here: it is disabled and makes this endpoint return HTTP 500.
+        // Keep command names separate from their arguments. Artisan::call()
+        // does not parse shell-style arguments appended to the command string.
         $jobs = [
-            'footlive:update-korafor',
+            [
+                'name' => 'footlive:update-korafor',
+                'arguments' => [],
+            ],
             // Optional enrichment only; safely skips when API-Football is not configured.
-            'footlive:backfill-english-player-names --all',
+            [
+                'name' => 'footlive:backfill-english-player-names',
+                'arguments' => ['--all' => true],
+            ],
         ];
 
         $results = [];
 
-        foreach ($jobs as $command) {
-            $exitCode = Artisan::call($command);
+        foreach ($jobs as $job) {
+            $commandName = $job['name'];
+            $exitCode = Artisan::call($commandName, $job['arguments']);
             $output = Artisan::output();
-            $results[$command] = [
+            $results[$commandName] = [
                 'exit_code' => $exitCode,
                 'output' => trim($output),
             ];
