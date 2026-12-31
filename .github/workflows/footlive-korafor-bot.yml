@@ -14,6 +14,7 @@ on:
       - 'app/Models/MatchGame.php'
       - 'database/migrations/*korafor*'
       - 'routes/api.php'
+      - 'bootstrap/app.php'
       - 'routes/console.php'
       - 'config/services.php'
       - '.github/workflows/footlive-korafor-bot.yml'
