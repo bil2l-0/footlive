@@ -176,7 +176,7 @@ class UpdateKoraForMatches extends Command
                     || str_contains($statusText, 'penalty shootout')
                     || str_contains($statusText, 'ركلات الترجيح');
 
-                if (!$isFinished && $penaltyShootoutInProgress) {
+                if ($matchStarted && !$isFinished && $penaltyShootoutInProgress) {
                     $match->ended_at = null;
                     $match->finished_at = null;
                     $match->status = 'live';
