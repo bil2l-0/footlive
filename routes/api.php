@@ -600,7 +600,11 @@ Route::post('/bot/run-scheduler', function (
         return response()->json([
             'status' => 'error',
             'message' => 'Scheduled jobs execution failed',
-            'error' => config('app.debug') ? $e->getMessage() : null,
+            // This endpoint is protected by the private FOOTLIVE_BOT_TOKEN.
+            // Return the exception class and message so GitHub Actions can expose
+            // the actual production failure instead of an opaque HTTP 500.
+            'error_type' => get_class($e),
+            'error' => $e->getMessage(),
         ], 500);
     }
 });
