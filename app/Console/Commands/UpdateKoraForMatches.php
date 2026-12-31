@@ -90,16 +90,22 @@ class UpdateKoraForMatches extends Command
 
             try {
                 $payload = $koraFor->fetchGame($gameId);
-                // Match-level statistics are provided by KoraFor's separate /stats/{id} endpoint,
-                // not by /game/{id} (which contains player-level stats only).
+                // Match-level statistics are provided by KoraFor's separate /stats/{id} endpoint.
+                // Never cache an empty pre-live response: otherwise it hides newly published
+                // live statistics for 15 minutes. While live, refresh non-empty stats every minute.
                 try {
-                    // Match-level statistics change less often than score/status; cache for 15 minutes.
-                    $payload['stats'] = Cache::remember(
-                        'korafor_match_stats_' . $gameId,
-                        now()->addMinutes(15),
-                        fn () => $koraFor->fetchStatistics($gameId)
-                    );
-                } catch (\Throwable $statsError) {
+                    $statsCacheKey = 'korafor_match_stats_' . $gameId;
+                    $cachedStats = Cache::get($statsCacheKey);
+                    if (is_array($cachedStats) && $cachedStats !== []) {
+                        $payload['stats'] = $cachedStats;
+                    } else {
+                        $freshStats = $koraFor->fetchStatistics($gameId);
+                        $payload['stats'] = $freshStats;
+                        if ($freshStats !== []) {
+                            Cache::put($statsCacheKey, $freshStats, now()->addMinute());
+                        }
+                    }
+                } catch (\\Throwable $statsError) {
                     Log::notice('KoraFor match statistics fetch failed', [
                         'match_id' => $match->id,
                         'korafor_match_id' => $gameId,
@@ -124,7 +130,9 @@ class UpdateKoraForMatches extends Command
                     )));
                     $normalized = implode('', $tokens);
 
-                    // Common Arabic/English provider variants for the affected Egyptian clubs.
+                    // Provider naming variants for Saudi clubs. KoraFor/SirTV may
+                    // omit "Jeddah" or use Arabic "الاتحاد" for Ittihad Jeddah.
+                    // The match ID is first discovered from the exact SirTV fixture card.
                     $aliases = [
                         'انبي' => 'enppi',
                         'إنبي' => 'enppi',
@@ -134,6 +142,23 @@ class UpdateKoraForMatches extends Command
                         'البنكالأهلي' => 'nationalbankegypt',
                         'nationalbank' => 'nationalbankegypt',
                         'nationalbankegypt' => 'nationalbankegypt',
+                        'ittihad' => 'ittihadjeddah',
+                        'alittihad' => 'ittihadjeddah',
+                        'ittihadclub' => 'ittihadjeddah',
+                        'alittihadclub' => 'ittihadjeddah',
+                        'ittihadjeddah' => 'ittihadjeddah',
+                        'alittihadjeddah' => 'ittihadjeddah',
+                        'الاتحاد' => 'ittihadjeddah',
+                        'اتحادجدة' => 'ittihadjeddah',
+                        'الاتحادجدة' => 'ittihadjeddah',
+                        'الاتحادالسعودي' => 'ittihadjeddah',
+                        'taawoun' => 'altaawoun',
+                        'altaawoun' => 'altaawoun',
+                        'taawon' => 'altaawoun',
+                        'altaawon' => 'altaawoun',
+                        'taawun' => 'altaawoun',
+                        'altaawun' => 'altaawoun',
+                        'التعاون' => 'altaawoun',
                     ];
 
                     return $aliases[$normalized] ?? $normalized;
