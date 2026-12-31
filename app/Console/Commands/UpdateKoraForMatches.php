@@ -200,6 +200,32 @@ class UpdateKoraForMatches extends Command
                     $match->status = 'live';
                 }
 
+                // HARD PRE-KICKOFF GUARD (2026-12-31): provider FT/LIVE labels are not
+                // authoritative before FootLive's scheduled kickoff. Keep the fixture upcoming,
+                // clear any stale score/end markers, and never enter the full-time grace logic.
+                if (!$matchStarted) {
+                    $match->home_score = null;
+                    $match->away_score = null;
+                    $match->live_minute = null;
+                    $match->ended_at = null;
+                    $match->finished_at = null;
+                    $match->status = (
+                        $match->stream_url
+                        && $match->starts_at
+                        && $match->starts_at->lte(now('UTC')->addMinutes(20))
+                    ) ? 'starting_soon' : 'scheduled';
+
+                    Log::info('KoraFor pre-kickoff guard applied; provider status ignored', [
+                        'match_id' => $match->id,
+                        'korafor_match_id' => $gameId,
+                        'starts_at_utc' => $match->starts_at?->copy()->utc()->toIso8601String(),
+                        'provider_status_id' => data_get($game, 'statusId'),
+                        'provider_status_text' => $statusText,
+                        'provider_short_status' => $statusShort,
+                        'stored_status' => $match->status,
+                    ]);
+                }
+
                 // Botola Pro keeps its YouTube player and LIVE status for five minutes
                 // after KoraFor confirms full-time. Other competitions retain the existing 3 minutes.
                 $isBotolaPro = $match->competition && (
@@ -282,7 +308,7 @@ class UpdateKoraForMatches extends Command
             }
         }
 
-        $this->info("KoraFor: updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
+        $this->info("KoraFor updater v2026-12-31b: updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
