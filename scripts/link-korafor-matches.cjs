@@ -202,14 +202,44 @@ async function api(path, options = {}) {
         console.log('SirTV cards with direct KoraFor IDs:', cards.length);
 
         for (const match of matches) {
-            if (match.korafor_match_id) {
-                console.log('Already linked:', match.match_game_id, '=>', match.korafor_match_id);
-                continue;
-            }
             const [homeNames, awayNames] = await Promise.all([
                 namesFor(match.home_team_name, match.home_team_logo),
                 namesFor(match.away_team_name, match.away_team_logo)
             ]);
+
+            // Never trust a stored KoraFor ID indefinitely. Verify the provider's
+            // actual home/away names; stale IDs are a common cause of permanent
+            // identity-mismatch skips in the updater.
+            if (match.korafor_match_id) {
+                try {
+                    const response = await fetch('https://api.korafor.live/game/' + Number(match.korafor_match_id), {
+                        headers: {Accept:'application/json'},
+                        signal: AbortSignal.timeout(15000)
+                    });
+                    if (!response.ok) throw new Error('KoraFor HTTP ' + response.status);
+                    const payload = await response.json();
+                    const game = payload && payload.game;
+                    const providerHome = game?.homeCompetitor?.name || '';
+                    const providerAway = game?.awayCompetitor?.name || '';
+                    const direct = sameTeam(match.home_team_name, providerHome)
+                        && sameTeam(match.away_team_name, providerAway);
+                    const reverse = sameTeam(match.home_team_name, providerAway)
+                        && sameTeam(match.away_team_name, providerHome);
+                    if (direct || reverse) {
+                        console.log('Verified existing KoraFor link:', match.match_game_id, '=>', match.korafor_match_id,
+                            '(' + providerHome + ' vs ' + providerAway + ')');
+                        continue;
+                    }
+                    console.warn('Stale KoraFor ID detected; searching SirTV for replacement:', match.match_game_id,
+                        match.korafor_match_id, '(' + providerHome + ' vs ' + providerAway + ')');
+                } catch (error) {
+                    // A temporary provider/API error is not evidence that an ID is wrong.
+                    console.warn('Could not verify existing KoraFor ID; keeping it for now:', match.match_game_id,
+                        match.korafor_match_id, error.message);
+                    continue;
+                }
+            }
+
             const found = cards.find(card => {
                 const cardNames = card.teams.map((n,i) => [...new Set([normalize(n), decodeLogoName(card.images[i])].filter(Boolean))]);
                 const direct = nameMatch(homeNames, cardNames[0]) && nameMatch(awayNames, cardNames[1]);
@@ -217,14 +247,19 @@ async function api(path, options = {}) {
                 return direct || reverse;
             });
             if (!found) {
-                console.log('No exact SirTV card match yet:', match.match_game_id, match.home_team_name, 'vs', match.away_team_name);
+                console.log('No exact SirTV card match yet:', match.match_game_id, match.home_team_name, 'vs', match.away_team_name,
+                    '| existing ID retained:', match.korafor_match_id || 'none');
+                continue;
+            }
+            if (Number(match.korafor_match_id) === Number(found.id)) {
+                console.log('SirTV match found but ID unchanged:', match.match_game_id, '=>', found.id);
                 continue;
             }
             const saved = await api('/api/bot/save-korafor-id', {
                 method:'POST',
                 body:JSON.stringify({match_game_id:match.match_game_id, korafor_match_id:found.id})
             });
-            console.log('LINKED:', match.home_team_name, 'vs', match.away_team_name,
+            console.log(match.korafor_match_id ? 'RELINKED:' : 'LINKED:', match.home_team_name, 'vs', match.away_team_name,
                 'FootLive #' + saved.match_game_id, '=> KoraFor #' + saved.korafor_match_id);
         }
     } finally {
