@@ -69,12 +69,54 @@ class UpdateKoraForMatches extends Command
                 $statusText = mb_strtolower((string) data_get($game, 'statusText', ''));
                 $statusShort = mb_strtolower((string) data_get($game, 'shortStatusText', ''));
 
+                // Verify that the KoraFor ID belongs to this exact FootLive fixture.
+                // SirTV can list the same teams in either home/away order; remember
+                // the orientation so scores are never assigned to the wrong side.
+                $normalizeTeam = static function ($name): string {
+                    $name = mb_strtolower(trim((string) $name));
+                    $name = preg_replace('/[^\\p{L}\\p{N}]/u', '', $name) ?? '';
+                    $name = preg_replace('/^(el|al|the)/u', '', $name) ?? $name;
+                    if (in_array($name, ['nationalbank', 'nationalbankofegypt'], true)) {
+                        return 'nationalbankofegypt';
+                    }
+                    return $name;
+                };
+
+                $footHome = $normalizeTeam($match->homeTeam?->name);
+                $footAway = $normalizeTeam($match->awayTeam?->name);
+                $providerHome = $normalizeTeam(data_get($game, 'homeCompetitor.name'));
+                $providerAway = $normalizeTeam(data_get($game, 'awayCompetitor.name'));
+                $sameOrder = $footHome !== '' && $footAway !== ''
+                    && $providerHome !== '' && $providerAway !== ''
+                    && $footHome === $providerHome && $footAway === $providerAway;
+                $reversedOrder = $footHome !== '' && $footAway !== ''
+                    && $providerHome !== '' && $providerAway !== ''
+                    && $footHome === $providerAway && $footAway === $providerHome;
+
+                if (!$sameOrder && !$reversedOrder) {
+                    Log::warning('KoraFor fixture identity mismatch; refusing to update match status or score', [
+                        'match_id' => $match->id,
+                        'korafor_match_id' => $gameId,
+                        'footlive_home' => $match->homeTeam?->name,
+                        'footlive_away' => $match->awayTeam?->name,
+                        'korafor_home' => data_get($game, 'homeCompetitor.name'),
+                        'korafor_away' => data_get($game, 'awayCompetitor.name'),
+                    ]);
+                    $failed++;
+                    continue;
+                }
+
+                $matchStarted = $match->starts_at
+                    && $match->starts_at->getTimestamp() <= now('UTC')->getTimestamp();
+
                 $match->korafor_match_id = $gameId;
                 $match->korafor_data = $payload;
                 $match->korafor_updated_at = now();
 
                 $minute = data_get($game, 'gameTime');
-                if (is_numeric($minute) && (int) $minute >= 0) $match->live_minute = (int) $minute;
+                if ($matchStarted && is_numeric($minute) && (int) $minute >= 0) {
+                    $match->live_minute = (int) $minute;
+                }
 
                 $venue = data_get($game, 'venue.name');
                 if (is_string($venue) && trim($venue) !== '') {
@@ -88,21 +130,33 @@ class UpdateKoraForMatches extends Command
                     if (!preg_match('/[\x{0600}-\x{06FF}]/u', $referee)) $match->referee_en = trim($referee);
                 }
 
-                // Pre-fetch the full match payload 20 minutes before kickoff,
-                // but never publish a provider score or initialize the live score early.
-                $matchStarted = $match->starts_at && $match->starts_at->lte(now());
+                // Pre-fetch lineups/events before kickoff, but never publish scores
+                // or accept LIVE/FT provider states until the scheduled start time.
                 if ($matchStarted) {
-                    $home = data_get($game, 'homeCompetitor.score');
-                    $away = data_get($game, 'awayCompetitor.score');
+                    $home = data_get($game, $reversedOrder ? 'awayCompetitor.score' : 'homeCompetitor.score');
+                    $away = data_get($game, $reversedOrder ? 'homeCompetitor.score' : 'awayCompetitor.score');
                     // KoraFor uses -1 as a pre-kickoff / unavailable score sentinel.
-                    // Match score columns are unsigned, so never persist negative values.
                     if (is_numeric($home) && (int) $home >= 0) $match->home_score = (int) $home;
                     if (is_numeric($away) && (int) $away >= 0) $match->away_score = (int) $away;
+                } else {
+                    // Undo any premature FT/score written by an earlier bad provider response.
+                    $match->home_score = null;
+                    $match->away_score = null;
+                    if ($match->status === 'finished' || $match->status === 'live') {
+                        $match->status = (
+                            $match->stream_url
+                            && $match->starts_at
+                            && $match->starts_at->lte(now('UTC')->addMinutes(20))
+                        ) ? 'starting_soon' : 'scheduled';
+                    }
+                    $match->ended_at = null;
+                    $match->finished_at = null;
+                    $match->live_minute = null;
                 }
 
                 $statusId = (int) data_get($game, 'statusId', 0);
                 $justEnded = data_get($game, 'justEnded', false);
-                $isFinished = $statusId === 3
+                $isFinished = $matchStarted && ($statusId === 3
                     || str_contains($statusText, 'finished')
                     || str_contains($statusText, 'full time')
                     || str_contains($statusText, 'full-time')
@@ -113,7 +167,7 @@ class UpdateKoraForMatches extends Command
                     || $justEnded === true
                     || $justEnded === 1
                     || $justEnded === '1'
-                    || $justEnded === 'true';
+                    || $justEnded === 'true');
 
                 // A short "pen" status or explicit penalty-shootout text means play is
                 // still active, not full-time. Clear any stale end marker created by
@@ -150,7 +204,7 @@ class UpdateKoraForMatches extends Command
                     $match->stream_url = null;
                 } elseif ($isFinished || $match->ended_at) {
                     $match->status = 'live';
-                } elseif (
+                } elseif ($matchStarted && (
                     (is_numeric($minute) && (float) $minute > 0)
                     || str_contains($statusText, 'الشوط')
                     || str_contains($statusText, 'مباشر')
@@ -158,7 +212,7 @@ class UpdateKoraForMatches extends Command
                     || str_contains($statusText, 'وقت إضافي')
                     || str_contains($statusText, 'ركلات الترجيح')
                     || in_array($statusShort, ['live', 'ht', '1h', '2h', 'et', 'pen'], true)
-                ) {
+                )) {
                     $match->status = 'live';
                 }
 
