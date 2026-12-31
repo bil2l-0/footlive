@@ -285,8 +285,24 @@ class UpdateMatchStatistics extends Command
                         default => $match->status,
                     };
 
+                    // A provider can publish an incorrect LIVE/FT flag before kickoff.
+                    // The scheduled kickoff time is the hard boundary for status and score.
+                    $matchStarted = $match->starts_at && $match->starts_at->lte(now('UTC'));
+                    if (!$matchStarted) {
+                        $newStatus = (
+                            $match->stream_url
+                            && $match->starts_at
+                            && $match->starts_at->lte(now('UTC')->addMinutes(20))
+                        ) ? 'starting_soon' : 'scheduled';
+                        $match->home_score = null;
+                        $match->away_score = null;
+                        $match->live_minute = null;
+                        $match->ended_at = null;
+                        $match->finished_at = null;
+                    }
+
                     // Initialize 0-0 exactly once when the fixture first becomes live.
-                    if ($previousStatus !== 'live' && $newStatus === 'live') {
+                    if ($matchStarted && $previousStatus !== 'live' && $newStatus === 'live') {
                         $match->home_score = 0;
                         $match->away_score = 0;
                     }
@@ -295,7 +311,6 @@ class UpdateMatchStatistics extends Command
 
                     // Never accept a provider score before the scheduled kickoff.
                     // Once started, SportAPI fixture data can update the real score.
-                    $matchStarted = $match->starts_at && $match->starts_at->lte(now('UTC'));
                     if ($matchStarted && in_array($newStatus, ['live', 'finished'], true)) {
                         if (array_key_exists('home_score', $data) && $data['home_score'] !== null) {
                             $match->home_score = (int) $data['home_score'];
@@ -304,7 +319,9 @@ class UpdateMatchStatistics extends Command
                             $match->away_score = (int) $data['away_score'];
                         }
                     }
-                    if (is_numeric($data['minute'] ?? null)) $match->live_minute = (int) $data['minute'];
+                    if ($matchStarted && is_numeric($data['minute'] ?? null)) {
+                        $match->live_minute = (int) $data['minute'];
+                    }
                     if ($match->isDirty()) $match->save();
                 }
 
@@ -560,18 +577,35 @@ class UpdateMatchStatistics extends Command
 
             $match->sportapi_fixture_id = $fixtureId;
             $matchStarted = $match->starts_at && $match->starts_at->lte(now('UTC'));
-            if ($matchStarted && in_array(strtoupper((string) ($fixture['status'] ?? '')), ['LIVE', '1H', '2H', 'HT', 'ET', 'FT', 'AET', 'PENS'], true)) {
-                if (array_key_exists('home_score', $fixture) && $fixture['home_score'] !== null) $match->home_score = (int) $fixture['home_score'];
-                if (array_key_exists('away_score', $fixture) && $fixture['away_score'] !== null) $match->away_score = (int) $fixture['away_score'];
+
+            if (!$matchStarted) {
+                // Never let a pre-kickoff provider LIVE/FT flag or stale score
+                // turn an upcoming fixture into a finished match.
+                $match->status = (
+                    $match->stream_url
+                    && $match->starts_at
+                    && $match->starts_at->lte(now('UTC')->addMinutes(20))
+                ) ? 'starting_soon' : 'scheduled';
+                $match->home_score = null;
+                $match->away_score = null;
+                $match->live_minute = null;
+                $match->ended_at = null;
+                $match->finished_at = null;
+            } else {
+                if (in_array(strtoupper((string) ($fixture['status'] ?? '')), ['LIVE', '1H', '2H', 'HT', 'ET', 'FT', 'AET', 'PENS'], true)) {
+                    if (array_key_exists('home_score', $fixture) && $fixture['home_score'] !== null) $match->home_score = (int) $fixture['home_score'];
+                    if (array_key_exists('away_score', $fixture) && $fixture['away_score'] !== null) $match->away_score = (int) $fixture['away_score'];
+                }
+
+                $status = strtoupper((string) ($fixture['status'] ?? ''));
+                $match->status = match ($status) {
+                    'FT', 'AET', 'PENS' => 'finished',
+                    'LIVE', '1H', '2H', 'HT', 'ET' => 'live',
+                    'SCHEDULED' => 'scheduled',
+                    default => $match->status,
+                };
             }
 
-            $status = strtoupper((string) ($fixture['status'] ?? ''));
-            $match->status = match ($status) {
-                'FT', 'AET', 'PENS' => 'finished',
-                'LIVE', '1H', '2H', 'HT', 'ET' => 'live',
-                'SCHEDULED' => 'scheduled',
-                default => $match->status,
-            };
             $match->save();
             $linked++;
             $this->info("Linked match {$match->id} => SportAPI fixture {$fixtureId}");
