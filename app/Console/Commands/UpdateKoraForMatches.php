@@ -15,6 +15,47 @@ class UpdateKoraForMatches extends Command
 
     public function handle(KoraForService $koraFor): int
     {
+        // Repair invalid states on every future fixture BEFORE provider identity checks.
+        // Previously, an identity mismatch caused an early continue and left stale 3-0/FT
+        // values in the database even though the scheduled kickoff was still in the future.
+        $futureNow = now('UTC');
+        $prematureFixtures = MatchGame::query()
+            ->whereNotNull('starts_at')
+            ->where('starts_at', '>', $futureNow)
+            ->where(function ($invalid) {
+                $invalid->whereIn('status', ['live', 'finished'])
+                    ->orWhereNotNull('home_score')
+                    ->orWhereNotNull('away_score')
+                    ->orWhereNotNull('live_minute')
+                    ->orWhereNotNull('ended_at')
+                    ->orWhereNotNull('finished_at');
+            })
+            ->get();
+
+        $repairedPrematureFixtures = 0;
+        foreach ($prematureFixtures as $futureMatch) {
+            $futureMatch->home_score = null;
+            $futureMatch->away_score = null;
+            $futureMatch->live_minute = null;
+            $futureMatch->ended_at = null;
+            $futureMatch->finished_at = null;
+            $futureMatch->status = (
+                $futureMatch->stream_url
+                && $futureMatch->starts_at->lte($futureNow->copy()->addMinutes(20))
+            ) ? 'starting_soon' : 'scheduled';
+            $futureMatch->save();
+            $repairedPrematureFixtures++;
+
+            Log::warning('Repaired premature live/finished state before kickoff', [
+                'match_id' => $futureMatch->id,
+                'starts_at_utc' => $futureMatch->starts_at->copy()->utc()->toIso8601String(),
+                'status' => $futureMatch->status,
+            ]);
+        }
+
+        if ($repairedPrematureFixtures > 0) {
+            $this->warn("Repaired {$repairedPrematureFixtures} future fixtures with premature scores/status.");
+        }
         $query = MatchGame::query()
             ->whereNotNull('starts_at')
             ->where('starts_at', '<=', now()->addMinutes(20))
@@ -308,7 +349,7 @@ class UpdateKoraForMatches extends Command
             }
         }
 
-        $this->info("KoraFor updater v2026-12-31b: updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
+        $this->info("KoraFor updater v2026-12-31c: repaired {$repairedPrematureFixtures} premature future fixtures; updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
