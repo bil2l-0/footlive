@@ -11,6 +11,7 @@ use App\Http\Controllers\MatchPageController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Admin\MatchGameController;
 use App\Http\Controllers\Admin\PendingMatchController;
+use App\Http\Controllers\Admin\AiDoctorController;
 use App\Http\Controllers\CompetitionListController;
 
 
@@ -134,6 +135,9 @@ Route::prefix('admin')
     ->name('admin.')
     ->middleware('admin')
     ->group(function () {
+
+        Route::get('/ai-doctor', [AiDoctorController::class, 'index'])->name('ai-doctor.index');
+        Route::post('/ai-doctor/scan', [AiDoctorController::class, 'scan'])->name('ai-doctor.scan');
 
         // إدارة المباريات العادية
         Route::resource('matches', MatchGameController::class);
