@@ -1771,7 +1771,7 @@
                                             @if(!empty($event['player']['name'])) — {{ $eventLabel($event) }} @endif
                                         </div>
                                     @endif
-                                    @if(($event['type'] ?? '') !== 'subst' && (!empty($event['comments']) || (($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name']))))
+                                    @if(!in_array($event['type'] ?? '', ['subst', 'Card'], true) && (!empty($event['comments']) || (($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name']))))
                                         <div class="sub">
                                             @if(($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name']))
                                                 تمريرة حاسمة: {{ $englishName($event['assist']) }}
