@@ -10,12 +10,57 @@ use Illuminate\Support\Facades\Http;
  */
 class EnglishNameLookup
 {
+    /** Well-known stadiums, keyed by the normalised Arabic name (see normalize()). */
+    private const STADIUMS = [
+        'ايلاندرود' => "Elland Road",
+        'انفيلد' => "Anfield",
+        'انفيلدرود' => "Anfield",
+        'اولدترافورد' => "Old Trafford",
+        'الامارات' => "Emirates Stadium",
+        'ستامفوردبريدج' => "Stamford Bridge",
+        'الاتحادللطيران' => "Etihad Stadium",
+        'طيرانالاتحاد' => "Etihad Stadium",
+        'توتنهامهوتسبير' => "Tottenham Hotspur Stadium",
+        'توتنهامهوتسبر' => "Tottenham Hotspur Stadium",
+        'فيلابارك' => "Villa Park",
+        'سانتجيمسبارك' => "St James' Park",
+        'سيلهرستبارك' => "Selhurst Park",
+        'سلهرستبارك' => "Selhurst Park",
+        'كرافنكوتيج' => "Craven Cottage",
+        'كرافينكوتيج' => "Craven Cottage",
+        'غوديسونبارك' => "Goodison Park",
+        'جوديسونبارك' => "Goodison Park",
+        'هيلديكنسون' => "Hill Dickinson Stadium",
+        'فيتاليتي' => "Vitality Stadium",
+        'امريكاناكسبريس' => "American Express Stadium",
+        'اميكس' => "American Express Stadium",
+        'جيتيككوميونيتي' => "Gtech Community Stadium",
+        'برينتفوردكوميونيتي' => "Gtech Community Stadium",
+        'سيتيجراوند' => "City Ground",
+        'سيتيغراوند' => "City Ground",
+        'النور' => "Stadium of Light",
+        'بورتمانرود' => "Portman Road",
+        'لندنالاولمبي' => "London Stadium",
+        'ويمبلي' => "Wembley Stadium",
+        'سانتياغوبرنابيو' => "Santiago Bernabéu",
+        'سانتياجوبرنابيو' => "Santiago Bernabéu",
+        'كامبنو' => "Camp Nou",
+        'سبوتيفايكامبنو' => "Camp Nou",
+        'الاولبارك' => "Al-Awwal Park",
+        'المملكةارينا' => "Kingdom Arena",
+    ];
+
     /** Latin name from the provider's URL slug, e.g. "farai-hallam" => "Farai Hallam". */
     public function fromSlug(?string $slug): ?string
     {
         $name = trim(str_replace('-', ' ', urldecode((string) $slug)));
 
         return preg_match('/^[\p{Latin}\s.\']+$/u', $name) ? mb_convert_case($name, MB_CASE_TITLE) : null;
+    }
+
+    public function stadium(?string $arabic): ?string
+    {
+        return self::STADIUMS[$this->normalize((string) $arabic)] ?? $this->fromWikipedia($arabic);
     }
 
     /**
