@@ -84,8 +84,10 @@ function canonicalTeam(value) {
     return MOROCCAN_ALIAS_LOOKUP.get(n) || n;
 }
 function sameTeam(a, b) {
+    // Exact canonical identity only. Substring matching linked unrelated clubs
+    // (for example Al Ahly/Petrojet to Nordsjaelland/Aarhus) and poisoned IDs.
     const x = canonicalTeam(a), y = canonicalTeam(b);
-    return x === y || (x.length >= 5 && y.length >= 5 && (x.includes(y) || y.includes(x)));
+    return x !== '' && y !== '' && x === y;
 }
 
 function normalize(value) {
