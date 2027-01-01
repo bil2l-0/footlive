@@ -410,7 +410,7 @@ class UpdateKoraForMatches extends Command
             }
         }
 
-        $this->info("KoraFor updater v2026-12-31c: repaired {$repairedPrematureFixtures} premature future fixtures; updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
+        $this->info("KoraFor updater v2027-01-01a (10-minute pre-match polling): repaired {$repairedPrematureFixtures} premature future fixtures; updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
