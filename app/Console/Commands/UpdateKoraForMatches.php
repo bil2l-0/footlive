@@ -164,6 +164,12 @@ class UpdateKoraForMatches extends Command
                         'التعاون' => 'altaawoun',
                         'neom' => 'neom',
                         'نيوم' => 'neom',
+                        // KoraFor occasionally returns the Egyptian Petrojet label
+                        // merged with "منتخب السويس". This exact provider variant
+                        // is safe only as an alias for Petrojet; do not use fuzzy matching.
+                        'منتخبالسويسبتروجت' => 'petrojet',
+                        'بتروجت' => 'petrojet',
+                        'petrojet' => 'petrojet',
                     ];
 
                     // The Arabic display name "الأهلي" is ambiguous across
@@ -410,7 +416,7 @@ class UpdateKoraForMatches extends Command
             }
         }
 
-        $this->info("KoraFor updater v2027-01-01a (10-minute pre-match polling): repaired {$repairedPrematureFixtures} premature future fixtures; updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
+        $this->info("KoraFor updater v2027-01-01b (Egyptian Petrojet alias + 10-minute pre-match polling): repaired {$repairedPrematureFixtures} premature future fixtures; updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
