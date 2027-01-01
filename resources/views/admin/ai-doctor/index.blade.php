@@ -112,6 +112,41 @@
         <section class="panel empty">لم يتم تشغيل أي فحص بعد. اضغط على «بدء الفحص الآن» لإنشاء أول تقرير.</section>
     @endif
 
+
+    <section class="panel">
+        <h2 style="font-size:17px;margin-top:0">مقترحات الإصلاح الذكي</h2>
+        <p class="muted" style="line-height:1.7">Ollama يحلل أخطاء PHP النحوية فقط في هذه النسخة. يتم اختبار الملف المقترح بـ PHP lint، ثم يُرسل الإصلاح إلى GitHub كـ Pull Request. لا يتم تعديل نسخة الموقع مباشرة.</p>
+        @if(!$githubReady)
+            <div class="notice error">GitHub Token غير مضبوط. أضف AI_DOCTOR_GITHUB_TOKEN في إعدادات السيرفر لتفعيل إرسال الإصلاحات.</div>
+        @endif
+        @forelse($proposals as $proposal)
+            <article class="finding">
+                <h3>{{ $proposal['file_path'] ?? 'ملف غير معروف' }}</h3>
+                <span class="status {{ ($proposal['risk'] ?? '') === 'low' ? 'passed' : ((($proposal['risk'] ?? '') === 'medium') ? 'warning' : 'failed') }}">المخاطر: {{ $proposal['risk'] ?? 'high' }}</span>
+                <span class="status {{ ($proposal['status'] ?? '') === 'pending' ? 'warning' : 'passed' }}">{{ ($proposal['status'] ?? '') === 'pending' ? 'بانتظار القرار' : ($proposal['status'] ?? '') }}</span>
+                <p>{{ $proposal['explanation'] ?? '' }}</p>
+                <p>PHP lint: {{ data_get($proposal, 'validation.php_lint', 'غير معروف') }} | الاختبارات الكاملة: {{ data_get($proposal, 'validation.full_test_suite', 'لم تُشغّل') }}</p>
+                @if(!empty($proposal['pull_request_url']))
+                    <p><a href="{{ $proposal['pull_request_url'] }}" target="_blank" rel="noopener noreferrer" style="color:#6ee7b7">فتح Pull Request على GitHub</a></p>
+                @elseif(($proposal['status'] ?? '') === 'pending')
+                    <details style="margin-top:10px"><summary style="cursor:pointer;color:#a9b9cc">عرض الكود المقترح</summary>
+                        <pre style="white-space:pre-wrap;overflow:auto;max-height:360px;direction:ltr;text-align:left;background:#071321;padding:12px;border-radius:8px;font-size:11px">{{ $proposal['proposed_content'] ?? '' }}</pre>
+                    </details>
+                    <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:12px">
+                        <form method="POST" action="{{ route('admin.ai-doctor.proposals.approve', $proposal['id']) }}">@csrf
+                            <button class="run" type="submit" @disabled(!$githubReady)>موافقة وإرسال إلى GitHub</button>
+                        </form>
+                        <form method="POST" action="{{ route('admin.ai-doctor.proposals.reject', $proposal['id']) }}">@csrf
+                            <button class="back" type="submit">رفض المقترح</button>
+                        </form>
+                    </div>
+                @endif
+            </article>
+        @empty
+            <p class="empty">لا توجد مقترحات بعد. يتم إنشاؤها عند اكتشاف أخطاء PHP النحوية.</p>
+        @endforelse
+    </section>
+
     <section class="panel">
         <h2 style="font-size:17px;margin-top:0">سجل الفحوصات السابقة</h2>
         @if(count($history))
