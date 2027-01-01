@@ -31,6 +31,8 @@ class MatchGame extends Model
         'korafor_match_id',
         'korafor_data',
         'korafor_updated_at',
+        'korafor_link_verified_at',
+        'korafor_reversed',
         'finished_at',
         'ended_at',
     ];
@@ -43,6 +45,8 @@ class MatchGame extends Model
         'korafor_match_id' => 'integer',
         'korafor_data' => 'array',
         'korafor_updated_at' => 'datetime',
+        'korafor_link_verified_at' => 'datetime',
+        'korafor_reversed' => 'boolean',
         'finished_at' => 'datetime',
         'ended_at' => 'datetime',
     ];
