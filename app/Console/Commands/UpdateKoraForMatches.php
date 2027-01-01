@@ -58,7 +58,10 @@ class UpdateKoraForMatches extends Command
         }
         $query = MatchGame::query()
             ->whereNotNull('starts_at')
-            ->where('starts_at', '<=', now()->addMinutes(20))
+            // Begin pre-match lineup/statistics polling exactly ten minutes before kickoff.
+            // The workflow runs every minute, so newly published team sheets are picked up
+            // on the next cycle without waiting for the match to become live.
+            ->where('starts_at', '<=', now()->addMinutes(10))
             ->where('starts_at', '>=', now()->subHours(48))
             // Live-data polling must not depend on a video stream URL.
             // Keep refreshing recently finished matches for six hours so KoraFor
@@ -246,8 +249,9 @@ class UpdateKoraForMatches extends Command
                     if (!preg_match('/[\x{0600}-\x{06FF}]/u', $referee)) $match->referee_en = trim($referee);
                 }
 
-                // Pre-fetch lineups/events before kickoff, but never publish scores
-                // or accept LIVE/FT provider states until the scheduled start time.
+                // Persist KoraFor lineups, statistics and events during the ten-minute
+                // pre-kickoff window. Never publish scores or accept LIVE/FT provider
+                // states until the scheduled start time.
                 if ($matchStarted) {
                     $home = data_get($game, $reversedOrder ? 'awayCompetitor.score' : 'homeCompetitor.score');
                     $away = data_get($game, $reversedOrder ? 'homeCompetitor.score' : 'awayCompetitor.score');
