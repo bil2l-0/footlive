@@ -37,7 +37,7 @@ async function fetchCardsDirectly() {
         if (!response.ok) throw new Error('SirTV HTML fallback HTTP ' + response.status + ' from ' + url);
         allCards.push(...cardsFromHtml(await response.text()));
     }
-    return [...new Map(allCards.map(card => [card.id, card])).values()];
+    return [...new Map(allCards.map(card => [card.id ? 'id:' + card.id : 'teams:' + card.teams.map(normalize).join('|'), card])).values()];
 }
 
 // Stable aliases for Moroccan Botola clubs. Sources often mix Arabic,
@@ -209,7 +209,7 @@ async function api(path, options = {}) {
         } catch (error) {
             console.warn('Direct SirTV HTML fallback failed:', error.message);
         }
-        console.log('SirTV cards with direct KoraFor IDs:', cards.length);
+        console.log('SirTV fixture cards collected (including cards requiring detail-page ID extraction):', cards.length);
 
         for (const match of matches) {
             const [homeNames, awayNames] = await Promise.all([
@@ -262,7 +262,11 @@ async function api(path, options = {}) {
                 // internal data-id for a KoraFor ID.
                 if (!found.id) {
                     const detailUrl = (found.links || []).find(link => {
-                        try { return new URL(link).pathname.includes('/matches/'); } catch { return false; }
+                        try {
+                            const u = new URL(link);
+                            return ['tv-siir.live','tvsiir.live','tvsiir.co','tvsiiir.co','siiiir.kora-live.app'].includes(u.hostname.replace(/^www\\./, ''))
+                                && u.pathname !== '/' && !u.searchParams.has('m') && !u.searchParams.has('match');
+                        } catch { return false; }
                     });
                     if (detailUrl) {
                         try {
@@ -275,7 +279,7 @@ async function api(path, options = {}) {
                             ]);
                             for (const value of embeddedUrls) {
                                 try {
-                                    const u = new URL(value, location.href);
+                                    const u = new URL(value, detailUrl);
                                     const candidate = u.searchParams.get('m') || u.searchParams.get('match');
                                     if (candidate && /^\d+$/.test(candidate)) { found.id = Number(candidate); break; }
                                 } catch {}
