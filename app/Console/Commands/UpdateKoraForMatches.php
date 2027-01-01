@@ -181,6 +181,11 @@ class UpdateKoraForMatches extends Command
                         // KoraFor occasionally returns the Egyptian Petrojet label
                         // merged with "منتخب السويس". This exact provider variant
                         // is safe only as an alias for Petrojet; do not use fuzzy matching.
+                        // English FootLive names versus Arabic KoraFor fixture labels.
+                        'ليدزيونايتد' => 'leedsunited',
+                        'ليدز' => 'leedsunited',
+                        'إيفرتون' => 'everton',
+                        'ايفرتون' => 'everton',
                         'منتخبالسويسبتروجت' => 'petrojet',
                         'بتروجت' => 'petrojet',
                         'petrojet' => 'petrojet',
@@ -430,7 +435,7 @@ class UpdateKoraForMatches extends Command
             }
         }
 
-        $this->info("KoraFor updater v2027-01-01c (Saudi Nassr/Hilal aliases + 10-minute pre-match polling): repaired {$repairedPrematureFixtures} premature future fixtures; updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
+        $this->info("KoraFor updater v2027-01-01d (Arabic Leeds/Everton aliases + Saudi aliases + 10-minute pre-match polling): repaired {$repairedPrematureFixtures} premature future fixtures; updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
