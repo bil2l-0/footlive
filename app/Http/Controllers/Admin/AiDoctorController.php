@@ -27,7 +27,7 @@ class AiDoctorController extends Controller
             return redirect()
                 ->route('admin.ai-doctor.index')
                 ->with('success', 'اكتمل الفحص. '.$report['summary']['failed'].' أخطاء و'.$report['summary']['warnings'].' تحذيرات.');
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
             report(new \RuntimeException('FootLive AI Doctor scan failed.'));
 
             return redirect()
