@@ -26,6 +26,7 @@
         }
         .add { background: #16a34a; }
         .pending { background: #b45309; }
+        .doctor { background: #0f766e; }
         .logout, .delete { background: #dc2626; }
         .edit { background: #2563eb; }
         .day-nav {
@@ -161,6 +162,7 @@
         <div class="top-actions">
             <a href="{{ route('admin.matches.create') }}" class="add">+ إضافة مباراة</a>
             <a href="{{ route('admin.pending-matches.index') }}" class="pending">Pending Matches</a>
+            <a href="{{ route('admin.ai-doctor.index') }}" class="doctor">🩺 AI Doctor</a>
             <form action="{{ route('logout') }}" method="POST" onsubmit="return confirm('هل تريد تسجيل الخروج؟')">
                 @csrf
                 <button type="submit" class="logout">تسجيل الخروج</button>
