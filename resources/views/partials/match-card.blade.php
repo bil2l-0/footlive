@@ -16,7 +16,8 @@
     $isFinished = $match->status === 'finished';
     $kickoffReached = $match->starts_at && $match->starts_at->lte(now());
     $isLive = !$isFinished && $hasStream && $kickoffReached;
-    $isReady = $hasStream && !$kickoffReached && !$isFinished;
+    $isReady = $hasStream && !$kickoffReached && !$isFinished
+        && $match->starts_at && $match->starts_at->lte(now()->addMinutes(15));
     // A provider score can be available even when no stream URL exists.
     // The homepage route reconciles KoraFor's confirmed score into these attributes.
     $hasScore = $kickoffReached
