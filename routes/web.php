@@ -137,7 +137,9 @@ Route::prefix('admin')
     ->group(function () {
 
         Route::get('/ai-doctor', [AiDoctorController::class, 'index'])->name('ai-doctor.index');
-        Route::post('/ai-doctor/scan', [AiDoctorController::class, 'scan'])->middleware('throttle:3,1')->name('ai-doctor.scan');\n        Route::post('/ai-doctor/proposals/{proposal}/approve', [AiDoctorController::class, 'approve'])->middleware('throttle:10,1')->name('ai-doctor.proposals.approve');\n        Route::post('/ai-doctor/proposals/{proposal}/reject', [AiDoctorController::class, 'reject'])->middleware('throttle:10,1')->name('ai-doctor.proposals.reject');
+        Route::post('/ai-doctor/scan', [AiDoctorController::class, 'scan'])->middleware('throttle:3,1')->name('ai-doctor.scan');
+        Route::post('/ai-doctor/proposals/{proposal}/approve', [AiDoctorController::class, 'approve'])->middleware('throttle:10,1')->name('ai-doctor.proposals.approve');
+        Route::post('/ai-doctor/proposals/{proposal}/reject', [AiDoctorController::class, 'reject'])->middleware('throttle:10,1')->name('ai-doctor.proposals.reject');
 
         // إدارة المباريات العادية
         Route::resource('matches', MatchGameController::class);
