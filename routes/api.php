@@ -556,19 +556,8 @@ Route::post('/bot/run-scheduler', function (
         $consoleKernel->registerCommand(app(\App\Console\Commands\UpdateKoraForMatches::class));
         $consoleKernel->registerCommand(app(\App\Console\Commands\BackfillEnglishPlayerNames::class));
 
-        // Apply pending migrations before KoraFor polling so its match-data columns
-        // exist even when the host has no deploy terminal.
-        $migrationExitCode = $consoleKernel->call('migrate', ['--force' => true, '--isolated' => true]);
-        $migrationOutput = trim($consoleKernel->output());
-
-        if ($migrationExitCode !== 0) {
-            return response()->json([
-                'status' => 'migration_failed',
-                'message' => 'Database migrations failed; scheduled jobs were not started.',
-                'migration_output' => $migrationOutput,
-            ], 500);
-        }
-
+        // Database migrations are deployment work and are not available from
+        // this HTTP console kernel. Register and run only the two bot commands.
         // KoraFor is the single source of truth for scores, status, lineups,
         // statistics and events. Do not run the legacy SportAPI/API-Football
         // statistics command here: it is disabled and makes this endpoint return HTTP 500.
