@@ -18,6 +18,8 @@ return Application::configure(basePath: dirname(__DIR__))
     // Explicitly register application console commands in production as well.
     // The KoraFor scheduler endpoint invokes these commands through Artisan::call().
     ->withCommands([
+        \App\Console\Commands\UpdateKoraForMatches::class,
+        \App\Console\Commands\BackfillEnglishPlayerNames::class,
         __DIR__.'/../app/Console/Commands',
     ])
     ->withMiddleware(function (Middleware $middleware) {
