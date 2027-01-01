@@ -172,6 +172,10 @@ class MatchGame extends Model
             return 'مباشرة';
         }
 
-        return 'تبدأ قريباً';
+        if ($this->starts_at && $this->starts_at->lte(now()->addMinutes(15))) {
+            return 'تبدأ قريباً';
+        }
+
+        return 'لم تبدأ';
     }
 }
