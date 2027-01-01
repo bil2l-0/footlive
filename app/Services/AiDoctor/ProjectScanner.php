@@ -115,7 +115,7 @@ class ProjectScanner
         }
 
         sort($files);
-        $limit = max(1, (int) config('ai-doctor.max_php_files', 120));
+        $limit = max(1, min(100, (int) config('ai-doctor.max_php_files', 60)));
         $truncated = count($files) > $limit;
         $files = array_slice($files, 0, $limit);
 
@@ -134,7 +134,7 @@ class ProjectScanner
         foreach ($files as $file) {
             try {
                 $process = new Process([PHP_BINARY, '-l', $file]);
-                $process->setTimeout(4);
+                $process->setTimeout(2);
                 $process->run();
 
                 if (!$process->isSuccessful()) {
@@ -249,6 +249,7 @@ class ProjectScanner
             $response = $request->post($baseUrl.'/chat/completions', [
                 'model' => $model,
                 'temperature' => 0.1,
+                'response_format' => ['type' => 'json_object'],
                 'messages' => [
                     [
                         'role' => 'system',
@@ -309,7 +310,8 @@ class ProjectScanner
         $json = json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         Storage::disk('local')->put('ai-doctor/latest.json', $json);
-        Storage::disk('local')->put('ai-doctor/reports/'.$report['id'].'.json', $json);
+        $historyName = now()->format('YmdHis').'-'.$report['id'].'.json';
+        Storage::disk('local')->put('ai-doctor/reports/'.$historyName, $json);
     }
 
     public function latestReport(): ?array
