@@ -1105,16 +1105,14 @@
 .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .mp-pl-avatar { grid-column: 1; }
 .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .mp-num { grid-column: 2; }
 .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .nm { grid-column: 3; text-align: left; justify-content: flex-start; }
-/* Restore the original full-width red substitution label, while keeping it BELOW the player's name. */
-.mp-lineups .mp-subs .pm-replaced {
-    display: flex;
-    flex: 1 1 100%;
-    flex-basis: 100%;
-    width: 100%;
+/* Red substitution label: only as wide as its text, BELOW the player's name. */
+.mp-lineups .mp-subs .mp-pl .nm .pm-replaced {
+    display: block;
+    flex: 0 0 auto;
+    width: fit-content;
     max-width: 100%;
-    align-self: stretch;
+    margin: 0 auto 0 0;
     white-space: normal;
-    margin: 3px 0 0;
     box-sizing: border-box;
 }
 .mp-lineups .mp-subs .mp-pl .nm {
@@ -1128,14 +1126,10 @@
     align-items: stretch;
     text-align: right;
 }
-.mp-lineups .mp-subs .mp-pl .nm .pm-replaced {
-    display: flex;
-    flex: 1 1 100% !important;
-    flex-basis: 100% !important;
-    width: 100%;
-    max-width: 100%;
-    margin: 0;
-}
+/* Keep the label on the same side as the name. */
+.mp-lineups .mp-lu.away .mp-subs .mp-pl .nm .pm-replaced,
+.mp-lineups.subs-only .mp-lu.home .mp-subs .mp-pl .nm .pm-replaced { margin: 0 0 0 auto; }
+.mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .nm .pm-replaced { margin: 0 auto 0 0; }
 /* Desktop pitch is horizontal with home on the right: put each team on its own side, crest at the outer edge. */
 .mp-event-team.away .mp-event-team-head {
     flex-direction: row-reverse !important;
