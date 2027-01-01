@@ -292,7 +292,7 @@ class UpdateMatchStatistics extends Command
                         $newStatus = (
                             $match->stream_url
                             && $match->starts_at
-                            && $match->starts_at->lte(now('UTC')->addMinutes(20))
+                            && $match->starts_at->lte(now('UTC')->addMinutes(15))
                         ) ? 'starting_soon' : 'scheduled';
                         $match->home_score = null;
                         $match->away_score = null;
@@ -584,7 +584,7 @@ class UpdateMatchStatistics extends Command
                 $match->status = (
                     $match->stream_url
                     && $match->starts_at
-                    && $match->starts_at->lte(now('UTC')->addMinutes(20))
+                    && $match->starts_at->lte(now('UTC')->addMinutes(15))
                 ) ? 'starting_soon' : 'scheduled';
                 $match->home_score = null;
                 $match->away_score = null;
