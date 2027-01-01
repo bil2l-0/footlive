@@ -515,7 +515,8 @@ Route::post('/bot/save-korafor-id', function (Request $request) use ($authentica
 
     $data = $request->validate([
         'match_game_id' => ['required', 'integer', 'min:1'],
-        'korafor_match_id' => ['required', 'integer', 'min:1'],
+        // Null explicitly clears a verified-stale link; never keep polling a wrong fixture.
+        'korafor_match_id' => ['nullable', 'integer', 'min:1'],
     ]);
 
     $match = MatchGame::findOrFail($data['match_game_id']);
