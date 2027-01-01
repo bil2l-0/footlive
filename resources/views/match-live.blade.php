@@ -1149,9 +1149,18 @@
 
 @media (min-width:651px) {
     .mp-pitch-heads .mp-pitch-head:first-child { order: 2; flex-direction: row-reverse; text-align: right; }
-    .mp-lineups.subs-only .mp-lu.home { order: 2; }
-    .mp-lineups.subs-only .mp-lu.home .mp-lu-head { flex-direction: row-reverse; }
-    .mp-lineups.subs-only .mp-lu.away .mp-lu-head { flex-direction: row; }
+}
+
+/* Substitutes look the same on phones and desktop: away left, home right,
+   portraits at the outer edges with the name beside them. */
+.mp-lineups.subs-only .mp-lu.home { order: 2; }
+.mp-lineups.subs-only .mp-lu.home .mp-lu-head { flex-direction: row-reverse; }
+.mp-lineups.subs-only .mp-lu.away .mp-lu-head { flex-direction: row; }
+
+/* Narrower portrait and number columns on phones leave room for the name. */
+@media (max-width:650px) {
+    .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl { grid-template-columns: 27px 18px minmax(0, 1fr); gap: 4px; }
+    .mp-lineups.subs-only .mp-lu.home .mp-subs .mp-pl { grid-template-columns: minmax(0, 1fr) 18px 27px; gap: 4px; }
 }
 </style>
 @endpush
