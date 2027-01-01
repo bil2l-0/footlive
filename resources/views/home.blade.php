@@ -11,23 +11,45 @@
         'tomorrow' => 'مباريات غداً'
     ];
 
-    // ترتيب المباريات: مباشرة، مبرمجة، منتهية.
-    $statusPriority = [
-        'live' => 0,
-        'scheduled' => 1,
-        'finished' => 2,
-    ];
+    // Match groups: live first, stream-ready second, scheduled third, finished last.
+    // A saved stream URL alone must not promote a match until 15 minutes before kickoff.
+    $now = now();
+    $matches = collect($matches)->sort(function ($a, $b) use ($now) {
+        $priority = static function ($match) use ($now): int {
+            if ($match->status === 'finished') {
+                return 3;
+            }
 
-    $matches = collect($matches)->sort(function ($a, $b) use ($statusPriority) {
-        $aPriority = $statusPriority[$a->status] ?? 3;
-        $bPriority = $statusPriority[$b->status] ?? 3;
+            $hasStream = !empty($match->stream_url);
+            $kickoff = $match->starts_at;
+            $kickoffReached = $kickoff && $kickoff->lte($now);
+
+            if ($match->status === 'live' || ($hasStream && $kickoffReached)) {
+                return 0;
+            }
+
+            if (
+                $hasStream
+                && $kickoff
+                && !$kickoffReached
+                && $kickoff->lte($now->copy()->addMinutes(15))
+            ) {
+                return 1;
+            }
+
+            return 2;
+        };
+
+        $aPriority = $priority($a);
+        $bPriority = $priority($b);
 
         if ($aPriority !== $bPriority) {
             return $aPriority <=> $bPriority;
         }
 
-        $aTime = $a->starts_at ? strtotime($a->starts_at) : 0;
-        $bTime = $b->starts_at ? strtotime($b->starts_at) : 0;
+        // Within each status group, earlier kickoff times appear first.
+        $aTime = $a->starts_at ? $a->starts_at->getTimestamp() : PHP_INT_MAX;
+        $bTime = $b->starts_at ? $b->starts_at->getTimestamp() : PHP_INT_MAX;
 
         return $aTime <=> $bTime;
     })->values();
