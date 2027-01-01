@@ -139,6 +139,16 @@ async function namesFor(name, logo) {
     return [...new Set(values.map(normalize).filter(x => x.length >= 3))];
 }
 
+function providerOrientation(homeNames, awayNames, providerHome, providerAway) {
+    const providerHomeNames = [normalize(providerHome)].filter(Boolean);
+    const providerAwayNames = [normalize(providerAway)].filter(Boolean);
+    const direct = nameMatch(homeNames, providerHomeNames) && nameMatch(awayNames, providerAwayNames);
+    const reverse = nameMatch(homeNames, providerAwayNames) && nameMatch(awayNames, providerHomeNames);
+    if (direct && !reverse) return false;
+    if (reverse && !direct) return true;
+    return null;
+}
+
 function nameMatch(names, cardNames) {
     return names.some(a => cardNames.some(b => b && sameTeam(a, b)));
 }
@@ -233,10 +243,9 @@ async function api(path, options = {}) {
                     const game = payload && payload.game;
                     const providerHome = game?.homeCompetitor?.name || '';
                     const providerAway = game?.awayCompetitor?.name || '';
-                    const direct = sameFixtureTeam(match.home_team_name, providerHome, match.away_team_name, providerAway)
-                        && sameFixtureTeam(match.away_team_name, providerAway, match.home_team_name, providerHome);
-                    const reverse = sameFixtureTeam(match.home_team_name, providerAway, match.away_team_name, providerHome)
-                        && sameFixtureTeam(match.away_team_name, providerHome, match.home_team_name, providerAway);
+                    const orientation = providerOrientation(homeNames, awayNames, providerHome, providerAway);
+                    const direct = orientation === false;
+                    const reverse = orientation === true;
                     if (direct || reverse) {
                         await api('/api/bot/save-korafor-id', {
                             method:'POST',
@@ -367,10 +376,9 @@ async function api(path, options = {}) {
                                     const game = payload && payload.game;
                                     const providerHome = game?.homeCompetitor?.name || '';
                                     const providerAway = game?.awayCompetitor?.name || '';
-                                    const direct = sameFixtureTeam(match.home_team_name, providerHome, match.away_team_name, providerAway)
-                                        && sameFixtureTeam(match.away_team_name, providerAway, match.home_team_name, providerHome);
-                                    const reverse = sameFixtureTeam(match.home_team_name, providerAway, match.away_team_name, providerHome)
-                                        && sameFixtureTeam(match.away_team_name, providerHome, match.home_team_name, providerAway);
+                                    const orientation = providerOrientation(homeNames, awayNames, providerHome, providerAway);
+                                    const direct = orientation === false;
+                                    const reverse = orientation === true;
                                     if (direct || reverse) { verifiedId = candidateId; verifiedReversed = !!reverse; break; }
                                 } catch {}
                             }
@@ -394,10 +402,9 @@ async function api(path, options = {}) {
                         const game = payload && payload.game;
                         const providerHome = game?.homeCompetitor?.name || '';
                         const providerAway = game?.awayCompetitor?.name || '';
-                        const direct = sameFixtureTeam(match.home_team_name, providerHome, match.away_team_name, providerAway)
-                            && sameFixtureTeam(match.away_team_name, providerAway, match.home_team_name, providerHome);
-                        const reverse = sameFixtureTeam(match.home_team_name, providerAway, match.away_team_name, providerHome)
-                            && sameFixtureTeam(match.away_team_name, providerHome, match.home_team_name, providerAway);
+                        const orientation = providerOrientation(homeNames, awayNames, providerHome, providerAway);
+                        const direct = orientation === false;
+                        const reverse = orientation === true;
                         if (!direct && !reverse) {
                             console.warn('SirTV candidate ID failed KoraFor team verification:', match.match_game_id, found.id,
                                 '(' + providerHome + ' vs ' + providerAway + ')');
