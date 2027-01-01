@@ -1232,6 +1232,15 @@
 .fl-ball.own { color: #ef4444; }
 .fl-ball circle { fill: currentColor; stroke: #0b1220; stroke-width: 2; }
 .fl-ball path { fill: #111827; stroke: #111827; stroke-width: 2; stroke-linejoin: round; }
+/* Substitution mark and goal ball sit directly under the name, on the name's side. */
+.mp-lineups .mp-subs .mp-pl .nm .pm-sub-mark,
+.mp-lineups .mp-subs .mp-pl .nm .pm-goal-balls { align-self: flex-start; }
+.mp-lineups .mp-lu.away .mp-subs .mp-pl .nm .pm-sub-mark,
+.mp-lineups .mp-lu.away .mp-subs .mp-pl .nm .pm-goal-balls,
+.mp-lineups.subs-only .mp-lu.home .mp-subs .mp-pl .nm .pm-sub-mark,
+.mp-lineups.subs-only .mp-lu.home .mp-subs .mp-pl .nm .pm-goal-balls { align-self: flex-end; }
+.mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .nm .pm-sub-mark,
+.mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl .nm .pm-goal-balls { align-self: flex-start; }
 </style>
 @endpush
 
