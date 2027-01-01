@@ -98,62 +98,96 @@
     $awayEvents = $events->filter(fn ($event) => $eventBelongsTo($event, $a))->sortBy($eventSortKey)->values();
     $unassignedEvents = $events->reject(fn ($event) => $eventBelongsTo($event, $h) || $eventBelongsTo($event, $a))->values();
 
-    // Count goals per player for the team that receives the goal (own goals count for opponents).
-    $goalCountsByPlayer = ['home' => [], 'away' => []];
-    foreach ($events as $goalEvent) {
-        if (mb_strtolower(trim((string) ($goalEvent['type'] ?? ''))) !== 'goal' || !empty($goalEvent['missed_penalty'])) continue;
-        $side = $eventBelongsTo($goalEvent, $h) ? 'home' : ($eventBelongsTo($goalEvent, $a) ? 'away' : null);
-        if (!$side) continue;
-        if (!empty($goalEvent['own_goal'])) $side = $side === 'home' ? 'away' : 'home';
-        $scorerName = trim((string) data_get($goalEvent, 'player.name', ''));
-        if ($scorerName !== '') $goalCountsByPlayer[$side][mb_strtolower($scorerName)] =
-            ($goalCountsByPlayer[$side][mb_strtolower($scorerName)] ?? 0) + 1;
-    }
+    // Goals that really count. A goal cancelled by VAR (or a missed penalty) is never listed.
+    $goalText = static fn ($event) => mb_strtolower(($event['detail'] ?? '') . ' ' . ($event['comments'] ?? ''));
+    $isCancelledGoal = static fn ($event) => preg_match('/الغي|ألغي|إلغاء|الغاء|ملغ|disallow|cancel|no goal/u', $goalText($event)) === 1;
+    $isOwnGoalEvent = static fn ($event) => !empty($event['own_goal']) || preg_match('/ذاتي|عكسي|own.?goal/u', $goalText($event)) === 1;
+    $isMissedGoal = static fn ($event) => !empty($event['missed_penalty']) || preg_match('/ضائع|أهدر|اهدر|missed|saved/u', $goalText($event)) === 1;
+    $cancelledEvents = $events->filter($isCancelledGoal);
+    // Also drop the original entry when the cancellation arrives as a separate event.
+    $wasCancelled = static function ($goal) use ($cancelledEvents, $normalizeEventName) {
+        $name = $normalizeEventName(data_get($goal, 'player.name', ''));
+        return $name !== '' && $cancelledEvents->contains(fn ($c) =>
+            $normalizeEventName(data_get($c, 'player.name', '')) === $name
+            && abs((int) data_get($c, 'time.elapsed', 0) - (int) data_get($goal, 'time.elapsed', 0)) <= 2);
+    };
+    $lineupHas = static function ($team, $name) use ($lineups, $eventBelongsTo, $normalizeEventName) {
+        $wanted = $normalizeEventName($name);
+        foreach ($lineups as $lineup) {
+            if ($wanted === '' || !$eventBelongsTo($lineup, $team)) continue;
+            foreach (array_merge($lineup['startXI'] ?? [], $lineup['substitutes'] ?? []) as $row) {
+                if ($normalizeEventName(data_get($row, 'player.name', '')) === $wanted) return true;
+            }
+        }
+        return false;
+    };
+
+    // Each goal is listed under the team that receives it, with its kind (for the ball colour).
+    $goalKindsByPlayer = ['home' => [], 'away' => []];
     $goalScorerNames = ['home' => [], 'away' => []];
     $goalScorerEnglishNames = ['home' => [], 'away' => []];
     $goalScorerUrls = ['home' => [], 'away' => []];
     foreach ($events as $goalEvent) {
-        if (mb_strtolower(trim((string) ($goalEvent['type'] ?? ''))) !== 'goal' || !empty($goalEvent['missed_penalty'])) continue;
+        if (mb_strtolower(trim((string) ($goalEvent['type'] ?? ''))) !== 'goal') continue;
+        if ($isCancelledGoal($goalEvent) || $isMissedGoal($goalEvent) || $wasCancelled($goalEvent)) continue;
         $side = $eventBelongsTo($goalEvent, $h) ? 'home' : ($eventBelongsTo($goalEvent, $a) ? 'away' : null);
-        if (!$side) continue;
-        if (!empty($goalEvent['own_goal'])) $side = $side === 'home' ? 'away' : 'home';
         $scorerName = trim((string) data_get($goalEvent, 'player.name', ''));
         $scorerEnglishName = trim((string) data_get($goalEvent, 'player.name_en', ''));
-        if ($scorerName !== '') {
-            $key = mb_strtolower($scorerName);
-            $goalScorerNames[$side][$key] = $scorerName;
-            $goalScorerUrls[$side][$key] = data_get($goalEvent, 'player.name_url');
-            if ($scorerEnglishName !== '') $goalScorerEnglishNames[$side][$key] = $scorerEnglishName;
-            elseif (!preg_match('/[\\x{0600}-\\x{06FF}]/u', $scorerName)) $goalScorerEnglishNames[$side][$key] = $scorerName;
+        $kind = 'normal';
+        if ($isOwnGoalEvent($goalEvent)) {
+            $kind = 'own';
+            // The scorer's own lineup decides which team benefits.
+            if ($lineupHas($h, $scorerName)) $side = 'away';
+            elseif ($lineupHas($a, $scorerName)) $side = 'home';
+        } elseif (!empty($goalEvent['penalty']) || preg_match('/جزاء|penalty/u', $goalText($goalEvent))) {
+            $kind = 'penalty';
         }
+        if (!$side || $scorerName === '') continue;
+        $key = mb_strtolower($scorerName);
+        $goalKindsByPlayer[$side][$key][] = $kind;
+        $goalScorerNames[$side][$key] = $scorerName;
+        $goalScorerUrls[$side][$key] = data_get($goalEvent, 'player.name_url');
+        if ($scorerEnglishName !== '') $goalScorerEnglishNames[$side][$key] = $scorerEnglishName;
+        elseif (!preg_match('/[\x{0600}-\x{06FF}]/u', $scorerName)) $goalScorerEnglishNames[$side][$key] = $scorerName;
     }
     $goalScorers = [
-        'home' => collect($goalCountsByPlayer['home'])->map(fn ($count, $name) => [
+        'home' => collect($goalKindsByPlayer['home'])->map(fn ($kinds, $name) => [
             'name' => $goalScorerNames['home'][$name] ?? $name,
             'name_en' => $goalScorerEnglishNames['home'][$name] ?? null,
             'name_url' => $goalScorerUrls['home'][$name] ?? null,
-            'count' => $count,
+            'kinds' => $kinds,
         ])->values(),
-        'away' => collect($goalCountsByPlayer['away'])->map(fn ($count, $name) => [
+        'away' => collect($goalKindsByPlayer['away'])->map(fn ($kinds, $name) => [
             'name' => $goalScorerNames['away'][$name] ?? $name,
             'name_en' => $goalScorerEnglishNames['away'][$name] ?? null,
             'name_url' => $goalScorerUrls['away'][$name] ?? null,
-            'count' => $count,
+            'kinds' => $kinds,
         ])->values(),
     ];
-    $goalBalls = static fn ($count) => str_repeat('⚽', min(5, max(0, (int) $count)));
+    // Fixed markup only (no data inside), so it is safe to print unescaped.
+    $goalBalls = static fn (array $kinds) => implode('', array_map(
+        fn ($kind) => '<svg class="fl-ball ' . $kind . '" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><path d="M16 9l6 4.5-2.3 7h-7.4l-2.3-7zM16 9V3M22 13.500l6-2M19.700 20.500l4 5.500M12.300 20.500l-4 5.500M10 13.500l-6-2"/></svg>',
+        array_slice($kinds, 0, 5)
+    ));
     $normalizePlayerName = static function ($name) {
         $name = mb_strtolower(trim((string) $name));
         $name = \Illuminate\Support\Str::ascii($name);
         return preg_replace('/[^a-z0-9]/', '', $name) ?? '';
     };
-    $playerGoals = static function ($side, $name) use ($goalCountsByPlayer, $normalizePlayerName) {
+    // A player's own goals are listed under the opponent, but shown beside the player in the lineup.
+    $playerGoals = static function ($side, $name) use ($goalKindsByPlayer, $normalizePlayerName) {
         $wanted = $normalizePlayerName($name);
-        if ($wanted === '') return 0;
-        foreach (($goalCountsByPlayer[$side] ?? []) as $scorer => $count) {
-            if ($normalizePlayerName($scorer) === $wanted) return (int) $count;
+        if ($wanted === '') return [];
+        $found = [];
+        foreach ($goalKindsByPlayer as $creditedSide => $scorers) {
+            foreach ($scorers as $scorer => $kinds) {
+                if ($normalizePlayerName($scorer) !== $wanted) continue;
+                foreach ($kinds as $kind) {
+                    if (($kind === 'own') !== ($creditedSide === $side)) $found[] = $kind;
+                }
+            }
         }
-        return 0;
+        return $found;
     };
 
     // Yellow/red cards of one player, shown beside them in the lineups.
@@ -333,7 +367,7 @@
         $type = $event['type'] ?? '';
         $detail = mb_strtolower((string) ($event['detail'] ?? ''));
         if ($type === 'Goal') {
-            if (!empty($event['own_goal']) || str_contains($detail, 'own goal')) return 'goal-own';
+            if (!empty($event['own_goal']) || str_contains($detail, 'own goal') || str_contains($detail, 'ذاتي') || str_contains($detail, 'عكسي')) return 'goal-own';
             if (!empty($event['penalty']) || str_contains($detail, 'penalty')) return 'goal-penalty';
             return 'goal-normal';
         }
@@ -354,7 +388,7 @@
         $comments = (string) ($event['comments'] ?? '');
         if ($type === 'Goal') {
             return match (true) {
-                !empty($event['own_goal']) || str_contains($lowerDetail, 'own goal') || str_contains($comments, 'عكسي') => 'هدف عكسي',
+                !empty($event['own_goal']) || str_contains($lowerDetail, 'own goal') || str_contains($comments, 'عكسي') || str_contains($comments, 'ذاتي') => 'هدف عكسي',
                 !empty($event['missed_penalty']) || (str_contains($lowerDetail, 'penalty') && (str_contains($lowerDetail, 'missed') || str_contains($lowerDetail, 'saved'))) => 'ركلة جزاء ضائعة',
                 !empty($event['penalty']) || str_contains($lowerDetail, 'penalty') => 'هدف من ركلة جزاء',
                 default => 'هدف',
@@ -1191,6 +1225,12 @@
 .pm-card.red { background: #dc2626; }
 .pm-cards.on-photo { position: absolute; top: -6px; right: -8px; z-index: 3; }
 .mp-lineups .pm-name { display: block; }
+/* Goal balls: white normal, green penalty, red own goal. */
+.fl-ball { display: inline-block; width: 11px; height: 11px; vertical-align: -2px; margin-inline-start: 1px; color: #f8fafc; }
+.fl-ball.penalty { color: #22c55e; }
+.fl-ball.own { color: #ef4444; }
+.fl-ball circle { fill: currentColor; stroke: #0b1220; stroke-width: 2; }
+.fl-ball path { fill: #111827; stroke: #111827; stroke-width: 2; stroke-linejoin: round; }
 </style>
 @endpush
 
@@ -1223,7 +1263,7 @@
                         <span class="ph">{{ mb_substr($h->name, 0, 1) }}</span>
                     @endif
                     <span>{{ $h->name }}</span>
-                    @if($goalScorers['home']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['home'] as $scorer)<span>{{ $englishName($scorer) }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
+                    @if($goalScorers['home']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['home'] as $scorer)<span>{{ $englishName($scorer) }} <b>{!! $goalBalls($scorer['kinds']) !!}</b></span>@endforeach</div>@endif
                 </div>
 
                 <div class="mp-center">
@@ -1241,7 +1281,7 @@
                         <span class="ph">{{ mb_substr($a->name, 0, 1) }}</span>
                     @endif
                     <span>{{ $a->name }}</span>
-                    @if($goalScorers['away']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['away'] as $scorer)<span>{{ $englishName($scorer) }} <b>{{ $goalBalls($scorer['count']) }}</b></span>@endforeach</div>@endif
+                    @if($goalScorers['away']->isNotEmpty())<div class="mp-goal-scorers">@foreach($goalScorers['away'] as $scorer)<span>{{ $englishName($scorer) }} <b>{!! $goalBalls($scorer['kinds']) !!}</b></span>@endforeach</div>@endif
                 </div>
             </div>
 
@@ -1588,7 +1628,7 @@
                                             <b>{{ $pl['number'] ?? '' }}</b> {{ $lineupSurname($pl) }}
                                             @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="Substituted on">↻</span>@endif
                                             @php $playerGoalCount = $playerGoals($team['side'], $pl['name'] ?? ''); @endphp
-                                            @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
+                                            @if($playerGoalCount)<span class="pm-goal-balls">{!! $goalBalls($playerGoalCount) !!}</span>@endif
                                             @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">for {{ $lineupSurnameFromText($englishRaw($pl['_replaced_player_name'])) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
                                         </span>
                                     </div>
@@ -1628,7 +1668,7 @@
                                         </span>
                                         <span class="nm"><span class="pm-name">{{ $lineupSurname($pl) ?: 'Player' }}@php $cards = $playerCards($lineupSide, $pl['name'] ?? ''); @endphp@if($cards) <span class="pm-cards">@foreach($cards as $card)<span class="pm-card {{ $card }}" title="{{ ucfirst($card) }} card"></span>@endforeach</span>@endif</span>
                                             @php $playerGoalCount = $playerGoals($lineupSide, $pl['name'] ?? ''); @endphp
-                                            @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
+                                            @if($playerGoalCount)<span class="pm-goal-balls">{!! $goalBalls($playerGoalCount) !!}</span>@endif
                                             @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="Substituted on">↻</span>@endif
                                             @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">for {{ $englishRaw($pl['_replaced_player_name']) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
                                         </span>
@@ -1652,7 +1692,7 @@
                                         </span>
                                         <span class="nm"><span class="pm-name">{{ $englishName($pl) ?: 'Player' }}@php $cards = $playerCards($lineupSide, $pl['name'] ?? ''); @endphp@if($cards) <span class="pm-cards">@foreach($cards as $card)<span class="pm-card {{ $card }}" title="{{ ucfirst($card) }} card"></span>@endforeach</span>@endif</span>
                                             @php $playerGoalCount = $playerGoals($lineupSide, $pl['name'] ?? ''); @endphp
-                                            @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
+                                            @if($playerGoalCount)<span class="pm-goal-balls">{!! $goalBalls($playerGoalCount) !!}</span>@endif
                                             @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="Substituted on">↻</span>@endif
                                             @if(!empty($pl['_substituted_out']))<span class="pm-sub-mark" title="Substituted off">↗</span>@endif
                                             @if(!empty($pl['_replaced_player_name']))<small class="pm-replaced">for {{ $englishRaw($pl['_replaced_player_name']) }}@if(!empty($pl['_substitution_minute'])) · {{ $pl['_substitution_minute'] }}'@endif</small>@endif
