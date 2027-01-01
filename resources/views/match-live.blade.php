@@ -342,15 +342,12 @@
 
     $apiVenueName = $apiData['fixture']['venue']['name'] ?? null;
     $apiReferee = $apiData['fixture']['referee'] ?? null;
-    $venueName = app()->getLocale() === 'ar'
-        ? ($match->stadium ?: $apiVenueName ?: $match->stadium_en ?: $match->venue)
-        : ($match->stadium_en ?: $apiVenueName ?: $match->stadium ?: $match->venue);
+    // Stadium and referee are shown in English in every language when an English name exists.
+    $venueName = $match->stadium_en ?: $apiVenueName ?: $match->stadium ?: $match->venue;
     $venueCity = $apiData['fixture']['venue']['city'] ?? null;
     $venue = $venueName ? ($venueName . ($venueCity ? '، ' . $venueCity : '')) : null;
 
-    $referee = app()->getLocale() === 'ar'
-        ? ($match->referee ?: $apiReferee ?: $match->referee_en)
-        : ($match->referee_en ?: $apiReferee ?: $match->referee);
+    $referee = $match->referee_en ?: $apiReferee ?: $match->referee;
     $country = $c->country ?? ($apiData['fixture']['league']['country'] ?? null);
 
     $infoItems = [

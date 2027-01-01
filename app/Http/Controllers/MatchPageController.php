@@ -664,6 +664,16 @@ class MatchPageController extends Controller
 
             if (is_numeric(data_get($game, 'gameTime'))) $match->live_minute = (int) data_get($game, 'gameTime');
 
+            // Show the stadium and referee in English (display only, nothing is saved here).
+            $names = app(\App\Services\EnglishNameLookup::class);
+            if (!$match->stadium_en) {
+                $match->stadium_en = $names->fromWikipedia($match->stadium ?: data_get($game, 'venue.name'));
+            }
+            if (!$match->referee_en) {
+                $match->referee_en = $names->fromSlug(data_get($game, 'officials.0.nameForURL'))
+                    ?? $names->fromWikipedia($match->referee ?: data_get($game, 'officials.0.name'));
+            }
+
             return view('match-live', [
                 'match' => $match,
                 'apiData' => $this->normalizeKoraForData($koraForData),
