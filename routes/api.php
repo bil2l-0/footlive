@@ -558,8 +558,8 @@ Route::post('/bot/run-scheduler', function (
 
         // Apply pending migrations before KoraFor polling so its match-data columns
         // exist even when the host has no deploy terminal.
-        $migrationExitCode = Artisan::call('migrate', ['--force' => true, '--isolated' => true]);
-        $migrationOutput = trim(Artisan::output());
+        $migrationExitCode = $consoleKernel->call('migrate', ['--force' => true, '--isolated' => true]);
+        $migrationOutput = trim($consoleKernel->output());
 
         if ($migrationExitCode !== 0) {
             return response()->json([
@@ -590,8 +590,8 @@ Route::post('/bot/run-scheduler', function (
 
         foreach ($jobs as $job) {
             $commandName = $job['name'];
-            $exitCode = Artisan::call($commandName, $job['arguments']);
-            $output = Artisan::output();
+            $exitCode = $consoleKernel->call($commandName, $job['arguments']);
+            $output = $consoleKernel->output();
             $results[$commandName] = [
                 'exit_code' => $exitCode,
                 'output' => trim($output),
