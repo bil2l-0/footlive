@@ -156,6 +156,20 @@
         return 0;
     };
 
+    // Yellow/red cards of one player, shown beside them in the lineups.
+    $playerCards = static function ($side, $name) use ($homeEvents, $awayEvents, $normalizeEventName) {
+        $wanted = $normalizeEventName($name);
+        if ($wanted === '') return [];
+        $cards = [];
+        foreach ($side === 'home' ? $homeEvents : $awayEvents as $event) {
+            if (($event['type'] ?? '') !== 'Card' || $normalizeEventName(data_get($event, 'player.name', '')) !== $wanted) continue;
+            $detail = mb_strtolower((string) ($event['detail'] ?? ''));
+            $red = ($event['card'] ?? null) === 'Red' || str_contains($detail, 'red') || str_contains($detail, 'sent off');
+            $cards[$red ? 'red' : 'yellow'] = true;
+        }
+        return array_keys($cards);
+    };
+
     // الإحصائيات المطلوبة؛ القيم التي لا يرسلها المصدر تظهر كـ غير متوفر.
     $statRows = [
         ['key' => 'Ball Possession', 'label' => 'الاستحواذ',            'pct' => true],
@@ -1170,6 +1184,13 @@
     .mp-lineups.subs-only .mp-lu.away .mp-pl .nm .pm-sub-mark { align-self: flex-start; }
     .mp-lineups.subs-only .mp-lu.home .mp-pl .nm .pm-sub-mark { align-self: flex-end; }
 }
+/* Yellow/red cards in the lineups. */
+.pm-cards { display: inline-flex; gap: 2px; vertical-align: middle; }
+.pm-card { display: inline-block; width: 9px; height: 13px; border-radius: 2px; box-shadow: 0 1px 3px rgba(0,0,0,.55); }
+.pm-card.yellow { background: #facc15; }
+.pm-card.red { background: #dc2626; }
+.pm-cards.on-photo { position: absolute; top: -6px; right: -8px; z-index: 3; }
+.mp-lineups .pm-name { display: block; }
 </style>
 @endpush
 
@@ -1557,6 +1578,8 @@
                                                 <img src="{{ $pl['photo'] }}" alt="{{ $englishName($pl) ?: 'Player' }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
                                             @endif
                                             <i>{{ mb_substr(trim((string) ($englishName($pl) ?: 'Player')), 0, 1) }}</i>
+                                            @php $cards = $playerCards($team['side'], $pl['name'] ?? ''); @endphp
+                                            @if($cards)<span class="pm-cards on-photo">@foreach($cards as $card)<span class="pm-card {{ $card }}" title="{{ ucfirst($card) }} card"></span>@endforeach</span>@endif
                                             @if(!empty($pl['rating']))
                                                 <em class="pm-r {{ $ratingClass($pl['rating']) }}">{{ $pl['rating'] }}</em>
                                             @endif
@@ -1603,7 +1626,7 @@
                                             @endif
                                             <i>{{ mb_substr(trim((string) ($englishName($pl) ?: 'Player')), 0, 1) }}</i>
                                         </span>
-                                        <span class="nm">{{ $lineupSurname($pl) ?: 'Player' }}
+                                        <span class="nm"><span class="pm-name">{{ $lineupSurname($pl) ?: 'Player' }}@php $cards = $playerCards($lineupSide, $pl['name'] ?? ''); @endphp@if($cards) <span class="pm-cards">@foreach($cards as $card)<span class="pm-card {{ $card }}" title="{{ ucfirst($card) }} card"></span>@endforeach</span>@endif</span>
                                             @php $playerGoalCount = $playerGoals($lineupSide, $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
                                             @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="Substituted on">↻</span>@endif
@@ -1627,7 +1650,7 @@
                                             @endif
                                             <i>{{ mb_substr(trim((string) ($englishName($pl) ?: 'Player')), 0, 1) }}</i>
                                         </span>
-                                        <span class="nm">{{ $englishName($pl) ?: 'Player' }}
+                                        <span class="nm"><span class="pm-name">{{ $englishName($pl) ?: 'Player' }}@php $cards = $playerCards($lineupSide, $pl['name'] ?? ''); @endphp@if($cards) <span class="pm-cards">@foreach($cards as $card)<span class="pm-card {{ $card }}" title="{{ ucfirst($card) }} card"></span>@endforeach</span>@endif</span>
                                             @php $playerGoalCount = $playerGoals($lineupSide, $pl['name'] ?? ''); @endphp
                                             @if($playerGoalCount > 0)<span class="pm-goal-balls">{{ $goalBalls($playerGoalCount) }}</span>@endif
                                             @if(!empty($pl['_substituted_in']))<span class="pm-sub-mark" title="Substituted on">↻</span>@endif
@@ -1698,7 +1721,6 @@
                                 </div>
                                 <div>
                                     @if(($event['type'] ?? '') === 'subst')
-                                        <div class="who">🔄 تبديل</div>
                                         <div class="mp-player-out">خروج: {{ $englishName($event['player'] ?? []) ?: 'اللاعب الخارج' }}</div>
                                         @if(!empty($event['assist']['name']))
                                             <div class="mp-player-in">دخول: {{ $englishName($event['assist']) }}</div>
@@ -1709,7 +1731,7 @@
                                             @if(!empty($event['player']['name'])) — {{ $eventLabel($event) }} @endif
                                         </div>
                                     @endif
-                                    @if(!empty($event['comments']) || (($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name'])))
+                                    @if(($event['type'] ?? '') !== 'subst' && (!empty($event['comments']) || (($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name']))))
                                         <div class="sub">
                                             @if(($event['type'] ?? '') === 'Goal' && !empty($event['assist']['name']))
                                                 تمريرة حاسمة: {{ $englishName($event['assist']) }}
@@ -1750,7 +1772,7 @@
                                 </div>
                                 <div class="who">
                                     {{ $englishName($event['player'] ?? []) ?: $eventLabel($event) }}
-                                    @if(!empty($event['player']['name'])) — {{ $eventLabel($event) }} @endif
+                                    @if(!empty($event['player']['name']) && ($event['type'] ?? '') !== 'subst') — {{ $eventLabel($event) }} @endif
                                 </div>
                             </div>
                         @endforeach
