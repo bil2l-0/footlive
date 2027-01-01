@@ -381,6 +381,37 @@ async function api(path, options = {}) {
                         }
                     }
                 }
+                // A ?m= value on the SirTV card is only a candidate, not proof.
+                // Verify the actual KoraFor fixture before the API marks the link trusted.
+                if (found?.id) {
+                    try {
+                        const check = await fetch('https://api.korafor.live/game/' + Number(found.id), {
+                            headers: {Accept:'application/json'},
+                            signal: AbortSignal.timeout(12000)
+                        });
+                        if (!check.ok) throw new Error('KoraFor HTTP ' + check.status);
+                        const payload = await check.json();
+                        const game = payload && payload.game;
+                        const providerHome = game?.homeCompetitor?.name || '';
+                        const providerAway = game?.awayCompetitor?.name || '';
+                        const direct = sameFixtureTeam(match.home_team_name, providerHome, match.away_team_name, providerAway)
+                            && sameFixtureTeam(match.away_team_name, providerAway, match.home_team_name, providerHome);
+                        const reverse = sameFixtureTeam(match.home_team_name, providerAway, match.away_team_name, providerHome)
+                            && sameFixtureTeam(match.away_team_name, providerHome, match.home_team_name, providerAway);
+                        if (!direct && !reverse) {
+                            console.warn('SirTV candidate ID failed KoraFor team verification:', match.match_game_id, found.id,
+                                '(' + providerHome + ' vs ' + providerAway + ')');
+                            found.id = null;
+                        } else {
+                            found.reversed = !!reverse;
+                        }
+                    } catch (error) {
+                        console.warn('Could not verify SirTV candidate ID with KoraFor; leaving match unlinked:',
+                            match.match_game_id, found.id, error.message);
+                        found.id = null;
+                    }
+                }
+
                 console.log('Selected SirTV card mapping:', JSON.stringify({
                     footlive_match_id: match.match_game_id,
                     footlive_teams: [match.home_team_name, match.away_team_name],
