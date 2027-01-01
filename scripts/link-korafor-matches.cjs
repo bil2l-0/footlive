@@ -238,8 +238,16 @@ async function api(path, options = {}) {
                     const reverse = sameFixtureTeam(match.home_team_name, providerAway, match.away_team_name, providerHome)
                         && sameFixtureTeam(match.away_team_name, providerHome, match.home_team_name, providerAway);
                     if (direct || reverse) {
+                        await api('/api/bot/save-korafor-id', {
+                            method:'POST',
+                            body:JSON.stringify({
+                                match_game_id:match.match_game_id,
+                                korafor_match_id:Number(match.korafor_match_id),
+                                korafor_reversed:!!reverse
+                            })
+                        });
                         console.log('Verified existing KoraFor link:', match.match_game_id, '=>', match.korafor_match_id,
-                            '(' + providerHome + ' vs ' + providerAway + ')');
+                            reverse ? '(provider order reversed)' : '(provider order direct)');
                         continue;
                     }
                     console.warn('Stale KoraFor ID detected; searching SirTV for replacement:', match.match_game_id,
@@ -347,6 +355,7 @@ async function api(path, options = {}) {
                             // A card-level ID may be internal to SirTV; verify it too.
                             if (found.id) candidates.add(Number(found.id));
                             let verifiedId = null;
+                            let verifiedReversed = false;
                             for (const candidateId of candidates) {
                                 try {
                                     const check = await fetch('https://api.korafor.live/game/' + candidateId, {
@@ -362,10 +371,11 @@ async function api(path, options = {}) {
                                         && sameFixtureTeam(match.away_team_name, providerAway, match.home_team_name, providerHome);
                                     const reverse = sameFixtureTeam(match.home_team_name, providerAway, match.away_team_name, providerHome)
                                         && sameFixtureTeam(match.away_team_name, providerHome, match.home_team_name, providerAway);
-                                    if (direct || reverse) { verifiedId = candidateId; break; }
+                                    if (direct || reverse) { verifiedId = candidateId; verifiedReversed = !!reverse; break; }
                                 } catch {}
                             }
                             found.id = verifiedId;
+                            found.reversed = verifiedReversed;
                         } catch (error) {
                             console.warn('Could not inspect SirTV match detail for KoraFor ID:', detailUrl, error.message);
                         }
@@ -402,7 +412,11 @@ async function api(path, options = {}) {
             }
             const saved = await api('/api/bot/save-korafor-id', {
                 method:'POST',
-                body:JSON.stringify({match_game_id:match.match_game_id, korafor_match_id:found.id})
+                body:JSON.stringify({
+                    match_game_id:match.match_game_id,
+                    korafor_match_id:found.id,
+                    korafor_reversed:!!found.reversed
+                })
             });
             console.log(match.korafor_match_id ? 'RELINKED:' : 'LINKED:', match.home_team_name, 'vs', match.away_team_name,
                 'FootLive #' + saved.match_game_id, '=> KoraFor #' + saved.korafor_match_id);
