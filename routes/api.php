@@ -518,6 +518,7 @@ Route::post('/bot/save-korafor-id', function (Request $request) use ($authentica
         'match_game_id' => ['required', 'integer', 'min:1'],
         // Null explicitly clears a verified-stale link; never keep polling a wrong fixture.
         'korafor_match_id' => ['nullable', 'integer', 'min:1'],
+        'korafor_reversed' => ['sometimes', 'boolean'],
     ]);
 
     $match = MatchGame::findOrFail($data['match_game_id']);
@@ -530,6 +531,13 @@ Route::post('/bot/save-korafor-id', function (Request $request) use ($authentica
     }
 
     $match->korafor_match_id = $data['korafor_match_id'];
+    if ($data['korafor_match_id'] !== null) {
+        $match->korafor_link_verified_at = now();
+        $match->korafor_reversed = (bool) ($data['korafor_reversed'] ?? false);
+    } else {
+        $match->korafor_link_verified_at = null;
+        $match->korafor_reversed = false;
+    }
     $match->save();
 
     return response()->json([
