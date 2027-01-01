@@ -1157,10 +1157,18 @@
 .mp-lineups.subs-only .mp-lu.home .mp-lu-head { flex-direction: row-reverse; }
 .mp-lineups.subs-only .mp-lu.away .mp-lu-head { flex-direction: row; }
 
-/* Narrower portrait and number columns on phones leave room for the name. */
+/* Phones: use the full screen width so names only wrap between words. */
 @media (max-width:650px) {
-    .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl { grid-template-columns: 27px 18px minmax(0, 1fr); gap: 4px; }
-    .mp-lineups.subs-only .mp-lu.home .mp-subs .mp-pl { grid-template-columns: minmax(0, 1fr) 18px 27px; gap: 4px; }
+    .mp-lineups.subs-only { width: calc(100vw - 8px); margin-inline: calc(50% - 50vw + 4px); gap: 6px; }
+    .mp-lineups.subs-only .mp-lu { padding: 8px 4px; min-width: 0; }
+    .mp-lineups.subs-only .mp-lu.away .mp-subs .mp-pl { grid-template-columns: 28px 16px minmax(0, 1fr); gap: 4px; padding: 7px 0; }
+    .mp-lineups.subs-only .mp-lu.home .mp-subs .mp-pl { grid-template-columns: minmax(0, 1fr) 16px 28px; gap: 4px; padding: 7px 0; }
+    .mp-lineups.subs-only .mp-pl-avatar { width: 28px; height: 28px; }
+    .mp-lineups.subs-only .mp-subs .mp-num { min-width: 0; padding: 0; justify-content: center; text-align: center; }
+    .mp-lineups.subs-only .mp-pl .nm { font-size: 11px; line-height: 1.35; overflow-wrap: break-word; word-break: normal; }
+    .mp-lineups.subs-only .mp-pl .nm .pm-replaced { font-size: 8px; line-height: 1.3; padding: 2px 4px; }
+    .mp-lineups.subs-only .mp-lu.away .mp-pl .nm .pm-sub-mark { align-self: flex-start; }
+    .mp-lineups.subs-only .mp-lu.home .mp-pl .nm .pm-sub-mark { align-self: flex-end; }
 }
 </style>
 @endpush
