@@ -62,7 +62,8 @@
     // SportAPI is primary; the controller supplies API-Football data for missing datasets.
     $hasStats = $homeStats->isNotEmpty() || $awayStats->isNotEmpty();
     $lineups = collect($apiData['lineups'] ?? []);
-    $events = collect($apiData['events'] ?? []);
+    // Shots that hit the post or crossbar are not shown in the events.
+    $events = collect($apiData['events'] ?? [])->reject(fn ($event) => preg_match('/woodwork|العارضة|القائم/iu', ($event['type'] ?? '') . ' ' . ($event['detail'] ?? '')) === 1)->values();
 
     // Normalize provider team/player names: providers may append FC/SC or accents.
     $normalizeEventName = static function ($value) {
