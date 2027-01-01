@@ -220,7 +220,7 @@ Route::post('/bot/save-stream', function (
     // Keep future fixtures scheduled / starting_soon and never publish a pre-kickoff score.
     if (!$kickoffUtc || $kickoffUtc->gt($nowUtc)) {
         $match->status = (
-            $kickoffUtc && $kickoffUtc->lte($nowUtc->copy()->addMinutes(20))
+            $kickoffUtc && $kickoffUtc->lte($nowUtc->copy()->addMinutes(15))
         ) ? 'starting_soon' : 'scheduled';
 
         // Clear any false FT/live score previously written before kickoff.
@@ -282,7 +282,7 @@ Route::post('/bot/update-match-statuses', function (
     }
 
     // A match with a ready stream enters starting_soon only in the final
-    // 20 minutes before kickoff. Earlier matches remain scheduled.
+    // 15 minutes before kickoff. Earlier matches remain scheduled.
     $upcomingMatches = MatchGame::query()
         ->whereHas('competition', function ($competition) {
             $competition->where(function ($names) {
@@ -295,7 +295,7 @@ Route::post('/bot/update-match-statuses', function (
         ->whereNull('api_fixture_id')
         ->whereNotNull('starts_at')
         ->where('starts_at', '>', $now)
-        ->where('starts_at', '<=', $now->copy()->addMinutes(20));
+        ->where('starts_at', '<=', $now->copy()->addMinutes(15));
 
     if (Schema::hasColumn('match_games', 'sportapi_fixture_id')) {
         $upcomingMatches->whereNull('sportapi_fixture_id');
