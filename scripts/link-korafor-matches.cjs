@@ -24,7 +24,7 @@ function cardsFromHtml(html) {
         });
         const links = $(card).find('a[href]').map((_, link) => new URL($(link).attr('href'), LIST_URL).href).get();
         return {id, teams, images, links, text:$(card).text().trim()};
-    }).get().filter(card => card.id && card.teams.length === 2);
+    }).get().filter(card => card.teams.length === 2);
 }
 
 async function fetchCardsDirectly() {
@@ -184,30 +184,26 @@ async function api(path, options = {}) {
                             if (candidate && /^\d+$/.test(candidate)) { id = Number(candidate); break; }
                         } catch {}
                     }
-                    // Some SirTV pages expose the fixture ID on the card itself,
-                    // even when the anchor URL has no ?match= parameter.
-                    if (!id) {
-                        const raw = [card.id, card.getAttribute('data-id'), card.getAttribute('data-match')]
-                            .find(value => value && /(?:^m-)?\d+$/.test(value));
-                        if (raw) id = Number(String(raw).replace(/^m-/, ''));
-                    }
+                    // Do NOT use card.id/data-id/data-match here: those are SirTV's
+                    // internal fixture IDs, not KoraFor game IDs. Only a real ?m= or
+                    // ?match= parameter can directly identify a KoraFor game.
                     return {id, teams, images, links, text:(card.innerText || '').trim()};
                 }));
-                const pageCards = pageCardsRaw.filter(x => x.id && x.teams.length === 2);
+                const pageCards = pageCardsRaw.filter(x => x.teams.length === 2);
                 cards.push(...pageCards);
                 console.log('SirTV fixture cards:', listUrl, pageCards.length);
             } catch (error) {
                 console.warn('Could not read SirTV page', listUrl, error.message);
             }
         }
-        cards = [...new Map(cards.map(card => [card.id, card])).values()];
+        cards = [...new Map(cards.map(card => [card.id ? 'id:' + card.id : 'teams:' + card.teams.map(normalize).join('|'), card])).values()];
         // Always merge direct HTML results, not only when the browser found zero
         // cards. SirTV sometimes renders most fixtures but omits individual Botola
         // cards/IDs from the browser DOM; merging recovers those missing fixtures.
         try {
             const directCards = await fetchCardsDirectly();
             const before = cards.length;
-            cards = [...new Map([...cards, ...directCards].map(card => [card.id, card])).values()];
+            cards = [...new Map([...cards, ...directCards].map(card => [card.id ? 'id:' + card.id : 'teams:' + card.teams.map(normalize).join('|'), card])).values()];
             console.log('SirTV direct HTML fallback merged:', directCards.length,
                 'additional cards:', cards.length - before);
         } catch (error) {
@@ -261,16 +257,44 @@ async function api(path, options = {}) {
                 return direct || reverse;
             });
             if (found) {
+                // If the fixture card has no ?m= parameter, inspect its detail page
+                // for the actual embedded KoraFor player URL. Never substitute SirTV's
+                // internal data-id for a KoraFor ID.
+                if (!found.id) {
+                    const detailUrl = (found.links || []).find(link => {
+                        try { return new URL(link).pathname.includes('/matches/'); } catch { return false; }
+                    });
+                    if (detailUrl) {
+                        try {
+                            await page.goto(detailUrl, {waitUntil:'domcontentloaded', timeout:45000});
+                            await new Promise(resolve => setTimeout(resolve, 1500));
+                            const embeddedUrls = await page.evaluate(() => [
+                                ...[...document.querySelectorAll('a[href]')].map(x => x.href),
+                                ...[...document.querySelectorAll('iframe[src],source[src],video[src]')].map(x => x.src),
+                                ...[...document.querySelectorAll('[data-url],[data-src]')].flatMap(x => [x.getAttribute('data-url'), x.getAttribute('data-src')]).filter(Boolean)
+                            ]);
+                            for (const value of embeddedUrls) {
+                                try {
+                                    const u = new URL(value, location.href);
+                                    const candidate = u.searchParams.get('m') || u.searchParams.get('match');
+                                    if (candidate && /^\d+$/.test(candidate)) { found.id = Number(candidate); break; }
+                                } catch {}
+                            }
+                        } catch (error) {
+                            console.warn('Could not inspect SirTV match detail for KoraFor ID:', detailUrl, error.message);
+                        }
+                    }
+                }
                 console.log('Selected SirTV card mapping:', JSON.stringify({
                     footlive_match_id: match.match_game_id,
                     footlive_teams: [match.home_team_name, match.away_team_name],
                     sir_tv_card_teams: found.teams,
-                    sir_tv_card_id: found.id,
+                    resolved_korafor_id: found.id || null,
                     sir_tv_card_links: found.links || [],
                     sir_tv_card_text: (found.text || '').slice(0, 500)
                 }));
             }
-            if (!found) {
+            if (!found || !found.id) {
                 if (match.korafor_match_id) {
                     // The stored provider ID was just proven to belong to different teams.
                     // Clear it instead of repeatedly polling an unrelated fixture.
