@@ -159,6 +159,8 @@ class UpdateKoraForMatches extends Command
                         'taawun' => 'altaawoun',
                         'altaawun' => 'altaawoun',
                         'التعاون' => 'altaawoun',
+                        'neom' => 'neom',
+                        'نيوم' => 'neom',
                     ];
 
                     // The Arabic display name "الأهلي" is ambiguous across
