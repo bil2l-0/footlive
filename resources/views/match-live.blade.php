@@ -221,7 +221,8 @@
     $playerSecondsLeft = $match->ended_at ? $match->player_seconds_left : 0;
     $showPlayer = !$isFinished || $playerSecondsLeft > 0;
     $isLive = $hasStream && $kickoffReached && !$isFinished;
-    $isReady = $hasStream && !$kickoffReached && !$isFinished;
+    $isReady = $hasStream && !$kickoffReached && !$isFinished
+        && $match->starts_at && $match->starts_at->lte(now()->addMinutes(15));
 
     if ($isFinished) {
         $statusText = 'انتهت المباراة';
