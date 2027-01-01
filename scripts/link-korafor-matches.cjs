@@ -272,18 +272,71 @@ async function api(path, options = {}) {
                         try {
                             await page.goto(detailUrl, {waitUntil:'domcontentloaded', timeout:45000});
                             await new Promise(resolve => setTimeout(resolve, 1500));
-                            const embeddedUrls = await page.evaluate(() => [
-                                ...[...document.querySelectorAll('a[href]')].map(x => x.href),
-                                ...[...document.querySelectorAll('iframe[src],source[src],video[src]')].map(x => x.src),
-                                ...[...document.querySelectorAll('[data-url],[data-src]')].flatMap(x => [x.getAttribute('data-url'), x.getAttribute('data-src')]).filter(Boolean)
-                            ]);
-                            for (const value of embeddedUrls) {
+                            // SirTV may keep the KoraFor player URL in inline JS/JSON,
+                            // not in a rendered iframe or anchor. Inspect all page sources.
+                            const pageSource = await page.evaluate(() => {
+                                const values = [
+                                    ...[...document.querySelectorAll('a[href]')].map(x => x.href),
+                                    ...[...document.querySelectorAll('iframe[src],source[src],video[src],script[src]')].map(x => x.src),
+                                    ...[...document.querySelectorAll('[data-url],[data-src],[data-path],[data-mobile-url],[data-mobile-path]')]
+                                        .flatMap(x => ['data-url','data-src','data-path','data-mobile-url','data-mobile-path']
+                                            .map(k => x.getAttribute(k)).filter(Boolean)),
+                                    ...[...document.scripts].map(x => x.textContent || ''),
+                                    document.documentElement ? document.documentElement.outerHTML : ''
+                                ];
+                                return values.join('\n');
+                            });
+                            const normalizedSource = pageSource
+                                .replace(/\\u0026/gi, '&')
+                                .replace(/\\\//g, '/')
+                                .replace(/&amp;/gi, '&')
+                                .replace(/\\x3d/gi, '=')
+                                .replace(/\\x26/gi, '&');
+                            const candidates = new Set();
+                            const addMatches = regex => {
+                                let hit;
+                                while ((hit = regex.exec(normalizedSource)) !== null) {
+                                    const id = Number(hit[1]);
+                                    if (Number.isSafeInteger(id) && id > 0) candidates.add(id);
+                                }
+                            };
+                            // Explicit KoraFor endpoints and player query parameters.
+                            addMatches(/api\.korafor\.live\/(?:game|stats)\/(\d{4,})/gi);
+                            addMatches(/[?&](?:m|match)=(\d{4,})/gi);
+                            // KoraPlus match-center links use ?id=; accept only their host.
+                            for (const urlMatch of normalizedSource.matchAll(/https?:[^\s"'<>]{1,1000}/gi)) {
                                 try {
-                                    const u = new URL(value, detailUrl);
-                                    const candidate = u.searchParams.get('m') || u.searchParams.get('match');
-                                    if (candidate && /^\d+$/.test(candidate)) { found.id = Number(candidate); break; }
+                                    const candidateUrl = new URL(urlMatch[0].replace(/[\\),;]+$/, ''));
+                                    if (/yalla-socres\.com|korafor\.live/i.test(candidateUrl.hostname)) {
+                                        const candidate = candidateUrl.searchParams.get('id')
+                                            || candidateUrl.searchParams.get('m')
+                                            || candidateUrl.searchParams.get('match');
+                                        if (candidate && /^\d{4,}$/.test(candidate)) candidates.add(Number(candidate));
+                                    }
                                 } catch {}
                             }
+                            // A card-level ID may be internal to SirTV; verify it too.
+                            if (found.id) candidates.add(Number(found.id));
+                            let verifiedId = null;
+                            for (const candidateId of candidates) {
+                                try {
+                                    const check = await fetch('https://api.korafor.live/game/' + candidateId, {
+                                        headers: {Accept:'application/json'},
+                                        signal: AbortSignal.timeout(12000)
+                                    });
+                                    if (!check.ok) continue;
+                                    const payload = await check.json();
+                                    const game = payload && payload.game;
+                                    const providerHome = game?.homeCompetitor?.name || '';
+                                    const providerAway = game?.awayCompetitor?.name || '';
+                                    const direct = sameFixtureTeam(match.home_team_name, providerHome, match.away_team_name, providerAway)
+                                        && sameFixtureTeam(match.away_team_name, providerAway, match.home_team_name, providerHome);
+                                    const reverse = sameFixtureTeam(match.home_team_name, providerAway, match.away_team_name, providerHome)
+                                        && sameFixtureTeam(match.away_team_name, providerHome, match.home_team_name, providerAway);
+                                    if (direct || reverse) { verifiedId = candidateId; break; }
+                                } catch {}
+                            }
+                            found.id = verifiedId;
                         } catch (error) {
                             console.warn('Could not inspect SirTV match detail for KoraFor ID:', detailUrl, error.message);
                         }
