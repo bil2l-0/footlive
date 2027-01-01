@@ -41,7 +41,7 @@ class UpdateKoraForMatches extends Command
             $futureMatch->finished_at = null;
             $futureMatch->status = (
                 $futureMatch->stream_url
-                && $futureMatch->starts_at->lte($futureNow->copy()->addMinutes(20))
+                && $futureMatch->starts_at->lte($futureNow->copy()->addMinutes(15))
             ) ? 'starting_soon' : 'scheduled';
             $futureMatch->save();
             $repairedPrematureFixtures++;
@@ -243,7 +243,7 @@ class UpdateKoraForMatches extends Command
                         $match->status = (
                             $match->stream_url
                             && $match->starts_at
-                            && $match->starts_at->lte(now('UTC')->addMinutes(20))
+                            && $match->starts_at->lte(now('UTC')->addMinutes(15))
                         ) ? 'starting_soon' : 'scheduled';
                     }
                     $match->ended_at = null;
@@ -291,7 +291,7 @@ class UpdateKoraForMatches extends Command
                     $match->status = (
                         $match->stream_url
                         && $match->starts_at
-                        && $match->starts_at->lte(now('UTC')->addMinutes(20))
+                        && $match->starts_at->lte(now('UTC')->addMinutes(15))
                     ) ? 'starting_soon' : 'scheduled';
 
                     Log::info('KoraFor pre-kickoff guard applied; provider status ignored', [
