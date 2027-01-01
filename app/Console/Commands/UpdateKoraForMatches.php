@@ -105,7 +105,7 @@ class UpdateKoraForMatches extends Command
                             Cache::put($statsCacheKey, $freshStats, now()->addMinute());
                         }
                     }
-                } catch (\\Throwable $statsError) {
+                } catch (\Throwable $statsError) {
                     Log::notice('KoraFor match statistics fetch failed', [
                         'match_id' => $match->id,
                         'korafor_match_id' => $gameId,
