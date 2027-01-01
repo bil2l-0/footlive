@@ -75,6 +75,8 @@ const MOROCCAN_TEAM_ALIASES = {
     'rapide oued zem': ['rapideouedzem','rcoz','سريعوادزم'],
     'olympique khouribga': ['olympiqueclubdekhouribga','ock','أولمبيكخريبكة','اولمبيكخريبكة'],
     'stad marocain': ['stademarocain','سم','سطادالمغربي','ستادالمغربي'],
+    'alnassr': ['alnassr','alnassrfcriyadh','nassrriyadh','النصر','النصرالرياضي'],
+    'alhilal': ['alhilal','alhilalriyadh','hilalriyadh','الهلال','الهلالالرياضي'],
 };
 const MOROCCAN_ALIAS_LOOKUP = new Map();
 for (const [canonical, variants] of Object.entries(MOROCCAN_TEAM_ALIASES)) {
