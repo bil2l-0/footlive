@@ -123,131 +123,144 @@ class UpdateKoraForMatches extends Command
                 // Verify that the KoraFor ID belongs to this exact FootLive fixture.
                 // SirTV can list the same teams in either home/away order; remember
                 // the orientation so scores are never assigned to the wrong side.
-                $normalizeTeam = static function ($name) use ($match): string {
-                    $name = mb_strtolower(trim((string) $name));
-                    $tokens = preg_split('/[^\\p{L}\\p{N}]+/u', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-                    $tokens = array_values(array_filter($tokens, static fn ($token) => !in_array(
-                        $token,
-                        ['el', 'al', 'the', 'of', 'fc', 'sc', 'club', 'football', 'sports'],
-                        true
-                    )));
-                    $normalized = implode('', $tokens);
+                $sameOrder = false;
+                $reversedOrder = false;
 
-                    // Provider naming variants for Saudi clubs. KoraFor/SirTV may
-                    // omit "Jeddah" or use Arabic "الاتحاد" for Ittihad Jeddah.
-                    // The match ID is first discovered from the exact SirTV fixture card.
-                    $aliases = [
-                        'انبي' => 'enppi',
-                        'إنبي' => 'enppi',
-                        'الزمالك' => 'zamalek',
-                        'بيراميدز' => 'pyramids',
-                        'البنكالاهلي' => 'nationalbankegypt',
-                        'البنكالأهلي' => 'nationalbankegypt',
-                        'nationalbank' => 'nationalbankegypt',
-                        'nationalbankegypt' => 'nationalbankegypt',
-                        'ittihad' => 'ittihadjeddah',
-                        'alittihad' => 'ittihadjeddah',
-                        'ittihadclub' => 'ittihadjeddah',
-                        'alittihadclub' => 'ittihadjeddah',
-                        'ittihadjeddah' => 'ittihadjeddah',
-                        'alittihadjeddah' => 'ittihadjeddah',
-                        'الاتحاد' => 'ittihadjeddah',
-                        'اتحادجدة' => 'ittihadjeddah',
-                        'الاتحادجدة' => 'ittihadjeddah',
-                        'الاتحادالسعودي' => 'ittihadjeddah',
-                        'taawoun' => 'altaawoun',
-                        'altaawoun' => 'altaawoun',
-                        'taawon' => 'altaawoun',
-                        'altaawon' => 'altaawoun',
-                        'taawun' => 'altaawoun',
-                        'altaawun' => 'altaawoun',
-                        'التعاون' => 'altaawoun',
-                        'neom' => 'neom',
-                        'نيوم' => 'neom',
-                        // Saudi Riyadh clubs are returned in Arabic by KoraFor/SirTV,
-                        // while FootLive stores their English names with city suffixes.
-                        'nassr' => 'alnassr',
-                        'nassrriyadh' => 'alnassr',
-                        'alnassr' => 'alnassr',
-                        'alnassrfcriyadh' => 'alnassr',
-                        'النصر' => 'alnassr',
-                        'النصرالرياضي' => 'alnassr',
-                        'hilal' => 'alhilal',
-                        'hilalriyadh' => 'alhilal',
-                        'alhilal' => 'alhilal',
-                        'alhilalriyadh' => 'alhilal',
-                        'الهلال' => 'alhilal',
-                        'الهلالالرياضي' => 'alhilal',
-                        // KoraFor occasionally returns the Egyptian Petrojet label
-                        // merged with "منتخب السويس". This exact provider variant
-                        // is safe only as an alias for Petrojet; do not use fuzzy matching.
-                        // English FootLive names versus Arabic KoraFor fixture labels.
-                        'ليدزيونايتد' => 'leedsunited',
-                        'ليدز' => 'leedsunited',
-                        'إيفرتون' => 'everton',
-                        'ايفرتون' => 'everton',
-                        'منتخبالسويسبتروجت' => 'petrojet',
-                        'بتروجت' => 'petrojet',
-                        'petrojet' => 'petrojet',
-                    ];
-
-                    // The Arabic display name "الأهلي" is ambiguous across
-                    // Saudi and Egyptian competitions. Resolve it from the fixture's
-                    // competition instead of accepting a cross-league false match.
-                    $competitionName = mb_strtolower((string) ($match->competition?->name ?? ''));
-                    if (in_array($normalized, ['الأهلي', 'الاهلي'], true)) {
-                        if (str_contains($competitionName, 'saudi')
-                            || str_contains($competitionName, 'السعود')
-                            || str_contains($competitionName, 'روشن')) {
-                            return 'ahlijeddah';
+                // The SirTV linker verifies the provider fixture using both team names
+                // and the kickoff window before it writes this trusted link. This avoids
+                // maintaining an ever-growing list of Arabic/English club aliases.
+                if ($match->korafor_link_verified_at && (int) $match->korafor_match_id === $gameId) {
+                    $reversedOrder = (bool) $match->korafor_reversed;
+                    $sameOrder = !$reversedOrder;
+                } else {
+                    $normalizeTeam = static function ($name) use ($match): string {
+                        $name = mb_strtolower(trim((string) $name));
+                        $tokens = preg_split('/[^\\p{L}\\p{N}]+/u', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                        $tokens = array_values(array_filter($tokens, static fn ($token) => !in_array(
+                            $token,
+                            ['el', 'al', 'the', 'of', 'fc', 'sc', 'club', 'football', 'sports'],
+                            true
+                        )));
+                        $normalized = implode('', $tokens);
+    
+                        // Provider naming variants for Saudi clubs. KoraFor/SirTV may
+                        // omit "Jeddah" or use Arabic "الاتحاد" for Ittihad Jeddah.
+                        // The match ID is first discovered from the exact SirTV fixture card.
+                        $aliases = [
+                            'انبي' => 'enppi',
+                            'إنبي' => 'enppi',
+                            'الزمالك' => 'zamalek',
+                            'بيراميدز' => 'pyramids',
+                            'البنكالاهلي' => 'nationalbankegypt',
+                            'البنكالأهلي' => 'nationalbankegypt',
+                            'nationalbank' => 'nationalbankegypt',
+                            'nationalbankegypt' => 'nationalbankegypt',
+                            'ittihad' => 'ittihadjeddah',
+                            'alittihad' => 'ittihadjeddah',
+                            'ittihadclub' => 'ittihadjeddah',
+                            'alittihadclub' => 'ittihadjeddah',
+                            'ittihadjeddah' => 'ittihadjeddah',
+                            'alittihadjeddah' => 'ittihadjeddah',
+                            'الاتحاد' => 'ittihadjeddah',
+                            'اتحادجدة' => 'ittihadjeddah',
+                            'الاتحادجدة' => 'ittihadjeddah',
+                            'الاتحادالسعودي' => 'ittihadjeddah',
+                            'taawoun' => 'altaawoun',
+                            'altaawoun' => 'altaawoun',
+                            'taawon' => 'altaawoun',
+                            'altaawon' => 'altaawoun',
+                            'taawun' => 'altaawoun',
+                            'altaawun' => 'altaawoun',
+                            'التعاون' => 'altaawoun',
+                            'neom' => 'neom',
+                            'نيوم' => 'neom',
+                            // Saudi Riyadh clubs are returned in Arabic by KoraFor/SirTV,
+                            // while FootLive stores their English names with city suffixes.
+                            'nassr' => 'alnassr',
+                            'nassrriyadh' => 'alnassr',
+                            'alnassr' => 'alnassr',
+                            'alnassrfcriyadh' => 'alnassr',
+                            'النصر' => 'alnassr',
+                            'النصرالرياضي' => 'alnassr',
+                            'hilal' => 'alhilal',
+                            'hilalriyadh' => 'alhilal',
+                            'alhilal' => 'alhilal',
+                            'alhilalriyadh' => 'alhilal',
+                            'الهلال' => 'alhilal',
+                            'الهلالالرياضي' => 'alhilal',
+                            // KoraFor occasionally returns the Egyptian Petrojet label
+                            // merged with "منتخب السويس". This exact provider variant
+                            // is safe only as an alias for Petrojet; do not use fuzzy matching.
+                            // English FootLive names versus Arabic KoraFor fixture labels.
+                            'ليدزيونايتد' => 'leedsunited',
+                            'ليدز' => 'leedsunited',
+                            'إيفرتون' => 'everton',
+                            'ايفرتون' => 'everton',
+                            'منتخبالسويسبتروجت' => 'petrojet',
+                            'بتروجت' => 'petrojet',
+                            'petrojet' => 'petrojet',
+                        ];
+    
+                        // The Arabic display name "الأهلي" is ambiguous across
+                        // Saudi and Egyptian competitions. Resolve it from the fixture's
+                        // competition instead of accepting a cross-league false match.
+                        $competitionName = mb_strtolower((string) ($match->competition?->name ?? ''));
+                        if (in_array($normalized, ['الأهلي', 'الاهلي'], true)) {
+                            if (str_contains($competitionName, 'saudi')
+                                || str_contains($competitionName, 'السعود')
+                                || str_contains($competitionName, 'روشن')) {
+                                return 'ahlijeddah';
+                            }
+                            if (str_contains($competitionName, 'egypt')
+                                || str_contains($competitionName, 'مصر')
+                                || str_contains($competitionName, 'المصري')) {
+                                return 'ahly';
+                            }
                         }
-                        if (str_contains($competitionName, 'egypt')
-                            || str_contains($competitionName, 'مصر')
-                            || str_contains($competitionName, 'المصري')) {
-                            return 'ahly';
-                        }
+    
+                        return $aliases[$normalized] ?? $normalized;
+                    };
+    
+                    $footHome = $normalizeTeam($match->homeTeam?->name);
+                    $footAway = $normalizeTeam($match->awayTeam?->name);
+                    $providerHome = $normalizeTeam(data_get($game, 'homeCompetitor.name'));
+                    $providerAway = $normalizeTeam(data_get($game, 'awayCompetitor.name'));
+                    $sameOrder = $footHome !== '' && $footAway !== ''
+                        && $providerHome !== '' && $providerAway !== ''
+                        && $footHome === $providerHome && $footAway === $providerAway;
+                    $reversedOrder = $footHome !== '' && $footAway !== ''
+                        && $providerHome !== '' && $providerAway !== ''
+                        && $footHome === $providerAway && $footAway === $providerHome;
+    
+                    if (!$sameOrder && !$reversedOrder) {
+                        $identityDetails = [
+                            'match_id' => $match->id,
+                            'korafor_match_id' => $gameId,
+                            'footlive_home' => $match->homeTeam?->name,
+                            'footlive_away' => $match->awayTeam?->name,
+                            'korafor_home' => data_get($game, 'homeCompetitor.name'),
+                            'korafor_away' => data_get($game, 'awayCompetitor.name'),
+                            'normalized' => [
+                                'footlive_home' => $footHome,
+                                'footlive_away' => $footAway,
+                                'korafor_home' => $providerHome,
+                                'korafor_away' => $providerAway,
+                            ],
+                        ];
+                        Log::warning('KoraFor fixture identity mismatch; refusing to update match status or score', $identityDetails);
+                        // Emit exact names into the scheduled workflow output as well, so a
+                        // provider naming variant can be diagnosed without guessing from IDs.
+                        $this->warn('KoraFor identity mismatch details: ' . json_encode(
+                            $identityDetails,
+                            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                        ));
+                        // A naming mismatch is a safe skip, not a scheduler failure.
+                        // Do not write any score/status until the exact fixture identity is verified.
+                        $skippedIdentityMismatch++;
+                        continue;
                     }
-
-                    return $aliases[$normalized] ?? $normalized;
-                };
-
-                $footHome = $normalizeTeam($match->homeTeam?->name);
-                $footAway = $normalizeTeam($match->awayTeam?->name);
-                $providerHome = $normalizeTeam(data_get($game, 'homeCompetitor.name'));
-                $providerAway = $normalizeTeam(data_get($game, 'awayCompetitor.name'));
-                $sameOrder = $footHome !== '' && $footAway !== ''
-                    && $providerHome !== '' && $providerAway !== ''
-                    && $footHome === $providerHome && $footAway === $providerAway;
-                $reversedOrder = $footHome !== '' && $footAway !== ''
-                    && $providerHome !== '' && $providerAway !== ''
-                    && $footHome === $providerAway && $footAway === $providerHome;
-
-                if (!$sameOrder && !$reversedOrder) {
-                    $identityDetails = [
-                        'match_id' => $match->id,
-                        'korafor_match_id' => $gameId,
-                        'footlive_home' => $match->homeTeam?->name,
-                        'footlive_away' => $match->awayTeam?->name,
-                        'korafor_home' => data_get($game, 'homeCompetitor.name'),
-                        'korafor_away' => data_get($game, 'awayCompetitor.name'),
-                        'normalized' => [
-                            'footlive_home' => $footHome,
-                            'footlive_away' => $footAway,
-                            'korafor_home' => $providerHome,
-                            'korafor_away' => $providerAway,
-                        ],
-                    ];
-                    Log::warning('KoraFor fixture identity mismatch; refusing to update match status or score', $identityDetails);
-                    // Emit exact names into the scheduled workflow output as well, so a
-                    // provider naming variant can be diagnosed without guessing from IDs.
-                    $this->warn('KoraFor identity mismatch details: ' . json_encode(
-                        $identityDetails,
-                        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-                    ));
-                    // A naming mismatch is a safe skip, not a scheduler failure.
-                    // Do not write any score/status until the exact fixture identity is verified.
-                    $skippedIdentityMismatch++;
-                    continue;
+    
+    
                 }
 
                 $matchStarted = $match->starts_at
