@@ -23,7 +23,7 @@ function cardsFromHtml(html) {
             } catch {}
         });
         const links = $(card).find('a[href]').map((_, link) => new URL($(link).attr('href'), LIST_URL).href).get();
-        return {id, teams, images, links, text:$(card).text().trim()};
+        return {id, teams, images, links, startsAt:$(card).attr('data-start') || $(card).attr('data-date') || '', text:$(card).text().trim()};
     }).get().filter(card => card.teams.length === 2);
 }
 
@@ -189,7 +189,7 @@ async function api(path, options = {}) {
                     // Do NOT use card.id/data-id/data-match here: those are SirTV's
                     // internal fixture IDs, not KoraFor game IDs. Only a real ?m= or
                     // ?match= parameter can directly identify a KoraFor game.
-                    return {id, teams, images, links, text:(card.innerText || '').trim()};
+                    return {id, teams, images, links, startsAt:card.getAttribute('data-start') || card.getAttribute('data-date') || '', text:(card.innerText || '').trim()};
                 }));
                 const pageCards = pageCardsRaw.filter(x => x.teams.length === 2);
                 cards.push(...pageCards);
@@ -252,12 +252,39 @@ async function api(path, options = {}) {
                 }
             }
 
-            const found = cards.find(card => {
+            const pairMatches = cards.filter(card => {
                 const cardNames = card.teams.map((n,i) => [...new Set([normalize(n), decodeLogoName(card.images[i])].filter(Boolean))]);
                 const direct = nameMatch(homeNames, cardNames[0]) && nameMatch(awayNames, cardNames[1]);
                 const reverse = nameMatch(homeNames, cardNames[1]) && nameMatch(awayNames, cardNames[0]);
                 return direct || reverse;
             });
+
+            // Team names alone are not enough: the same clubs can meet more than
+            // once (league/cup or home/away legs). Prefer a unique kickoff match.
+            const matchKickoff = Date.parse(match.starts_at || '');
+            const datedPairMatches = Number.isFinite(matchKickoff)
+                ? pairMatches.filter(card => {
+                    const cardKickoff = Date.parse(card.startsAt || '');
+                    return Number.isFinite(cardKickoff)
+                        && Math.abs(cardKickoff - matchKickoff) <= 6 * 60 * 60 * 1000;
+                })
+                : [];
+            let found = null;
+            if (datedPairMatches.length === 1) {
+                found = datedPairMatches[0];
+            } else if (datedPairMatches.length > 1) {
+                console.warn('Ambiguous KoraFor fixture mapping; multiple SirTV cards share teams and kickoff window:',
+                    match.match_game_id, match.home_team_name, 'vs', match.away_team_name);
+                continue;
+            } else if (pairMatches.length === 1 && !pairMatches[0].startsAt) {
+                // Older SirTV markup may omit data-start. Accept only a unique
+                // team-pair card; never pick the first of multiple same-team fixtures.
+                found = pairMatches[0];
+            } else if (pairMatches.length > 0) {
+                console.warn('SirTV team pair found but kickoff did not verify; leaving unlinked:',
+                    match.match_game_id, match.home_team_name, 'vs', match.away_team_name);
+                continue;
+            }
             if (found) {
                 // If the fixture card has no ?m= parameter, inspect its detail page
                 // for the actual embedded KoraFor player URL. Never substitute SirTV's
