@@ -374,6 +374,7 @@ Route::get('/bot/korafor-candidates', function (Request $request) use ($authenti
             'home_team_logo' => $match->homeTeam?->logo,
             'away_team_logo' => $match->awayTeam?->logo,
             'korafor_match_id' => $match->korafor_match_id,
+            'starts_at' => $match->starts_at?->copy()->utc()->toIso8601String(),
         ])->values(),
     ]);
 });
