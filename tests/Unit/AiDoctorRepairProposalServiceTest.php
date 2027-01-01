@@ -35,6 +35,9 @@ class AiDoctorRepairProposalServiceTest extends TestCase
             'vendor/package/file.php',
             'app/../.env',
             '/etc/passwd.php',
+            'app/Models/User.php',
+            'app/Http/Middleware/AdminMiddleware.php',
+            'config/database.php',
             'app/Models/User.php.txt',
         ] as $path) {
             try {
