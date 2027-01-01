@@ -2,9 +2,9 @@ name: FootLive AI Doctor CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/ai-doctor-v1]
   push:
-    branches: [feature/ai-doctor-v1]
+    branches: [feature/ai-doctor-v1, feature/ai-doctor-v2]
 
 permissions:
   contents: read
