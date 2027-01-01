@@ -294,7 +294,11 @@ class RepairProposalService
             && collect(self::ALLOWED_ROOTS)->contains(fn (string $root) => str_starts_with($path, $root))
             && !str_contains($path, '.env')
             && !str_contains($path, 'migrations/')
-            && !str_contains($path, 'vendor/'),
+            && !str_contains($path, 'vendor/')
+            && !str_contains($path, 'Models/')
+            && !str_contains($path, 'Middleware/')
+            && !str_contains($path, 'Controllers/Auth/')
+            && !in_array($path, ['config/auth.php', 'config/database.php'], true),
             422,
             'This file path is not eligible for AI repair.'
         );
