@@ -19,6 +19,13 @@ return [
     'max_php_files' => (int) env('AI_DOCTOR_MAX_PHP_FILES', 60),
     'max_log_bytes' => (int) env('AI_DOCTOR_MAX_LOG_BYTES', 1048576),
 
-    // Deliberately disabled in v1. No source file is ever edited by the scanner.
+    // Repairs are submitted as GitHub pull requests; the live server is never edited.
+    'repository' => env('AI_DOCTOR_GITHUB_REPOSITORY', 'bil2l-0/footlive'),
+    'github_token' => env('AI_DOCTOR_GITHUB_TOKEN'),
+    'base_branch' => env('AI_DOCTOR_GITHUB_BASE_BRANCH', 'main'),
+    'auto_pr_low_risk' => (bool) env('AI_DOCTOR_AUTO_PR_LOW_RISK', true),
+    'max_source_bytes' => (int) env('AI_DOCTOR_MAX_SOURCE_BYTES', 20000),
+    'max_proposals_per_scan' => (int) env('AI_DOCTOR_MAX_PROPOSALS_PER_SCAN', 3),
     'auto_fix_enabled' => false,
+
 ];
