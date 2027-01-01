@@ -549,6 +549,13 @@ Route::post('/bot/run-scheduler', function (
     }
 
     try {
+        // Register these two commands explicitly in the HTTP scheduler request.
+        // This is a production-safe fallback if the host's cached Artisan command
+        // discovery does not load app/Console/Commands from bootstrap/app.php.
+        $consoleKernel = app(\\Illuminate\\Contracts\\Console\\Kernel::class);
+        $consoleKernel->registerCommand(app(\\App\\Console\\Commands\\UpdateKoraForMatches::class));
+        $consoleKernel->registerCommand(app(\\App\\Console\\Commands\\BackfillEnglishPlayerNames::class));
+
         // Apply pending migrations before KoraFor polling so its match-data columns
         // exist even when the host has no deploy terminal.
         $migrationExitCode = Artisan::call('migrate', ['--force' => true, '--isolated' => true]);
