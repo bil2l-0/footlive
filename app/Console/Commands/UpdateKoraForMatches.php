@@ -120,7 +120,7 @@ class UpdateKoraForMatches extends Command
                 // Verify that the KoraFor ID belongs to this exact FootLive fixture.
                 // SirTV can list the same teams in either home/away order; remember
                 // the orientation so scores are never assigned to the wrong side.
-                $normalizeTeam = static function ($name): string {
+                $normalizeTeam = static function ($name) use ($match): string {
                     $name = mb_strtolower(trim((string) $name));
                     $tokens = preg_split('/[^\\p{L}\\p{N}]+/u', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
                     $tokens = array_values(array_filter($tokens, static fn ($token) => !in_array(
@@ -160,6 +160,23 @@ class UpdateKoraForMatches extends Command
                         'altaawun' => 'altaawoun',
                         'التعاون' => 'altaawoun',
                     ];
+
+                    // The Arabic display name "الأهلي" is ambiguous across
+                    // Saudi and Egyptian competitions. Resolve it from the fixture's
+                    // competition instead of accepting a cross-league false match.
+                    $competitionName = mb_strtolower((string) ($match->competition?->name ?? ''));
+                    if (in_array($normalized, ['الأهلي', 'الاهلي'], true)) {
+                        if (str_contains($competitionName, 'saudi')
+                            || str_contains($competitionName, 'السعود')
+                            || str_contains($competitionName, 'روشن')) {
+                            return 'ahlijeddah';
+                        }
+                        if (str_contains($competitionName, 'egypt')
+                            || str_contains($competitionName, 'مصر')
+                            || str_contains($competitionName, 'المصري')) {
+                            return 'ahly';
+                        }
+                    }
 
                     return $aliases[$normalized] ?? $normalized;
                 };
