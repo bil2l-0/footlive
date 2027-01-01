@@ -249,8 +249,19 @@ async function api(path, options = {}) {
                 return direct || reverse;
             });
             if (!found) {
-                console.log('No exact SirTV card match yet:', match.match_game_id, match.home_team_name, 'vs', match.away_team_name,
-                    '| existing ID retained:', match.korafor_match_id || 'none');
+                if (match.korafor_match_id) {
+                    // The stored provider ID was just proven to belong to different teams.
+                    // Clear it instead of repeatedly polling an unrelated fixture.
+                    await api('/api/bot/save-korafor-id', {
+                        method:'POST',
+                        body:JSON.stringify({match_game_id:match.match_game_id, korafor_match_id:null})
+                    });
+                    console.warn('CLEARED verified-stale KoraFor ID; waiting for an exact SirTV fixture card:',
+                        match.match_game_id, match.korafor_match_id, match.home_team_name, 'vs', match.away_team_name);
+                } else {
+                    console.log('No exact SirTV card match yet:', match.match_game_id, match.home_team_name, 'vs', match.away_team_name,
+                        '| no KoraFor ID assigned');
+                }
                 continue;
             }
             if (Number(match.korafor_match_id) === Number(found.id)) {
