@@ -164,6 +164,20 @@ class UpdateKoraForMatches extends Command
                         'التعاون' => 'altaawoun',
                         'neom' => 'neom',
                         'نيوم' => 'neom',
+                        // Saudi Riyadh clubs are returned in Arabic by KoraFor/SirTV,
+                        // while FootLive stores their English names with city suffixes.
+                        'nassr' => 'alnassr',
+                        'nassrriyadh' => 'alnassr',
+                        'alnassr' => 'alnassr',
+                        'alnassrfcriyadh' => 'alnassr',
+                        'النصر' => 'alnassr',
+                        'النصرالرياضي' => 'alnassr',
+                        'hilal' => 'alhilal',
+                        'hilalriyadh' => 'alhilal',
+                        'alhilal' => 'alhilal',
+                        'alhilalriyadh' => 'alhilal',
+                        'الهلال' => 'alhilal',
+                        'الهلالالرياضي' => 'alhilal',
                         // KoraFor occasionally returns the Egyptian Petrojet label
                         // merged with "منتخب السويس". This exact provider variant
                         // is safe only as an alias for Petrojet; do not use fuzzy matching.
@@ -416,7 +430,7 @@ class UpdateKoraForMatches extends Command
             }
         }
 
-        $this->info("KoraFor updater v2027-01-01b (Egyptian Petrojet alias + 10-minute pre-match polling): repaired {$repairedPrematureFixtures} premature future fixtures; updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
+        $this->info("KoraFor updater v2027-01-01c (Saudi Nassr/Hilal aliases + 10-minute pre-match polling): repaired {$repairedPrematureFixtures} premature future fixtures; updated {$updated}/{$matches->count()} matches; identity mismatches safely skipped: {$skippedIdentityMismatch}; failed: {$failed}.");
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }
