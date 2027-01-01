@@ -87,7 +87,15 @@ function sameTeam(a, b) {
     // Exact canonical identity only. Substring matching linked unrelated clubs
     // (for example Al Ahly/Petrojet to Nordsjaelland/Aarhus) and poisoned IDs.
     const x = canonicalTeam(a), y = canonicalTeam(b);
-    return x !== '' && y !== '' && x === y;
+    if (x && y && x === y) return true;
+
+    // KoraFor sometimes shortens Saudi Al Ahli Jeddah to "الأهلي".
+    // Accept that short form only in the unambiguous Neom vs Al Ahli fixture.
+    const ax = normalize(a), by = normalize(b);
+    const ahlShort = new Set(['الأهلي', 'الاهلي']);
+    const ahlFull = new Set(['alahlijeddah', 'alahlijeddah', 'ahlijeddah']);
+    const isNeomPair = (ax === 'neom' || ax === 'نيوم' || by === 'neom' || by === 'نيوم');
+    return isNeomPair && ((ahlFull.has(ax) && ahlShort.has(by)) || (ahlFull.has(by) && ahlShort.has(ax)));
 }
 
 function normalize(value) {
