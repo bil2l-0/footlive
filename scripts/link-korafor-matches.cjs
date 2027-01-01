@@ -22,7 +22,8 @@ function cardsFromHtml(html) {
                 if (candidate && /^\d+$/.test(candidate)) id = Number(candidate);
             } catch {}
         });
-        return {id, teams, images, text:$(card).text().trim()};
+        const links = $(card).find('a[href]').map((_, link) => new URL($(link).attr('href'), LIST_URL).href).get();
+        return {id, teams, images, links, text:$(card).text().trim()};
     }).get().filter(card => card.id && card.teams.length === 2);
 }
 
@@ -190,7 +191,7 @@ async function api(path, options = {}) {
                             .find(value => value && /(?:^m-)?\d+$/.test(value));
                         if (raw) id = Number(String(raw).replace(/^m-/, ''));
                     }
-                    return {id, teams, images, text:(card.innerText || '').trim()};
+                    return {id, teams, images, links, text:(card.innerText || '').trim()};
                 }));
                 const pageCards = pageCardsRaw.filter(x => x.id && x.teams.length === 2);
                 cards.push(...pageCards);
@@ -259,6 +260,16 @@ async function api(path, options = {}) {
                 const reverse = nameMatch(homeNames, cardNames[1]) && nameMatch(awayNames, cardNames[0]);
                 return direct || reverse;
             });
+            if (found) {
+                console.log('Selected SirTV card mapping:', JSON.stringify({
+                    footlive_match_id: match.match_game_id,
+                    footlive_teams: [match.home_team_name, match.away_team_name],
+                    sir_tv_card_teams: found.teams,
+                    sir_tv_card_id: found.id,
+                    sir_tv_card_links: found.links || [],
+                    sir_tv_card_text: (found.text || '').slice(0, 500)
+                }));
+            }
             if (!found) {
                 if (match.korafor_match_id) {
                     // The stored provider ID was just proven to belong to different teams.
