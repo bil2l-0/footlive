@@ -84,18 +84,21 @@ function canonicalTeam(value) {
     return MOROCCAN_ALIAS_LOOKUP.get(n) || n;
 }
 function sameTeam(a, b) {
-    // Exact canonical identity only. Substring matching linked unrelated clubs
-    // (for example Al Ahly/Petrojet to Nordsjaelland/Aarhus) and poisoned IDs.
+    // Exact canonical identity only. Substring matching linked unrelated clubs.
     const x = canonicalTeam(a), y = canonicalTeam(b);
-    if (x && y && x === y) return true;
+    return x !== '' && y !== '' && x === y;
+}
 
-    // KoraFor sometimes shortens Saudi Al Ahli Jeddah to "الأهلي".
-    // Accept that short form only in the unambiguous Neom vs Al Ahli fixture.
-    const ax = normalize(a), by = normalize(b);
+function sameFixtureTeam(a, b, otherA, otherB) {
+    if (sameTeam(a, b)) return true;
+    // KoraFor shortens Saudi Al Ahli Jeddah to "الأهلي" on some fixtures.
+    // Permit that short form only when the opponent is Neom on both sources.
+    const x = normalize(a), y = normalize(b);
+    const ahlFull = new Set(['alahlijeddah', 'ahlijeddah']);
     const ahlShort = new Set(['الأهلي', 'الاهلي']);
-    const ahlFull = new Set(['alahlijeddah', 'alahlijeddah', 'ahlijeddah']);
-    const isNeomPair = (ax === 'neom' || ax === 'نيوم' || by === 'neom' || by === 'نيوم');
-    return isNeomPair && ((ahlFull.has(ax) && ahlShort.has(by)) || (ahlFull.has(by) && ahlShort.has(ax)));
+    const isNeomPair = ['neom', 'نيوم'].includes(normalize(otherA))
+        && ['neom', 'نيوم'].includes(normalize(otherB));
+    return isNeomPair && ((ahlFull.has(x) && ahlShort.has(y)) || (ahlFull.has(y) && ahlShort.has(x)));
 }
 
 function normalize(value) {
@@ -231,10 +234,10 @@ async function api(path, options = {}) {
                     const game = payload && payload.game;
                     const providerHome = game?.homeCompetitor?.name || '';
                     const providerAway = game?.awayCompetitor?.name || '';
-                    const direct = sameTeam(match.home_team_name, providerHome)
-                        && sameTeam(match.away_team_name, providerAway);
-                    const reverse = sameTeam(match.home_team_name, providerAway)
-                        && sameTeam(match.away_team_name, providerHome);
+                    const direct = sameFixtureTeam(match.home_team_name, providerHome, match.away_team_name, providerAway)
+                        && sameFixtureTeam(match.away_team_name, providerAway, match.home_team_name, providerHome);
+                    const reverse = sameFixtureTeam(match.home_team_name, providerAway, match.away_team_name, providerHome)
+                        && sameFixtureTeam(match.away_team_name, providerHome, match.home_team_name, providerAway);
                     if (direct || reverse) {
                         console.log('Verified existing KoraFor link:', match.match_game_id, '=>', match.korafor_match_id,
                             '(' + providerHome + ' vs ' + providerAway + ')');
