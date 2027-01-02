@@ -143,6 +143,12 @@ class Competition extends Model
             return $this->logo;
         }
 
+        // "Ligue 1" is the French league (the Algerian one is saved as "Algerian Ligue 1"),
+        // so a wrong stored country or flag must not win.
+        if (in_array($key, ['ligue1', 'frenchligue1'], true)) {
+            return 'https://flagcdn.com/w80/fr.png';
+        }
+
         if (!empty($this->attributes['country_flag'])) {
             return $this->attributes['country_flag'];
         }
