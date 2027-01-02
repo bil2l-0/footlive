@@ -258,13 +258,12 @@ document.addEventListener('click', function(e) {
         };
     }
 
-    window.flPager('.hero, main', function (step, touched, side) {
+    window.flPager('.hero, main', function (step, touched) {
         var at = position(), to = null;
         var onHero = !!touched.closest('.hero');
         if (onHero) {
-            // سحب الإطار لليسار يفتح البطولات، ولليمين يعيدك إلى مباريات اليوم
-            if (at !== COMPETITIONS && side < 0) to = COMPETITIONS;
-            else if (at === COMPETITIONS && side > 0) to = 1;
+            // سحب الإطار في أي اتجاه ينقلك بين المباريات والبطولات
+            to = at === COMPETITIONS ? 1 : COMPETITIONS;
         } else if (at !== COMPETITIONS && at + step >= 0 && at + step < COMPETITIONS) {
             to = at + step;
         }
