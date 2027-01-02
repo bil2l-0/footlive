@@ -5,10 +5,13 @@ html.fl-swiping body{overflow-x:clip}
 /* Fixed, clipped host: an off-screen page must never add scrollable width (it did in RTL). */
 .fl-host{position:fixed;inset:0;overflow:hidden;z-index:5;pointer-events:none}
 .fl-pane{position:absolute;left:0;width:100%;background:var(--bg)}
+.fl-spinner{width:34px;height:34px;margin:90px auto;border-radius:50%;border:3px solid rgba(128,128,128,.25);border-top-color:#00e676;animation:fl-spin .8s linear infinite}
+@keyframes fl-spin{to{transform:rotate(360deg)}}
 </style>
 <script>
 // Instagram-style horizontal swipe: the page follows the finger and the neighbour slides in beside it.
 // start(step, target) returns null (no neighbour) or {els: [...], attach(cb), commit(), cleanup()}.
+// commit() may return a promise: the preview stays on screen until it settles.
 window.flPager = function (areaSelector, start) {
     var drag = null, busy = false;
     var EASE = 'transform .25s cubic-bezier(.25,.8,.3,1)';
@@ -83,9 +86,10 @@ window.flPager = function (areaSelector, start) {
         d.dx = go ? d.side * window.innerWidth : 0;
         paint(d);
         setTimeout(function () {
-            if (go) d.job.commit();
-            clear(d.job);
-            busy = false;
+            var done = function () { clear(d.job); busy = false; };
+            var wait = go && d.job.commit();
+            if (wait) wait.then(done, done);
+            else done();
         }, 260);
     }
     document.addEventListener('touchend', end);

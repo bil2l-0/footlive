@@ -160,14 +160,14 @@ document.addEventListener('click', function(e) {
 (function () {
     var isList = function (u) { return u.origin === location.origin && (u.pathname === '/' || u.pathname === '/competitions'); };
     if (!isList(location)) return;
-    var cache = {}, latest = 0;
+    var cache = {}, docs = {}, latest = 0;
 
     function load(url) {
         var hit = cache[url];
         if (hit && Date.now() - hit.at < 15000) return hit.page;
         var page = fetch(url, { credentials: 'same-origin' })
             .then(function (r) { return r.ok ? r.text() : Promise.reject(); })
-            .then(function (html) { return new DOMParser().parseFromString(html, 'text/html'); });
+            .then(function (html) { return (docs[url] = new DOMParser().parseFromString(html, 'text/html')); });
         cache[url] = { at: Date.now(), page: page };
         page.catch(function () { delete cache[url]; });
         return page;
@@ -217,43 +217,63 @@ document.addEventListener('click', function(e) {
         return day === 'yesterday' ? 0 : (day === 'tomorrow' ? 2 : 1);
     };
     document.querySelectorAll('.hero, main').forEach(function (el) { el.classList.add('fl-swipe-area'); });
-    document.addEventListener('touchstart', function (e) {
-        if (!e.target.closest('.hero, main')) return;
+    // نجلب الصفحتين المجاورتين مسبقاً، وإلا تأخّر السحب على الشبكة البطيئة
+    function preload() {
         [position() - 1, position() + 1].forEach(function (i) { if (pages[i]) load(pages[i]).catch(function () {}); });
+    }
+    if (document.readyState === 'complete') preload();
+    else window.addEventListener('load', preload);
+    document.addEventListener('touchstart', function (e) {
+        if (e.target.closest('.hero, main')) preload();
     }, { passive: true });
 
     window.flPager('.hero, main', function (step) {
         var url = pages[position() + step];
         if (!url) return null;
-        var pane = null, host = null, doc = null, dropped = false;
+        var host = null, pane = null, loading = null;
         var els = [document.querySelector('.hero'), document.querySelector('main')];
+        function fill(d) {
+            addStyles(d);
+            pane.textContent = '';
+            ['.hero', 'main'].forEach(function (sel) { pane.appendChild(document.importNode(d.querySelector(sel), true)); });
+        }
         return {
             els: els,
             attach: function (ready) {
-                load(url).then(function (d) {
-                    if (dropped) return;
-                    doc = d;
-                    addStyles(d);
-                    host = document.createElement('div');
-                    host.className = 'fl-host';
-                    pane = document.createElement('div');
-                    pane.className = 'fl-pane';
-                    pane.style.top = Math.max(els[0].getBoundingClientRect().top - parseFloat(getComputedStyle(els[0]).marginTop), 0) + 'px';
-                    pane.style.minHeight = window.innerHeight + 'px';
-                    ['.hero', 'main'].forEach(function (sel) { pane.appendChild(document.importNode(d.querySelector(sel), true)); });
-                    host.appendChild(pane);
-                    document.body.appendChild(host);
-                    ready(pane);
-                }).catch(function () {});
+                host = document.createElement('div');
+                host.className = 'fl-host';
+                pane = document.createElement('div');
+                pane.className = 'fl-pane';
+                pane.style.top = Math.max(els[0].getBoundingClientRect().top - parseFloat(getComputedStyle(els[0]).marginTop), 0) + 'px';
+                pane.style.minHeight = window.innerHeight + 'px';
+                // آخر نسخة محمّلة تظهر فوراً، وإلا مؤشر تحميل حتى تصل الصفحة
+                if (docs[url]) fill(docs[url]);
+                else pane.innerHTML = '<div class="fl-spinner"></div>';
+                host.appendChild(pane);
+                document.body.appendChild(host);
+                ready(pane);
+                loading = load(url);
+                loading.then(function (d) { if (host.isConnected) fill(d); }).catch(function () {});
             },
             commit: function () {
-                var top = els[0].getBoundingClientRect().top + window.scrollY;
-                latest++;
-                apply(doc, url, false);
-                history.pushState(null, '', url);
-                if (window.scrollY > top) window.scrollTo(0, top);
+                var id = ++latest;
+                var swap = function (d) {
+                    if (id !== latest) return;
+                    var top = els[0].getBoundingClientRect().top + window.scrollY;
+                    apply(d, url, false);
+                    history.pushState(null, '', url);
+                    if (window.scrollY > top) window.scrollTo(0, top);
+                    preload();
+                    // النسخة المعروضة قد تكون قديمة: نحدّث النتائج بعد وصول الجديدة
+                    load(url).then(function (fresh) {
+                        var now = document.getElementById('matches-list'), next = fresh.getElementById('matches-list');
+                        if (now && next && fresh !== d && location.href === url) now.innerHTML = next.innerHTML;
+                    }).catch(function () {});
+                };
+                if (docs[url]) { swap(docs[url]); return; }
+                return loading.then(swap, function () { location.assign(url); });
             },
-            cleanup: function () { dropped = true; if (host) host.remove(); }
+            cleanup: function () { if (host) host.remove(); }
         };
     });
 
