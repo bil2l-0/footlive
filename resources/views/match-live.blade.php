@@ -1935,6 +1935,36 @@ document.addEventListener('DOMContentLoaded', function () {
         applyTab();
     });
 
+    // السحب بالإصبع بين الإحصائيات والتشكيلة والأحداث.
+    document.getElementById('mp-data')?.classList.add('fl-swipe-area');
+    window.flPager('#mp-data', function (step) {
+        const current = document.querySelector('#mp-data .mp-panel.active');
+        const tab = allowedTabs[allowedTabs.indexOf(activeTab) + step];
+        const next = tab && document.querySelector('#mp-data .mp-panel[data-panel="' + tab + '"]');
+        if (!current || !next) return null;
+        const data = document.getElementById('mp-data');
+        const tabsTop = data.getBoundingClientRect().top + window.scrollY;
+        // The neighbouring panel is shown beside the current one while dragging.
+        // Position the container first, so that the offsets below are measured inside it.
+        data.style.position = 'relative';
+        const top = current.offsetTop + Math.max(0, window.scrollY - (current.getBoundingClientRect().top + window.scrollY));
+        return {
+            els: [current],
+            attach: function (ready) {
+                next.style.cssText = 'display:block;position:absolute;margin:0;pointer-events:none;top:' + top + 'px;left:' +
+                    current.offsetLeft + 'px;width:' + current.offsetWidth + 'px';
+                ready(next);
+            },
+            commit: function () {
+                activeTab = tab;
+                try { sessionStorage.setItem(activeTabStorageKey, tab); } catch (err) {}
+                applyTab();
+                if (window.scrollY > tabsTop) window.scrollTo(0, tabsTop);
+            },
+            cleanup: function () { next.style.cssText = ''; data.style.position = ''; }
+        };
+    });
+
     // استرجاع نفس التبويب بعد تغيير اللغة أو إعادة تحميل الصفحة.
     try {
         const savedTab = sessionStorage.getItem(activeTabStorageKey);

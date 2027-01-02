@@ -154,6 +154,7 @@ document.addEventListener('click', function(e) {
     window.location.replace(link.href);
 });
 </script>
+@include('partials.pager')
 <script>
 // التنقل بين "جميع المباريات" و"البطولات" وأيام المباريات بلا إعادة تحميل الصفحة
 (function () {
@@ -172,35 +173,89 @@ document.addEventListener('click', function(e) {
         return page;
     }
 
+    function addStyles(doc) {
+        // تنسيقات خاصة بالصفحة الجديدة (مثلاً صفحة البطولات)
+        var have = Array.from(document.querySelectorAll('style'), function (s) { return s.textContent; });
+        doc.querySelectorAll('head style').forEach(function (s) {
+            if (have.indexOf(s.textContent) === -1) document.head.appendChild(s.cloneNode(true));
+        });
+    }
+
+    function apply(doc, url, push) {
+        addStyles(doc);
+        ['.hero', 'main'].forEach(function (sel) {
+            document.querySelector(sel).replaceWith(document.importNode(doc.querySelector(sel), true));
+        });
+        document.querySelectorAll('.hero, main').forEach(function (el) { el.classList.add('fl-swipe-area'); });
+        document.title = doc.title;
+        var path = new URL(url).pathname;
+        var section = path === '/' ? 'matches' : 'competitions';
+        document.querySelectorAll('.links a').forEach(function (a) {
+            a.classList.toggle('on', a.dataset.section === section);
+        });
+        try { sessionStorage.setItem('footlive-section', section); } catch (e) {}
+        if (push) {
+            if (path !== location.pathname) window.scrollTo(0, 0);
+            history.pushState(null, '', url);
+        }
+    }
+
     function show(url, push) {
         var id = ++latest;
         load(url).then(function (doc) {
             if (id !== latest) return;
-            var swap = function () {
-                // تنسيقات خاصة بالصفحة الجديدة (مثلاً صفحة البطولات)
-                var have = Array.from(document.querySelectorAll('style'), function (s) { return s.textContent; });
-                doc.querySelectorAll('head style').forEach(function (s) {
-                    if (have.indexOf(s.textContent) === -1) document.head.appendChild(s.cloneNode(true));
-                });
-                ['.hero', 'main'].forEach(function (sel) {
-                    document.querySelector(sel).replaceWith(document.importNode(doc.querySelector(sel), true));
-                });
-                document.title = doc.title;
-                var path = new URL(url).pathname;
-                var section = path === '/' ? 'matches' : 'competitions';
-                document.querySelectorAll('.links a').forEach(function (a) {
-                    a.classList.toggle('on', a.dataset.section === section);
-                });
-                try { sessionStorage.setItem('footlive-section', section); } catch (e) {}
-                if (push) {
-                    if (path !== location.pathname) window.scrollTo(0, 0);
-                    history.pushState(null, '', url);
-                }
-            };
-            if (document.startViewTransition) document.startViewTransition(swap);
-            else swap();
+            if (document.startViewTransition) document.startViewTransition(function () { apply(doc, url, push); });
+            else apply(doc, url, push);
         }).catch(function () { location.assign(url); });
     }
+
+    // السحب بالإصبع: الأمس ← اليوم ← غداً ← البطولات
+    var pages = ['/?day=yesterday', '/?day=today', '/?day=tomorrow', '/competitions'].map(function (p) { return location.origin + p; });
+    var position = function () {
+        if (location.pathname === '/competitions') return 3;
+        var day = new URLSearchParams(location.search).get('day');
+        return day === 'yesterday' ? 0 : (day === 'tomorrow' ? 2 : 1);
+    };
+    document.querySelectorAll('.hero, main').forEach(function (el) { el.classList.add('fl-swipe-area'); });
+    document.addEventListener('touchstart', function (e) {
+        if (!e.target.closest('.hero, main')) return;
+        [position() - 1, position() + 1].forEach(function (i) { if (pages[i]) load(pages[i]).catch(function () {}); });
+    }, { passive: true });
+
+    window.flPager('.hero, main', function (step) {
+        var url = pages[position() + step];
+        if (!url) return null;
+        var pane = null, host = null, doc = null, dropped = false;
+        var els = [document.querySelector('.hero'), document.querySelector('main')];
+        return {
+            els: els,
+            attach: function (ready) {
+                load(url).then(function (d) {
+                    if (dropped) return;
+                    doc = d;
+                    addStyles(d);
+                    host = document.createElement('div');
+                    host.className = 'fl-host';
+                    pane = document.createElement('div');
+                    pane.className = 'fl-pane';
+                    pane.style.top = Math.max(els[0].getBoundingClientRect().top, 0) + 'px';
+                    pane.style.minHeight = window.innerHeight + 'px';
+                    ['.hero', 'main'].forEach(function (sel) { pane.appendChild(document.importNode(d.querySelector(sel), true)); });
+                    host.appendChild(pane);
+                    document.body.appendChild(host);
+                    ready(pane);
+                }).catch(function () {});
+            },
+            commit: function () {
+                var top = els[0].getBoundingClientRect().top + window.scrollY;
+                latest++;
+                apply(doc, url, false);
+                history.pushState(null, '', url);
+                if (window.scrollY > top) window.scrollTo(0, top);
+            },
+            cleanup: function () { dropped = true; if (host) host.remove(); }
+        };
+    });
 
     function target(e) {
         var a = e.target.closest && e.target.closest('a[href]');
