@@ -238,7 +238,7 @@ document.addEventListener('click', function(e) {
                     host.className = 'fl-host';
                     pane = document.createElement('div');
                     pane.className = 'fl-pane';
-                    pane.style.top = Math.max(els[0].getBoundingClientRect().top, 0) + 'px';
+                    pane.style.top = Math.max(els[0].getBoundingClientRect().top - parseFloat(getComputedStyle(els[0]).marginTop), 0) + 'px';
                     pane.style.minHeight = window.innerHeight + 'px';
                     ['.hero', 'main'].forEach(function (sel) { pane.appendChild(document.importNode(d.querySelector(sel), true)); });
                     host.appendChild(pane);
