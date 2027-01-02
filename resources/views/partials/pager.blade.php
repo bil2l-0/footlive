@@ -5,13 +5,18 @@ html.fl-swiping body{overflow-x:clip}
 /* Fixed, clipped host: an off-screen page must never add scrollable width (it did in RTL). */
 .fl-host{position:fixed;inset:0;overflow:hidden;z-index:5;pointer-events:none}
 .fl-pane{position:absolute;left:0;width:100%;background:var(--bg)}
+.tabs.fl-sliding{position:relative}
+.tabs.fl-sliding a{position:relative;z-index:1}
+.tabs.fl-sliding a.on{background:none;box-shadow:none;color:#fff}
+.fl-pill{position:absolute;border-radius:30px;background:linear-gradient(90deg,#00e676,#00c26a);box-shadow:0 0 18px rgba(0,230,118,.45)}
 .fl-spinner{width:34px;height:34px;margin:90px auto;border-radius:50%;border:3px solid rgba(128,128,128,.25);border-top-color:#00e676;animation:fl-spin .8s linear infinite}
 @keyframes fl-spin{to{transform:rotate(360deg)}}
 </style>
 <script>
 // Instagram-style horizontal swipe: the page follows the finger and the neighbour slides in beside it.
-// start(step, target) returns null (no neighbour) or {els: [...], attach(cb), commit(), cleanup()}.
+// start(step, target, side) returns null (no neighbour) or {els: [...], attach(cb), commit(), cleanup()}.
 // commit() may return a promise: the preview stays on screen until it settles.
+// Optional progress(p, animate) is told how far (0..1) the page has been dragged.
 window.flPager = function (areaSelector, start) {
     var drag = null, busy = false;
     var EASE = 'transform .25s cubic-bezier(.25,.8,.3,1)';
@@ -29,6 +34,7 @@ window.flPager = function (areaSelector, start) {
         var x = d.job.pane ? d.dx : d.dx / 4;
         d.job.els.forEach(function (el) { el.style.transform = 'translateX(' + x + 'px)'; });
         if (d.job.pane) d.job.pane.style.transform = 'translateX(' + (x - d.side * window.innerWidth) + 'px)';
+        if (d.job.progress) d.job.progress(Math.min(1, Math.abs(x) / window.innerWidth), d.settling);
     }
 
     function clear(job) {
@@ -41,7 +47,7 @@ window.flPager = function (areaSelector, start) {
     function begin(d, side) {
         if (d.job) clear(d.job);
         d.side = side;
-        var job = start(side * (rtl() ? 1 : -1), d.target);
+        var job = start(side * (rtl() ? 1 : -1), d.target, side);
         d.job = job || { els: d.job ? d.job.els : [], cleanup: function () {} };
         if (!job) return;
         document.documentElement.classList.add('fl-swiping');
@@ -84,6 +90,7 @@ window.flPager = function (areaSelector, start) {
         busy = true;
         d.job.els.concat(d.job.pane ? [d.job.pane] : []).forEach(function (el) { el.style.transition = EASE; });
         d.dx = go ? d.side * window.innerWidth : 0;
+        d.settling = true;
         paint(d);
         setTimeout(function () {
             var done = function () { clear(d.job); busy = false; };

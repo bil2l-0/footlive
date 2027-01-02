@@ -186,7 +186,7 @@ document.addEventListener('click', function(e) {
         ['.hero', 'main'].forEach(function (sel) {
             document.querySelector(sel).replaceWith(document.importNode(doc.querySelector(sel), true));
         });
-        document.querySelectorAll('.hero, main').forEach(function (el) { el.classList.add('fl-swipe-area'); });
+        markSwipeAreas();
         document.title = doc.title;
         var path = new URL(url).pathname;
         var section = path === '/' ? 'matches' : 'competitions';
@@ -209,17 +209,23 @@ document.addEventListener('click', function(e) {
         }).catch(function () { location.assign(url); });
     }
 
-    // السحب بالإصبع: الأمس ← اليوم ← غداً ← البطولات
+    // السحب بالإصبع: على جدول المباريات ننتقل بين الأيام فقط، وعلى الإطار الكبير بين المباريات والبطولات
     var pages = ['/?day=yesterday', '/?day=today', '/?day=tomorrow', '/competitions'].map(function (p) { return location.origin + p; });
+    var COMPETITIONS = 3;
     var position = function () {
-        if (location.pathname === '/competitions') return 3;
+        if (location.pathname === '/competitions') return COMPETITIONS;
         var day = new URLSearchParams(location.search).get('day');
         return day === 'yesterday' ? 0 : (day === 'tomorrow' ? 2 : 1);
     };
-    document.querySelectorAll('.hero, main').forEach(function (el) { el.classList.add('fl-swipe-area'); });
-    // نجلب الصفحتين المجاورتين مسبقاً، وإلا تأخّر السحب على الشبكة البطيئة
+    var markSwipeAreas = function () {
+        document.querySelectorAll('.hero, main').forEach(function (el) { el.classList.add('fl-swipe-area'); });
+    };
+    markSwipeAreas();
+    // نجلب الصفحات المجاورة مسبقاً، وإلا تأخّر السحب على الشبكة البطيئة
     function preload() {
-        [position() - 1, position() + 1].forEach(function (i) { if (pages[i]) load(pages[i]).catch(function () {}); });
+        var at = position();
+        var near = at === COMPETITIONS ? [1] : [at - 1, at + 1, COMPETITIONS];
+        near.forEach(function (i) { if (pages[i]) load(pages[i]).catch(function () {}); });
     }
     if (document.readyState === 'complete') preload();
     else window.addEventListener('load', preload);
@@ -227,25 +233,69 @@ document.addEventListener('click', function(e) {
         if (e.target.closest('.hero, main')) preload();
     }, { passive: true });
 
-    window.flPager('.hero, main', function (step) {
-        var url = pages[position() + step];
-        if (!url) return null;
-        var host = null, pane = null, loading = null;
-        var els = [document.querySelector('.hero'), document.querySelector('main')];
+    // المؤشر الأخضر ينزلق مع الإصبع من يوم إلى آخر بينما يبقى الإطار ثابتاً
+    function dayIndicator(from, to) {
+        var bar = document.querySelector('.hero .tabs');
+        if (!bar) return null;
+        var links = bar.querySelectorAll('a'), a = links[from], z = links[to];
+        bar.classList.add('fl-sliding');
+        var pill = document.createElement('span');
+        pill.className = 'fl-pill';
+        bar.appendChild(pill);
+        function mark(link) { links.forEach(function (l) { l.classList.toggle('on', l === link); }); }
+        function move(p, animate) {
+            pill.style.transition = animate ? 'left .25s, width .25s' : '';
+            pill.style.top = a.offsetTop + 'px';
+            pill.style.height = a.offsetHeight + 'px';
+            pill.style.left = (a.offsetLeft + (z.offsetLeft - a.offsetLeft) * p) + 'px';
+            pill.style.width = (a.offsetWidth + (z.offsetWidth - a.offsetWidth) * p) + 'px';
+            mark(p > .5 ? z : a);
+        }
+        move(0);
+        return {
+            move: move,
+            end: function (done) { pill.remove(); bar.classList.remove('fl-sliding'); mark(done ? z : a); }
+        };
+    }
+
+    window.flPager('.hero, main', function (step, touched, side) {
+        var at = position(), to = null;
+        var onHero = !!touched.closest('.hero');
+        if (onHero) {
+            // سحب الإطار لليسار يفتح البطولات، ولليمين يعيدك إلى مباريات اليوم
+            if (at !== COMPETITIONS && side < 0) to = COMPETITIONS;
+            else if (at === COMPETITIONS && side > 0) to = 1;
+        } else if (at !== COMPETITIONS && at + step >= 0 && at + step < COMPETITIONS) {
+            to = at + step;
+        }
+        if (to === null) return null;
+
+        var url = pages[to];
+        var parts = onHero ? ['.hero', 'main'] : ['main'];
+        var els = parts.map(function (sel) { return document.querySelector(sel); });
+        var host = null, pane = null, loading = null, indicator = null, committed = false;
         function fill(d) {
             addStyles(d);
             pane.textContent = '';
-            ['.hero', 'main'].forEach(function (sel) { pane.appendChild(document.importNode(d.querySelector(sel), true)); });
+            parts.forEach(function (sel) { pane.appendChild(document.importNode(d.querySelector(sel), true)); });
+        }
+        function headerBottom() {
+            var h = document.querySelector('header');
+            return h ? Math.max(h.getBoundingClientRect().bottom, 0) : 0;
         }
         return {
             els: els,
+            progress: function (p, animate) { if (indicator) indicator.move(p, animate); },
             attach: function (ready) {
+                if (!onHero) indicator = dayIndicator(at, to);
                 host = document.createElement('div');
                 host.className = 'fl-host';
+                host.style.top = headerBottom() + 'px';
                 pane = document.createElement('div');
                 pane.className = 'fl-pane';
-                pane.style.top = Math.max(els[0].getBoundingClientRect().top - parseFloat(getComputedStyle(els[0]).marginTop), 0) + 'px';
-                pane.style.minHeight = window.innerHeight + 'px';
+                var top = els[0].getBoundingClientRect().top - parseFloat(getComputedStyle(els[0]).marginTop);
+                pane.style.top = Math.max(top - headerBottom(), 0) + 'px';
+                pane.style.minHeight = (els[els.length - 1].getBoundingClientRect().bottom - top) + 'px';
                 // آخر نسخة محمّلة تظهر فوراً، وإلا مؤشر تحميل حتى تصل الصفحة
                 if (docs[url]) fill(docs[url]);
                 else pane.innerHTML = '<div class="fl-spinner"></div>';
@@ -257,12 +307,14 @@ document.addEventListener('click', function(e) {
             },
             commit: function () {
                 var id = ++latest;
+                committed = true;
                 var swap = function (d) {
                     if (id !== latest) return;
-                    var top = els[0].getBoundingClientRect().top + window.scrollY;
-                    apply(d, url, false);
+                    var top = els[0].getBoundingClientRect().top + window.scrollY - headerBottom();
+                    if (onHero) apply(d, url, false);
+                    else applyDay(d);
                     history.pushState(null, '', url);
-                    if (window.scrollY > top) window.scrollTo(0, top);
+                    if (window.scrollY > top) window.scrollTo(0, Math.max(top, 0));
                     preload();
                     // النسخة المعروضة قد تكون قديمة: نحدّث النتائج بعد وصول الجديدة
                     load(url).then(function (fresh) {
@@ -273,9 +325,22 @@ document.addEventListener('click', function(e) {
                 if (docs[url]) { swap(docs[url]); return; }
                 return loading.then(swap, function () { location.assign(url); });
             },
-            cleanup: function () { if (host) host.remove(); }
+            cleanup: function () {
+                if (host) host.remove();
+                if (indicator) indicator.end(committed);
+            }
         };
     });
+
+    // تبديل اليوم: الجدول وعنوان الإطار فقط، والإطار نفسه لا يتغير
+    function applyDay(doc) {
+        addStyles(doc);
+        document.querySelector('main').replaceWith(document.importNode(doc.querySelector('main'), true));
+        var title = doc.querySelector('.hero h1');
+        if (title) document.querySelector('.hero h1').textContent = title.textContent;
+        document.title = doc.title;
+        markSwipeAreas();
+    }
 
     function target(e) {
         var a = e.target.closest && e.target.closest('a[href]');
